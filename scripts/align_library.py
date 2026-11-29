@@ -19,9 +19,10 @@ order) for book N, so a playlist of every book can start later (here, at book 2)
 "div": "all" and "file": N, the Nth file of the folder holds every division (a book of
 the Bible read through, its chapters the divisions): it is aligned in one pass, and each
 chapter plays from the same file; "file" may instead be the start of the file's name
-("021", where a playlist has gaps). "order" gives the order the recording reads the
-chapters in, where it isn't theirs: "reverse" (last to first, each one forwards), or a
-list of them all. "start" and "end" ("2:1", "6:34") mark where a recording that doesn't
+("021", where a playlist has gaps); with one book ("div": 4) "file" picks that book's
+file from the folder (a letter's recording, beside the others'). "order" gives the order
+the recording reads the chapters in, where it isn't theirs: "reverse" (last to first,
+each one forwards), or a list of them all. "start" and "end" ("2:1", "6:34") mark where a recording that doesn't
 read the whole book begins and stops: verses outside get no timings.
 
 The recordings often hold more than the text: an introduction or LibriVox's
@@ -397,7 +398,7 @@ def plan(entry, divisions):
     the divisions the files hold (one, or all of a text's)."""
     files = [f for folder in entry["from"] for f in audio_files(folder)]
     div = entry["div"]
-    if div == "all":
+    if "file" in entry:
         n = entry["file"]
         if isinstance(n, str):
             named = [f for f in files if f.name.startswith(n)]
@@ -408,6 +409,9 @@ def plan(entry, divisions):
             file = files[n - 1]
         else:
             sys.exit(f"{entry['from']}: no file {n} (it has {len(files)})")
+        if isinstance(div, int):
+            return {(div,): [file]}
+    if div == "all":
         order = entry.get("order")
         if isinstance(order, list):
             if sorted(order) != sorted(divisions):

@@ -35,7 +35,8 @@ Sources (downloads are cached in data/raw/library/):
   perseus     a Greek text from PerseusDL/canonical-greekLit (work = tlgXXXX.tlgYYY,
               edition default perseus-grc2, else perseus-grc1) cited by Stephanus sections (Plato):
               segments run from one section or speech to the next, with the speaker
-              (<label>) and paragraph breaks kept
+              (<label>) and paragraph breaks kept; "letters": [1, 4, 5] takes those letters
+              of a work of letters (the Epistles), each a division numbered as the letter
   byztxt      a book of the New Testament ("book": MT, MR, ..., RE as in
               github.com/byztxt/greektext-antoniades): the Patriarchal edition, accented
               after the Byzantine text; chapters are the divisions, a verse per segment
@@ -834,7 +835,7 @@ PAUSE_COST = 60  # (letters: how much nearer than a full stop a semicolon must b
 SKIP_GREEK, SKIP_ENGLISH = 200, 50  # (letters: the cost of a paragraph left unpaired, in the Greek, the English)
 
 
-def stephanus_passages(spec, work, segments):
+def stephanus_passages(spec, work, segments, letters=None):
     """[(div, first seq, last seq, language, text, word)]: a Perseus translation of a text
     cited by Stephanus sections ("type": "perseus", "edition": default perseus-eng2, the
     Loeb's for Plato; "work": default the text's), a passage under each paragraph of the
@@ -847,7 +848,9 @@ def stephanus_passages(spec, work, segments):
     where the Greek is cut (a paragraph begins; a paragraph of over LONG_PARA letters cut at
     a sentence's end, or failing that an ano teleia, once a part has CHUNK letters and as
     many are left), the English is cut at the sentence's end (EN_STOP, or EN_PAUSE after
-    an ano teleia) nearest where that falls, within SNAP letters."""
+    an ano teleia) nearest where that falls, within SNAP letters.
+    With letters (the source's "letters", the Epistles), each letter is paired with its
+    own English, as a speech is."""
     tlg, wk = work.split(".")
     name = f"{work}.{spec.get('edition', 'perseus-eng2')}.xml"
     root = ElementTree.fromstring(get(f"https://raw.githubusercontent.com/PerseusDL/canonical-greekLit/master/data/{tlg}/{wk}/{name}",
@@ -883,9 +886,17 @@ def stephanus_passages(spec, work, segments):
         if tag in ("p", "l") and pieces:  # (a paragraph's end, where the file has no space before the next)
             pieces[-1][2].append(" ")
 
-    walk(root.find(f".//{TEI}body"))
+    body = root.find(f".//{TEI}body")
     segs = [s for s in segments if s[1] > 0]
-    by_speech = sum(1 for s in segs if s[4]) == state["speech"] + 1
+    if letters:
+        for n in letters:
+            state["speech"] += 1
+            pieces.append([state["speech"], None, []])
+            walk(perseus_letter(body, n))
+        by_speech = True
+    else:
+        walk(body)
+        by_speech = sum(1 for s in segs if s[4]) == state["speech"] + 1
     if not by_speech:
         print(f"  translation: {sum(1 for s in segs if s[4])} speeches in the Greek, {state['speech'] + 1} "
               "in the English: matched by sections alone")
@@ -905,7 +916,9 @@ def stephanus_passages(spec, work, segments):
     # words a paragraph begins with
     greek, speech = {}, -1 if by_speech else 0
     for div, seq, ref, content, speaker, para in segs:
-        if speaker and by_speech:
+        if letters:
+            speech = letters.index(div)
+        elif speaker and by_speech:
             speech += 1
         g = greek.setdefault(speech, {"words": [], "paras": [], "end": 0})
         if para or not g["words"]:
@@ -1440,12 +1453,13 @@ def perseus(src, verbose, title):
         sys.exit(f"perseus: no Greek edition of {work} found")
     body = ElementTree.fromstring(xml.encode()).find(f".//{TEI}body")
     segments = []
-    state = {"ref": None, "speaker": None, "para": 1, "buf": []}
+    state = {"div": 1, "ref": None, "speaker": None, "para": 1, "buf": []}
 
     def flush():
         content = re.sub(r"\s+", " ", "".join(state["buf"])).strip()
         if content:
-            segments.append((1, len(segments) + 1, state["ref"], content, state["speaker"], state["para"]))
+            seq = sum(1 for s in segments if s[0] == state["div"]) + 1
+            segments.append((state["div"], seq, state["ref"], content, state["speaker"], state["para"]))
             state["speaker"], state["para"] = None, 0
         state["buf"] = []
 
@@ -1484,13 +1498,30 @@ def perseus(src, verbose, title):
             if tag == "l":
                 state["buf"].append(" ")
 
-    for child in body:
-        walk(child)
-    flush()
+    if "letters" in src:  # some of the letters, each a division numbered as the letter is
+        divs = []
+        for n in src["letters"]:
+            letter = perseus_letter(body, n)
+            if letter is None:
+                sys.exit(f"perseus: {work} has no letter {n}")
+            state.update(div=n, ref=None, speaker=None, para=1)
+            walk(letter)
+            flush()
+            divs.append((n, greek_number(n)))
+    else:
+        for child in body:
+            walk(child)
+        flush()
+        divs = [(1, title)]
     if verbose:
         refs = [s[2] for s in segments]
         print(f"  {len(segments)} segments, sections {refs[0]}–{refs[-1]}")
-    return "prose", "section", [(1, title)], segments
+    return "prose", "section", divs, segments
+
+
+def perseus_letter(body, n):
+    """A Perseus work's letter n (<div subtype="letter">: Plato's Epistles), or None."""
+    return next((d for d in body.iter(f"{TEI}div") if d.get("subtype") == "letter" and d.get("n") == str(n)), None)
 
 
 # ---------------------------------------------------------------- prayers (local text files)
@@ -2530,7 +2561,7 @@ def main():
                 rows_tr += [(t["slug"], *row) for row in split_lines]
                 print(f"  translation: {len(found)} passages" + (f", {len(split_lines)} lines split from them" if split_lines else ""))
             elif spec["type"] == "perseus":
-                found = stephanus_passages(spec, spec.get("work", t["source"].get("work", "")), tsegs)
+                found = stephanus_passages(spec, spec.get("work", t["source"].get("work", "")), tsegs, t["source"].get("letters"))
                 rows_tp += [(t["slug"], *row) for row in found]
                 print(f"  translation: {len(found)} passages")
             elif spec["type"] == "didot":
