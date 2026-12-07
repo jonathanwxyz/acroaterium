@@ -1084,11 +1084,47 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
   color: var(--current-bar); text-decoration: none; vertical-align: middle;
 }
 @media (hover: hover) { #card .lemma a:hover { text-decoration: underline; } }
+/* A link that leaves the site: its mark after it (app.js's externalMark). */
+#card .external { display: inline-block; margin-left: 0.2em; }
+#card .external svg { display: block; transform: translateY(-0.05em); }
 #card .definition { margin-top: 0.15rem; font-family: system-ui, sans-serif; font-size: 14.5px; }
 /* How classical Greek, the Bible and Homer use the word, where that adds: smaller, under it. */
 #card .periods { display: grid; gap: 0.15rem; margin-top: 0.3rem; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); }
 #card .period .label { margin-right: 0.4rem; }
 #card .definition .register { margin-right: 0.45rem; color: var(--current-bar); }
+/* The Suda's Greek on the word: a line as the periods' over it (their size and spacing), its first
+   entry, cut short where it runs longer, a chevron after it; the line opens them all. */
+#card .suda { display: flex; align-items: baseline; gap: 0.35rem; margin-top: 0.3rem; font-size: 14px; color: var(--muted); cursor: pointer; }
+#card .suda .label { flex: none; margin-right: 0; }
+#card .suda .text { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+                   font-size: 15px; color: var(--text); }  /* (polytonic Greek wants the contrast) */
+#card .suda .count { flex: none; font: 12px system-ui, sans-serif; }
+#card .suda .chevron { flex: none; color: var(--current-bar); font-family: system-ui, sans-serif; }
+@media (hover: hover) { #card .suda:hover .chevron { transform: translateX(2px); } }
+#card .suda .chevron { transition: transform 0.12s; }
+#card .suda:focus { outline: none; }
+#card .suda:focus-visible { outline: 1px dotted var(--muted); outline-offset: 2px; }
+.suda-dialog {
+  max-width: min(36rem, calc(100vw - 2rem)); max-height: 80vh; overflow: auto;
+  padding: 1.1rem 1.3rem; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--bg); color: var(--text); font-family: inherit; line-height: 1.55;
+}
+.suda-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+.suda-dialog h3 { margin: 0 1.5rem 0.5rem 0; font-size: 1.15em; }
+.suda-dialog p { margin: 0 0 0.3rem; }
+.suda-dialog .english { margin: 0.2rem 0 0.35rem; font: 14px/1.5 system-ui, sans-serif; color: var(--muted); }
+.suda-dialog .english summary { cursor: pointer; font-size: 12px; width: fit-content; }
+.suda-dialog .english p { margin: 0.25rem 0 0; }
+.suda-dialog .english .translator { font-size: 12px; }
+.suda-dialog .meta { display: inline-block; margin-top: 0.2rem; }
+.suda-dialog .credit { margin: 1rem 0 0; font: 11.5px system-ui, sans-serif; color: var(--muted); }
+.suda-dialog .credit a { font: inherit; }
+.suda-dialog .entry + .entry { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--rule); }
+.suda-dialog a { font: 12px system-ui, sans-serif; color: var(--current-bar); text-decoration: none; }
+.suda-dialog .close {
+  position: absolute; top: 0.4rem; right: 0.6rem; font-size: 1.4rem; line-height: 1;
+  background: none; border: 0; color: var(--muted); cursor: pointer;
+}
 #card .morph { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.45rem 0; }
 #card .morph span {
   font-family: system-ui, sans-serif; font-size: 12.5px;

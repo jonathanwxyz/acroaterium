@@ -166,6 +166,15 @@ another (link precision/recall, per-word agreement).
   reader's word card leads with the sense of the text's own period (`text_periods`: Homer,
   Cunliffe's; the Bible, Dodson's; Plato, the short definition; the Fathers and services,
   ours, else the Bible's), then the others, always Classical, Biblical, Homeric, where they add.
+- **suda**, **suda_keys** (in `library.sqlite`, by `scripts/import_suda.py`, from the Suda On
+  Line's pages that `scripts/fetch_suda.py` saves in `raw/suda/sol/`): the Suda's entries whose
+  headword is one of the library's lemmas or one of its words as printed: the Greek
+  (Adler's, converted from Beta Code), SOL's English of it (its Greek converted too, its notes'
+  markers left out, the notes not kept) and the translator, and each key (a headword in small letters, grave as
+  acute, σ for ς) with its entries. The word card shows them under the definition: the entries
+  on the word as printed first, then those on its lemma; one line, a dialog with them all and
+  their English.
+  Rerun `import_suda.py` after adding texts.
 - **translation_passages** `(translation, book, line_from)`: A. T. Murray's prose
   translation (Loeb, 1924; public domain) from Perseus (`perseus-eng3`, encoding CC BY-SA
   4.0). Perseus marks the Greek line numbers every 5 lines, so each row covers ~5 lines
@@ -269,6 +278,7 @@ licence. Share-alike reaches the data, not the code that displays it.
 | `translation_lines` (polylas) | Iakovos Polylas (1923), [Greek Wikisource](https://el.wikisource.org/) | public domain (Wikisource's own edits CC BY-SA 4.0) |
 | `commentaries` | Leaf (1900), Seymour (1891), Benner (1903): Perseus's XML, [bulk download](https://www.perseus.tufts.edu/hopper/opensource/download) | texts public domain; encoding CC BY-SA 3.0 |
 | `scholia` | Dindorf & Maass, *Scholia Graeca in Homeri Iliadem* (1875–88), [First1KGreek](https://github.com/OpenGreekAndLatin/First1KGreek) tlg5026.tlg001 | CC BY-SA 4.0 |
+| `suda`, `suda_keys` (in `library.sqlite`) | The Suda, ed. Ada Adler (Teubner, 1928–38), its Greek as the [Suda On Line](https://www.cs.uky.edu/~raphael/sol/sol-html/) has it, and SOL's English translations (`scripts/fetch_suda.py`) | SOL's translations: CC BY-NC-SA, credit the Suda On Line and each translator: credited in the card's Suda dialog (each entry's translator by it); keep uses non-commercial |
 | `verse_timings` | made here with Meta's MMS forced aligner ([MahmoudAshraf/mms-300m-1130-forced-aligner](https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner)) | the model is CC BY-NC 4.0: keep uses non-commercial |
 | recordings (not in git) | Project Eustathios readings on YouTube | the readers' copyright; hosted on the site with Project Eustathios's permission, credited "Recording: Project Eustathios"; kept out of git |
 

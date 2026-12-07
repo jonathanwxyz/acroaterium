@@ -97,6 +97,7 @@ from import_treebank import POSTAG
 import anki
 import headwords
 import homeric_forms
+import import_suda
 import lemma_definitions
 import morpheus
 
@@ -1310,12 +1311,41 @@ def lexword_json(slug, n, seq, index):
                         notes = con.execute("SELECT homer, bible, homer_n, bible_n, ours, epic FROM lemma_notes WHERE lemma = ?",
                                             (row[2],)).fetchone()
                         compose_definition(token, period, row[3], notes)
+                suda = suda_entries(con, card["word"] if len(card["tokens"]) == 1 else None, row and row[0])
+                if suda:
+                    token["suda"] = suda
         except sqlite3.OperationalError:  # a library built before the lemma index
             for token in card["tokens"]:
                 token.pop("_lemma", None)
         finally:
             con.close()
     return card
+
+
+SUDA_SHOWN = 3  # entries on a card at most
+
+
+def suda_entries(con, word, lemma):
+    """The Suda's entries on a word (import_suda.py), for its card: those on the word as printed
+    first ("form": the Suda explains this very form, as Gaza a line's word), then those on its
+    lemma; [{adler, headword, greek, english, translator, form?}] (the English the Suda On Line's), in
+    Adler's order within each."""
+    try:
+        found, seen = [], set()
+        for key, form in ((word and import_suda.suda_key(word), True), (lemma and import_suda.suda_key(lemma), False)):
+            if not key:
+                continue
+            row = con.execute("SELECT entries FROM suda_keys WHERE key = ?", (key,)).fetchone()
+            for i in map(int, row[0].split(",")) if row else ():
+                adler, headword, greek, english, translator = con.execute(
+                    "SELECT adler, headword, greek, english, translator FROM suda WHERE id = ?", (i,)).fetchone()
+                if i not in seen:
+                    seen.add(i)
+                    found.append({"adler": adler, "headword": headword, "greek": greek, "english": english,
+                                  "translator": translator, **({"form": True} if form else {})})
+        return found[:SUDA_SHOWN]
+    except sqlite3.OperationalError:  # (a library without the Suda)
+        return []
 
 
 def text_period(con, slug):

@@ -175,6 +175,14 @@
   const contentWords = (s) => new Set(((s ?? "").toLowerCase().match(/[a-z]{3,}/g) ?? [])
     .filter((w) => !CONTENT_STOP.has(w)).map((w) => w.slice(0, 5)));
   const PERIOD_LABELS = { classical: "Classical", bible: "Biblical", homer: "Homeric" };
+  // A word as the Suda's headwords are looked up (import_suda.py's suda_key): small letters,
+  // grave as acute, σ for ς, only letters and their marks.
+  const SUDA_SHOWN = 3;
+  function sudaKey(word) {
+    const s = word.toLowerCase().normalize("NFD").replace(/\u0300/g, "\u0301");
+    return [...s].filter((c) => /[\p{L}\p{M}]/u.test(c)).join("").replace(/ς/g, "σ").normalize("NFC");
+  }
+
   function composeDefinition(token, period, classical, notes) {
     const homer = notes?.homer ?? null, bible = notes?.bible ?? null;
     const own = token.definition ?? null;
@@ -525,8 +533,30 @@
             composeDefinition(token, period, lemma.definition, notes);
           }
         }
+        if (tables.suda_keys) {
+          const suda = await this.sudaEntries(card.tokens.length === 1 ? card.word : null, lemma?.lemma);
+          if (suda.length) token.suda = suda;
+        }
       }
       return card;
+    }
+
+    // The Suda's entries on a word, as the server's suda_entries: on the word as printed
+    // first, then on its lemma.
+    async sudaEntries(word, lemma) {
+      const found = [], seen = new Set();
+      for (const [key, form] of [[word && sudaKey(word), true], [lemma && sudaKey(lemma), false]]) {
+        if (!key) continue;
+        const row = await this.db.byKey("suda_keys", [key]);
+        for (const id of row ? row.entries.split(",").map(Number) : []) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const e = await this.db.byKey("suda", [id]);
+          found.push({ adler: e.adler, headword: e.headword, greek: e.greek, english: e.english ?? null,
+                       translator: e.translator ?? null, ...(form ? { form: true } : {}) });
+        }
+      }
+      return found.slice(0, SUDA_SHOWN);
     }
 
     // A word's card, but each token's lemma as its parsing table spells it (_lemma), not

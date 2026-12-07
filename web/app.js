@@ -1347,6 +1347,15 @@ function el(tag, cls, text) {
   return e;
 }
 
+// A link's mark that it leaves the site (Logeion, ReadSuda): a box with an arrow out of it.
+const EXTERNAL = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path fill="none" stroke="currentColor" '
+  + 'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M9.5 2.5h4v4M13.5 2.5 8 8M7 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9"/></svg>';
+function externalMark() {
+  const m = el("span", "external");
+  m.innerHTML = EXTERNAL;
+  return m;
+}
+
 const MATCH_NOTES = {
   orthographic: "Perseus spells it slightly differently",
   movable_nu: "Perseus prints it without movable ν",
@@ -1384,7 +1393,8 @@ function renderCard(data) {
     if (data.tokens.length > 1 || t.match === "variant") box.append(el("div", "form", t.match ? `Perseus: ${t.form}` : t.form));
     const lemma = el("div", "lemma", t.lemma ?? tr("(no lemma)"));
     if (t.lemma) {
-      const a = el("a", null, "Logeion ↗");
+      const a = el("a", null, "Logeion");
+      a.append(externalMark());
       a.href = `https://logeion.uchicago.edu/${encodeURIComponent(t.lemma)}`;
       a.target = "_blank";
       a.rel = "noopener";
@@ -1417,6 +1427,9 @@ function renderCard(data) {
       }
       box.append(p);
     }
+    // The Suda's entries on the word (the server's suda_entries): on this very form first, a
+    // line's gloss as Gaza's are, then on its lemma; one line, the rest in a dialog.
+    if (t.suda?.length) box.append(sudaLine(t.suda));
     if (t.morph.length) {
       const m = el("div", "morph");
       for (const f of t.morph) m.append(el("span", null, trTerm(f)));
@@ -1439,7 +1452,8 @@ function renderCard(data) {
       for (const a of t.also) {
         const row = el("div", "reading");
         const lemma = el("span", "lemma", a.lemma);
-        const link = el("a", null, "Logeion ↗");
+        const link = el("a", null, "Logeion");
+        link.append(externalMark());
         link.href = `https://logeion.uchicago.edu/${encodeURIComponent(a.lemma)}`;
         link.target = "_blank";
         link.rel = "noopener";
@@ -1457,6 +1471,85 @@ function renderCard(data) {
     }
     cardBody.append(box);
   }
+}
+
+// The Suda on the card: one line, its first entry (cut short where it runs longer), always ending
+// in a chevron, opening them all in a dialog, the Suda On Line's English folded under each (inside
+// the card, so a click there is a click on the card).
+const SUDA_LETTERS = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
+  iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", omicron: "ο", pi: "π", rho: "ρ", sigma: "σ",
+  tau: "τ", upsilon: "υ", phi: "φ", chi: "χ", psi: "ψ", omega: "ω" };
+const sudaRef = (adler) => { const [letter, n] = adler.split(","); return `${SUDA_LETTERS[letter] ?? letter} ${n}`; };
+// (an entry on ReadSuda.org, which reads the Suda On Line's: /alpha/612)
+const sudaHref = (adler) => { const [letter, n] = adler.split(","); return `https://readsuda.org/${letter}/${n}`; };
+let sudaDialog = null;
+let sudaEnglish = false;  // the dialog's English shown, as last left
+try { sudaEnglish = !!localStorage.getItem("sudaEnglish"); } catch {}
+
+function sudaLine(entries) {
+  const line = el("div", "suda");
+  line.tabIndex = 0;
+  line.setAttribute("role", "button");
+  line.title = tr("The whole entry, in English too");
+  line.append(el("span", "label", capitals(tr("Suda"))), el("span", "text", entries[0].greek));
+  if (entries.length > 1) line.append(el("span", "count", tr("· {n} entries", { n: entries.length })));
+  line.append(el("span", "chevron", "›"));
+  line.addEventListener("click", () => openSuda(entries));
+  line.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openSuda(entries); } });
+  return line;
+}
+
+function openSuda(entries) {
+  if (!sudaDialog) {
+    sudaDialog = el("dialog", "suda-dialog");
+    sudaDialog.setAttribute("aria-label", tr("Suda"));
+    sudaDialog.addEventListener("click", (ev) => { if (ev.target === sudaDialog) sudaDialog.close(); });  // (the backdrop)
+    card.append(sudaDialog);
+  }
+  const close = el("button", "close", "×");
+  close.setAttribute("aria-label", tr("Close"));
+  close.addEventListener("click", () => sudaDialog.close());
+  sudaDialog.replaceChildren(close);
+  for (const e of entries) {
+    const entry = el("section", "entry");
+    entry.append(el("h3", null, e.headword), el("p", "greek", e.greek));
+    // The English folded, opened if wanted (as last left, remembered per browser), its translator with it.
+    if (e.english) {
+      const english = el("details", "english");
+      english.open = sudaEnglish;
+      english.append(el("summary", null, tr("English")));
+      const text = el("p", null, e.english);
+      text.lang = "en";
+      english.append(text);
+      if (e.translator) english.append(el("p", "translator", tr("tr. {name}", { name: e.translator })));
+      english.addEventListener("toggle", () => {
+        sudaEnglish = english.open;
+        try { localStorage.setItem("sudaEnglish", sudaEnglish ? "1" : ""); } catch {}
+      });
+      entry.append(english);
+    }
+    const link = el("a", "meta", `${capitals(tr("Suda"))} ${sudaRef(e.adler)}`);
+    link.append(externalMark());
+    link.href = sudaHref(e.adler);
+    link.target = "_blank";
+    link.rel = "noopener";
+    entry.append(link);
+    sudaDialog.append(entry);
+  }
+  // (the Greek Adler's edition, as the Suda On Line has it, and the English its translators':
+  // credited, as its licence asks)
+  const credit = el("p", "credit", tr("The Suda, ed. Ada Adler (1928–38); the text and translations from the "));
+  const sol = el("a", null, "Suda On Line");
+  sol.href = "https://www.cs.uky.edu/~raphael/sol/sol-html/";
+  sol.target = "_blank";
+  sol.rel = "noopener";
+  const licence = el("a", null, "CC BY-NC-SA");
+  licence.href = "https://creativecommons.org/licenses/by-nc-sa/1.0/";
+  licence.target = "_blank";
+  licence.rel = "noopener";
+  credit.append(sol, " (", licence, ").");
+  sudaDialog.append(credit);
+  sudaDialog.showModal();
 }
 
 // Words looked up: shown at once when tapped again. Fetching starts as the finger goes
@@ -1585,6 +1678,7 @@ cardFloats?.addEventListener?.("change", () => placeCard({ again: true }));
 function closeCard() {
   selected?.classList.remove("selected");
   selected = null;
+  sudaDialog?.close();
   card.hidden = true;
   unhostCard();
 }
@@ -1609,7 +1703,7 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
   }
 }, true);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selected) closeCard(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selected && !sudaDialog?.open) closeCard(); });
 
 // Track which verse's text the pointer is on; leaving a held verse resumes playback.
 // On a touch screen a tap counts: the tapped verse holds until a tap elsewhere.
