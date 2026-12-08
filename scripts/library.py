@@ -69,7 +69,8 @@ A text's "heading" is a title read before the text ("Πλάτωνος Ἀπολ�
 shown (and played) as a title. "chapter_heading" titles each division ("Κεφάλαιον {N}
 ({nth})": Κεφάλαιον Δʹ (Τέταρτον)), segment 0, after the heading in the first.
 A text's "translations" (see translation()) add a translated verse under each verse:
-the World English Bible, Vamvas's modern Greek; or passages of several lines (Murray's Homer).
+the World English Bible, Vamvas's modern Greek; or passages of several lines (Murray's Homer;
+"paragraphs": a paraphrase's paragraphs from local files).
 Bible books are verse texts cited by verse ("cite": verse): every verse is numbered.
 
 Notes (shown in the reader's σχόλια panel) come from a text's "notes" list, each
@@ -776,6 +777,27 @@ def translation(spec, segments):
         book, c = chapters.get(c, (spec["book"], c))
         if text := verses.get((book, c, v)):  # (WEB lists the verses it omits, empty)
             out.append((div, seq, spec["lang"], text))
+    return out
+
+
+def paragraph_passages(spec, segments):
+    """[(div, first seq, last seq, language, text)]: a translation or paraphrase in paragraphs
+    from local files, a book to a file ("file": "library/paraphrases/<slug>_book{:02d}.txt",
+    for the books that have one), a row a paragraph: its first line, its last, its text, tab
+    separated (# a comment); a paraphrase's "lang" is "paraphrase"."""
+    seq_of = {(div, ref): seq for div, seq, ref, *_ in segments if seq > 0}
+    out = []
+    for div in sorted({s[0] for s in segments}):
+        path = ROOT / spec["file"].format(div)
+        if not path.exists():
+            continue
+        for row in path.read_text().splitlines():
+            if not row.strip() or row.startswith("#"):
+                continue
+            a, b, text = row.split("\t", 2)
+            if (div, a) not in seq_of or (div, b) not in seq_of:
+                sys.exit(f"{path.name}: no line {a} or {b} in book {div}")
+            out.append((div, seq_of[div, a], seq_of[div, b], spec["lang"], text.strip()))
     return out
 
 
@@ -2594,6 +2616,10 @@ def main():
                 found = stephanus_passages(spec, spec.get("work", t["source"].get("work", "")), tsegs, t["source"])
                 rows_tp += [(t["slug"], *row) for row in found]
                 print(f"  translation: {len(found)} passages")
+            elif spec["type"] == "paragraphs":
+                found = paragraph_passages(spec, tsegs)
+                rows_tp += [(t["slug"], *row) for row in found]
+                print(f"  translation: {len(found)} paragraphs")
             elif spec["type"] == "didot":
                 found = didot_lines(spec, tsegs)
                 rows_tr += [(t["slug"], *row) for row in found]

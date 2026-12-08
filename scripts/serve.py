@@ -28,6 +28,10 @@ Routes:
                        may be of, with its analyses, then those beginning so, accents and
                        capitals aside, or with words printed so, commonest first, each with
                        its count (and the word, where it's by one)
+  /api/lookup?w=…&text=  JSON: a card (as /api/lexword's) for a word read outside a parsed
+                       text (a paraphrase, the scholia, the Suda), worked out live: Morpheus's
+                       lemmas for it, the likeliest first, the rest as "also"; text: the
+                       text it's read beside, for the definitions' period
   /api/references/<lemma>?offset=&limit=&in=  JSON: the verses of every listed text with
                        a word of that lemma (as a word card's "references" gives it), by text;
                        in: part of the library only, named as a reading plan's target
@@ -944,6 +948,12 @@ def text_json(slug, n):
                 "ORDER BY seq_from", (slug, n))]
         except sqlite3.OperationalError:
             passages = []
+    try:  # a paraphrase in paragraphs, each after its last line
+        para_passages = [{"from": a, "to": b, "text": content} for a, b, content in con.execute(
+            "SELECT seq_from, seq_to, content FROM translation_passages WHERE text = ? AND div = ? "
+            "AND lang = 'paraphrase' ORDER BY seq_from", (slug, n))]
+    except sqlite3.OperationalError:
+        para_passages = []
     english, modern, latin, paraphrase = translated["en"], translated["el"], translated["la"], translated["paraphrase"]
     try:  # a part's label in English, beside the Greek (the prayers: "cite": label)
         ref_labels = dict(con.execute("SELECT ref, label FROM ref_labels WHERE text = ? AND lang = 'en'", (slug,)))
@@ -986,6 +996,8 @@ def text_json(slug, n):
         verses.append(v)
     credits = [{"text": credit}] if credit else []
     # Shown while their translation is (as for the Iliad's).
+    if para_passages and translation_credits.get("paraphrase"):
+        credits.append({"text": translation_credits["paraphrase"], "id": "paraphrase-credit"})
     if modern and translation_credits.get("el"):
         credits.append({"text": translation_credits["el"], "id": "modern-credit"})
     if latin and translation_credits.get("la"):
@@ -1015,7 +1027,7 @@ def text_json(slug, n):
             **({"next": n + 1} if goes_on else {}),
             "eyebrow": eyebrow or (f"{author} · {title}" if author else title), **({"short": short} if short else {}),
             "features": (["scholia"] if has_notes else []) + (["audio"] if recording else [])
-                        + (["paraphrase"] if paraphrase else [])
+                        + (["paraphrase"] if paraphrase or para_passages else [])
                         + (["words"] if has_words else []) + (["translation"] if english or passages else [])
                         + (["modern"] if modern else []) + (["latin"] if latin else []),
             "notesCredit": notes_credit, "books": books if len(books) > 1 else [],
@@ -1026,7 +1038,8 @@ def text_json(slug, n):
             **download_of(slug, n),
             **({"refLabels": {r: ref_labels[r] for r in dict.fromkeys(v["ref"] for v in verses) if r in ref_labels}}
                if ref_labels else {}),
-            "verses": verses, "translation": passages, "credits": credits}
+            "verses": verses, "translation": passages,
+            **({"paraphrasePassages": para_passages} if para_passages else {}), "credits": credits}
 
 
 def paraphrase_glosses(con, slug, n):
@@ -1501,6 +1514,90 @@ def index_lemma(con, lemma):
                            "WHERE f.form = ?", (lemma,)).fetchall()
             or con.execute(f"SELECT l.lemma, l.n, {shown} FROM lemmas l WHERE l.bare = ?", (search_spelling(lemma),)).fetchall())
     return rows[0] if len(rows) == 1 else None
+
+
+_shortdefs = None
+
+
+def shortdef(lemma):
+    """The short definitions' (import_shortdefs.py, Logeion's) for a lemma the library has none
+    for, where their list is at hand (data/raw); else None."""
+    global _shortdefs
+    if _shortdefs is None:
+        import import_shortdefs
+        _shortdefs = import_shortdefs.matcher() if import_shortdefs.RAW.exists() else False
+    found = _shortdefs and _shortdefs(lemma)
+    return found[0] if found else None
+
+
+def lookup_json(query):
+    """A word read anywhere but in a parsed text (a paraphrase, the scholia, the Suda): its card
+    as lexword_json gives one, worked out as it's asked for (w: the word as printed; text: the
+    text it's read beside, for its definitions' period). Out of context: Morpheus's lemmas for
+    it, the likeliest first (the one the library's parsed texts most often print it as, else
+    the commonest), with its analyses; the others under "also". Where Morpheus has nothing, the
+    lemmas the library's texts print it for."""
+    q = urllib.parse.parse_qs(query)
+    word = unicodedata.normalize("NFC", EDGE_PUNCT.sub("", q.get("w", [""])[0].strip()))
+    slug = q.get("text", [""])[0]
+    if not word or re.search(r"\s", word) or not LIBRARY.exists():
+        return None
+    con = sqlite3.connect(LIBRARY)
+    try:
+        period = "church" if slug == HYMNS else text_period(con, slug)
+        typed = search_spelling(word)
+        try:  # how often the library prints this form as each lemma
+            printed = dict(con.execute("SELECT l.lemma, i.n FROM lemma_inflections i JOIN lemmas l ON l.id = i.lemma "
+                                       "WHERE i.bare = ?", (typed,)))
+        except sqlite3.OperationalError:  # (a library built before the words as printed)
+            printed = {}
+        readings = []  # (lemma as indexed or Morpheus's, own definition, parses, indexed row)
+        for a in morpheus.analyse(word):
+            # (a compound as one word, its prefix's accent dropped: περί-κναίω, περικναίω)
+            prefix, _, rest = a["lemma"].rpartition("-")
+            lemma = unicodedata.normalize("NFC", unicodedata.normalize("NFD", prefix).replace("\u0301", "") + rest)
+            row = index_lemma(con, lemma)
+            own = con.execute("SELECT definition FROM lemma_defs WHERE lemma = ?", (lemma,)).fetchone()
+            readings.append((row[0] if row else lemma, own and own[0], a["parses"], row))
+        if not readings:  # (Morpheus doesn't know it: as the library's texts print it)
+            for lemma in sorted(printed, key=lambda x: -printed[x]):
+                readings.append((lemma, None, [], index_lemma(con, lemma)))
+        if not readings:
+            return {"word": word, "tokens": [], "note": "Not found (no lemma known for this form)."}
+        # (Morpheus's lemmas spelled two ways as one: their analyses together)
+        merged = {}
+        for lemma, own, parses, row in readings:
+            x = merged.setdefault(lemma, [lemma, own, [], row])
+            x[1] = x[1] or own
+            x[2] += [p for p in parses if p not in x[2]]
+        readings = sorted(merged.values(), key=lambda r: (-printed.get(r[0], 0), -(r[3][1] if r[3] else 0)))
+
+        def token(lemma, own, parses, row):
+            # (each analysis a reading: "masc gen sg (epic)", its dialects left as said)
+            morph = morpheus_morph(None, [re.sub(r"\s*\(.*\)$", "", p) for p in parses])
+            t = {"form": word, "lemma": lemma.rstrip("0123456789"), "morph": morph,
+                 "definition": own or (row and row[2]) or shortdef(lemma)}
+            if row:
+                lid, classical = con.execute("SELECT id, definition FROM lemmas WHERE lemma = ?", (row[0],)).fetchone()
+                t["references"] = {"lemma": row[0], "n": row[1]}
+                if period:
+                    notes = con.execute("SELECT homer, bible, homer_n, bible_n, ours, epic FROM lemma_notes WHERE lemma = ?",
+                                        (lid,)).fetchone()
+                    compose_definition(t, period, classical, notes)
+            return t
+
+        first, *rest = readings
+        main = token(*first)
+        main["note"] = "Looked up out of context: the likeliest reading." if rest else "Looked up out of context."
+        if rest:
+            main["also"] = [{k: t[k] for k in ("lemma", "definition", "morph")} for t in map(lambda r: token(*r), rest)]
+        if suda := suda_entries(con, word, main["references"]["lemma"] if "references" in main else main["lemma"]):
+            main["suda"] = suda
+        return {"word": word, "tokens": [main], "lookup": True}
+    except sqlite3.OperationalError:  # a library built before the lemma index
+        return None
+    finally:
+        con.close()
 
 
 def lemmas_json(query):
@@ -2399,6 +2496,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(lectionary_json(m[1]))
         elif m := re.fullmatch(r"/api/lemmas(?:\?(.*))?", self.path):
             self.send_json(lemmas_json(m[1] or ""))
+        elif m := re.fullmatch(r"/api/lookup\?(.*)", self.path):
+            self.send_json(lookup_json(m[1]))
         elif m := re.fullmatch(r"/api/references/([^/?]+)(?:\?(.*))?", self.path):
             self.send_json(references_json(urllib.parse.unquote(m[1]), m[2] or ""))
         elif self.path.startswith("/api/anki/preview?"):

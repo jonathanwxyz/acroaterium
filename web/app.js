@@ -110,8 +110,8 @@ let prologue = null;  // {el, entry}: prose's start before its first section, ty
 let current = -1;  // index into verses
 let playCounted = false;  // this book's recording counted as played (usage, shared.js): once, however often paused
 let lastUserScroll = 0;
-let passages = [];    // {from, to, el}: Murray's English passages
-let activePassage = null;
+let passages = [];    // {from, to, el}: Murray's English passages, a paraphrase's paragraphs
+let activePassages = [];
 
 // Pause on hover: hold playback at the end of the verse whose text the pointer is on.
 const entryOf = new WeakMap();  // verse <li> -> its entry in verses
@@ -123,7 +123,7 @@ function render(data) {
   DATA = data;
   // (Again for the next chapter, carried on in place: nothing of the last one kept.)
   verses = []; refs = []; passages = []; prologue = null;
-  current = -1; focusIdx = -1; activePassage = null;
+  current = -1; focusIdx = -1; activePassages = [];
   hovered = heldBy = released = null;
   scholiaCache.clear(); scholiaLoaded.clear(); wordCache.clear(); wordLoaded.clear();
   if (selected) closeCard();
@@ -149,6 +149,8 @@ function render(data) {
   document.body.classList.toggle("prose-text", data.form === "prose");
   if (!has.has("audio") || data.form === "prose") document.body.classList.remove("focused");
   list.classList.toggle("prose", data.form === "prose");
+  // (wide screens: a paraphrase's paragraphs beside their lines, placeBeside)
+  list.classList.toggle("para-side", data.form !== "prose" && !!data.paraphrasePassages?.length);
   document.body.classList.toggle("named-parts", data.cite === "label");  // (the prayers: no position box)
   showTitle(data.eyebrow ?? data.title, data.title, data.short);
   fillTitles(data.collectionTexts);
@@ -255,8 +257,9 @@ function applyRange(data) {
   // (from the book's start: with its titles, read before it)
   data.verses = data.verses.slice(fromStart ? 0 : from, to + 1);
   const [lo, hi] = [data.verses.find((v) => v.line > 0)?.line, data.verses.at(-1).line];  // (prose: by its segments)
-  data.translation = (data.translation ?? []).filter((p) => (prose ? p.to >= lo && p.from <= hi
-    : p.to >= Number(first) && p.from <= Number(last)));
+  const inRange = (p) => (prose ? p.to >= lo && p.from <= hi : p.to >= Number(first) && p.from <= Number(last));
+  data.translation = (data.translation ?? []).filter(inRange);
+  data.paraphrasePassages = (data.paraphrasePassages ?? []).filter(inRange);
   RANGE = { from: first, to: last };
   const verse = data.cite === "verse";  // the Bible: chapter:verse, in its chapter
   const span = first === last ? first : `${first}–${last}`;
@@ -320,6 +323,7 @@ async function select(data) {
   delete picked.at(-1).jump;
   data.verses = picked;
   data.translation = [];
+  data.paraphrasePassages = [];
   RANGE = { from: picked.find((v) => v.line > 0).ref, to: picked.at(-1).ref };
   // The note: the pieces as chapter:verse, a piece's end without its chapter where it's the same.
   const place = (v) => (v.ref.includes(":") ? v.ref : v.ref ? `${v.div ?? BOOK}:${v.ref}` : String(v.div ?? BOOK));
@@ -426,19 +430,83 @@ function renderVerse(data, has) {
 
   // Each English passage goes after the last verse it translates.
   const verseEl = new Map(data.verses.map((v, i) => [v.line, list.children[i]]));
-  addPassages(data, (p) => verseEl.get(p.to) ?? verseEl.get(Math.max(...[...verseEl.keys()].filter((l) => l <= p.to))), true);
+  const lastRow = (p) => verseEl.get(p.to) ?? verseEl.get(Math.max(...[...verseEl.keys()].filter((l) => l <= p.to)));
+  addPassages(data, lastRow, true);
+  // A paraphrase in paragraphs: each after its last line too, before the English.
+  addPassages(data, lastRow, true, "paraphrase");
+  if (list.classList.contains("para-side")) placeBeside(verseEl);
+}
+
+// Wide screens (style.css, #verses.para-side): the list in two columns, a paraphrase's
+// paragraph in the second beside the lines it covers. Each row's place in the grid
+// (--row): the lines and other rows in order, a paragraph from its first line's row to
+// the one it follows (its last line's). A paragraph takes no height there, so its lines
+// keep their spacing; where it runs on past them, spaceBeside pushes the next one's first
+// line down to start level with it.
+let besideObserver = null;
+function placeBeside(verseEl) {
+  const rowOf = new Map();
+  for (const li of list.children) {
+    if (li.classList.contains("para-passage")) continue;
+    rowOf.set(li, rowOf.size + 1);
+    li.style.setProperty("--row", rowOf.size);
+  }
+  for (const p of passages) {
+    if (!p.el.classList.contains("para-passage")) continue;
+    const first = verseEl.get(p.from) ?? [...verseEl].find(([line]) => line >= p.from)?.[1];
+    const a = rowOf.get(first), b = rowOf.get(p.el.previousElementSibling);
+    if (a && b) p.el.style.setProperty("--row", `${Math.min(a, b)} / ${b + 1}`);
+    p.first = a <= b ? first : p.el.previousElementSibling;
+  }
+  // (again as the column's width or the text's size changes, or the layout comes or goes)
+  besideObserver?.disconnect();
+  besideObserver = new ResizeObserver(() => requestAnimationFrame(spaceBeside));
+  besideObserver.observe(list);
+  document.fonts?.ready.then(spaceBeside);
+}
+function besideActive() {
+  return list.classList.contains("para-side") && getComputedStyle(list).display === "grid";
+}
+function spaceBeside() {
+  const paras = passages.filter((p) => p.first);
+  const active = besideActive();
+  const between = 0.8 * parseFloat(getComputedStyle(list).fontSize);  // (from one paragraph to the next)
+  const pushed = (li) => parseFloat(li.style.marginTop) || 0;
+  // Each paragraph's overrun past the lines up to the next one's (all read, then written).
+  const gaps = paras.map((p, k) => {
+    if (!active) return 0;
+    const next = paras[k + 1]?.first;
+    const top = p.first.getBoundingClientRect().top;
+    const end = next ? next.getBoundingClientRect().top - pushed(next)
+      : list.getBoundingClientRect().bottom - (parseFloat(list.style.paddingBottom) || 0);
+    return Math.max(0, Math.ceil(p.el.firstElementChild.offsetHeight + between - (end - top)));
+  });
+  paras.forEach((p, k) => {
+    const g = gaps[k] ? `${gaps[k]}px` : "";
+    const next = paras[k + 1];
+    if (!next) {
+      if (list.style.paddingBottom !== g) list.style.paddingBottom = g;
+      return;
+    }
+    if (next.first.style.marginTop !== g) next.first.style.marginTop = g;
+    if (next.el.style.marginTop !== g) next.el.style.marginTop = g ? `calc(0.3rem + ${g})` : "";
+  });
 }
 
 // The English in passages (Murray's Homer; a parallel text's paragraphs), each after the row
-// that ends it (after(p)); verse names the lines it covers.
-function addPassages(data, after, numbered) {
-  for (const p of data.translation ?? []) {
+// that ends it (after(p)); verse names the lines it covers. Or, with kind "paraphrase", a
+// paraphrase's paragraphs (data.paraphrasePassages), in Greek, shown with the paraphrase.
+function addPassages(data, after, numbered, kind) {
+  const paraphrase = kind === "paraphrase";
+  for (const p of (paraphrase ? data.paraphrasePassages : data.translation) ?? []) {
     const row = after(p);
     if (!row) continue;
-    const li = el("li", "trans");
-    li.lang = "en";
-    if (numbered) li.append(el("span", "lines", p.from === p.to ? `${p.from}` : `${p.from}–${p.to}`));
-    li.append(p.text);
+    const li = el("li", paraphrase ? "trans para-passage" : "trans");
+    li.lang = paraphrase ? "grc" : "en";
+    // (a paraphrase's in a box of its own: beside the text, the row itself takes no height)
+    const body = paraphrase ? li.appendChild(el("div", "para-body")) : li;
+    if (numbered) body.append(el("span", "lines", p.from === p.to ? `${p.from}` : `${p.from}–${p.to}`));
+    body.append(p.text);
     li.addEventListener("click", () => {
       const i = verses.findIndex((v) => v.line >= p.from);
       if (i >= 0) seekTo(i);
@@ -753,12 +821,10 @@ function update() {
     }
   }
   const line = i >= 0 ? verses[i].line : null;
-  const p = passages.find((q) => line >= q.from && line <= q.to) ?? null;
-  if (p !== activePassage) {
-    activePassage?.el.classList.remove("active");
-    activePassage = p;
-    p?.el.classList.add("active");
-  }
+  const ps = passages.filter((q) => line >= q.from && line <= q.to);  // (English, paraphrase)
+  for (const q of activePassages) if (!ps.includes(q)) q.el.classList.remove("active");
+  for (const q of ps) q.el.classList.add("active");
+  activePassages = ps;
   if (i >= 0) holdIfHovered(verses[i], t);
   // A range plays to the end of its last verse and stops there.
   // The chapter's (or the range's) end: as the end button says (atEnd). The next chapter
@@ -1135,6 +1201,7 @@ function openScholiaPopup(key) {
 }
 
 function closeScholia() {
+  if (selected && scholiaPanel.contains(selected)) closeCard(true);  // (a note's word's card goes with them)
   notedRow?.classList.remove("noted");
   notedRow = null;
   if (document.body.classList.contains("scholia-popup")) {
@@ -1162,16 +1229,18 @@ try { showScholia.checked = localStorage.getItem("showScholia") === "1"; } catch
 showScholia.addEventListener("change", applyScholia);
 scholiaPopupMode?.addEventListener?.("change", applyScholia);
 document.getElementById("scholia-close").addEventListener("click", closeScholia);
-// A tap outside the popup closes it (and does nothing else, e.g. doesn't seek).
+// A tap outside the popup closes it (and does nothing else, e.g. doesn't seek); with a card
+// open for one of its words, the card first (as the Suda's dialog does), a tap on the card neither.
+const noteCardOpen = () => !!selected && scholiaPanel.contains(selected);
 document.addEventListener("click", (e) => {
   if (!document.body.classList.contains("scholia-popup") || scholiaPanel.contains(e.target)
-      || e.target.closest?.(".sch-btn")) return;
-  closeScholia();
-  e.stopPropagation();
+      || e.target.closest?.(".sch-btn") || (noteCardOpen() && card.contains(e.target))) return;
+  noteCardOpen() ? closeCard(true) : closeScholia();
+  e.stopImmediatePropagation();
   e.preventDefault();
 }, true);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.body.classList.contains("scholia-popup")) closeScholia();
+  if (e.key === "Escape" && document.body.classList.contains("scholia-popup")) noteCardOpen() ? closeCard(true) : closeScholia();
 });
 applyScholia();
 // A folded source opens with a click; its summary shouldn't keep focus (Space is play/pause).
@@ -1286,7 +1355,7 @@ window.addEventListener("scroll", hidePicture, { passive: true });
 // next, if there are more.
 async function cardPicture(w) {
   cardBody.querySelector(".card-pic")?.remove();
-  if (!picturesInCard()) return;
+  if (!picturesInCard() || w.dataset.lookup != null) return;
   const pics = await picturesOf(w).catch(() => null);
   if (!pics || selected !== w || !cardBody.querySelector("h2") || cardBody.querySelector(".card-skel, .card-pic")) return;
   const fig = el("figure", "card-pic"), img = el("img"), cap = el("figcaption");
@@ -1391,16 +1460,16 @@ function trNote(s) {
   return m ? tr("Automatic parsing, uncertain: perhaps {other}.", { other: m[1] }) : tr(s);
 }
 
-function renderCard(data) {
-  cardBody.replaceChildren();
-  cardBody.append(el("h2", null, data.word.replace(/^[^\p{L}]+|[^\p{L}’'᾽]+$/gu, "")));
+function renderCard(data, body = cardBody) {  // (or the Suda's card's)
+  body.replaceChildren();
+  body.append(el("h2", null, data.word.replace(/^[^\p{L}]+|[^\p{L}’'᾽]+$/gu, "")));
   if (data.gloss) {
     const g = el("p", "gloss-line");
     g.append(el("span", "label", capitals(tr("Gaza"))), data.gloss);
-    cardBody.append(g);
+    body.append(g);
   }
   if (!data.tokens.length) {
-    cardBody.append(el("p", "note", trNote(data.note ?? "Not in the Perseus treebank (its text leaves this line out).")));
+    body.append(el("p", "note", trNote(data.note ?? "Not in the Perseus treebank (its text leaves this line out).")));
   }
   for (const t of data.tokens) {
     const box = el("div", "token");
@@ -1484,13 +1553,13 @@ function renderCard(data) {
       }
       box.append(also);
     }
-    cardBody.append(box);
+    body.append(box);
   }
 }
 
 // The Suda on the card: one line, its first entry (cut short where it runs longer), always ending
-// in a chevron, opening them all in a dialog, the Suda On Line's English folded under each (inside
-// the card, so a click there is a click on the card).
+// in a chevron, opening them all in a dialog, the Suda On Line's English folded under each (a
+// click there counts as one on the card; its words can be looked up, the card then over it).
 const SUDA_LETTERS = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
   iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", omicron: "ο", pi: "π", rho: "ρ", sigma: "σ",
   tau: "τ", upsilon: "υ", phi: "φ", chi: "χ", psi: "ψ", omega: "ω" };
@@ -1515,11 +1584,20 @@ function sudaLine(entries) {
 }
 
 function openSuda(entries) {
+  closeSudaCard();  // (a word of the entries it replaces looked up)
   if (!sudaDialog) {
     sudaDialog = el("dialog", "suda-dialog");
     sudaDialog.setAttribute("aria-label", tr("Suda"));
-    sudaDialog.addEventListener("click", (ev) => { if (ev.target === sudaDialog) sudaDialog.close(); });  // (the backdrop)
-    card.append(sudaDialog);
+    // A click off its card closes the card; else, outside the dialog (on the backdrop: not on its
+    // own edge, which is the dialog too), the dialog.
+    sudaDialog.addEventListener("click", (ev) => {
+      if (sudaCard?.contains(ev.target) || closeSudaCard()) return;
+      const r = sudaDialog.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) sudaDialog.close();
+    });
+    sudaDialog.addEventListener("cancel", (ev) => { if (closeSudaCard()) ev.preventDefault(); });  // (Escape: its card first)
+    sudaDialog.addEventListener("close", closeSudaCard);
+    document.body.append(sudaDialog);  // (a click in it counts as one on the card: see below)
   }
   const close = el("button", "close", "×");
   close.setAttribute("aria-label", tr("Close"));
@@ -1572,7 +1650,8 @@ function openSuda(entries) {
 const wordCache = new Map();   // "book/line/index" -> response promise
 const wordLoaded = new Map();  // "book/line/index" -> response, once it has arrived
 // (the book: a selection's verse from another chapter carries its own)
-const wordId = (w) => `${w.dataset.div ?? BOOK}/${w.dataset.line}/${w.dataset.index}`;
+const wordId = (w) => (w.dataset.lookup != null ? `lookup/${w.dataset.lookup}`
+  : `${w.dataset.div ?? BOOK}/${w.dataset.line}/${w.dataset.index}`);
 // Offline (or the server out of reach), a downloaded book's cards: all of a chapter's, as
 // the download kept them (/api/words, answered from the cache by sw.js).
 const chapterWords = new Map();  // "text/div" -> promise of {"line/index": card}
@@ -1589,7 +1668,9 @@ function savedWord(id) {
 function fetchWord(w) {
   const id = wordId(w);
   if (!wordCache.has(id)) {
-    wordCache.set(id, fetch(`/api/lexword/${encodeURIComponent(TEXT)}/${id}`)
+    wordCache.set(id, fetch(w.dataset.lookup != null
+      ? `/api/lookup?${new URLSearchParams({ w: w.dataset.lookup, text: TEXT })}`  // (worked out live: lookupAt)
+      : `/api/lexword/${encodeURIComponent(TEXT)}/${id}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .catch((err) => (err instanceof TypeError ? savedWord(id) : Promise.reject(err)))  // (offline)
       .then((data) => { wordLoaded.set(id, data); return data; })
@@ -1604,6 +1685,7 @@ list.addEventListener("pointerdown", (e) => {
 
 async function openCard(w) {
   selected?.classList.remove("selected");
+  if (selected !== w) unwrapLookup(selected);
   selected = w;
   w.classList.add("selected");
   card.hidden = false;
@@ -1632,11 +1714,11 @@ async function openCard(w) {
 }
 
 // Small and medium screens: the card stands just above the selected word's verse (below it
-// when there is more room there), centred on the word. It is put inside the verse, so it
-// scrolls with the text as part of the page (no lag, nothing to redo as the page moves),
-// and it keeps the side it opened on: above, it hangs from the verse by its lower edge, so
-// as its parsing comes it grows upward, away from the text, rather than jumping. Wide
-// screens keep it in the right-hand margin (CSS).
+// when there is more room there), centred on the word. It is put in the page (main), so it
+// scrolls with the text as part of it (no lag, nothing to redo as the page moves), and it
+// keeps the side it opened on: above, its lower edge by the verse, so as its parsing comes
+// it grows upward, away from the text, rather than jumping. Wide screens keep it in the
+// right-hand margin (CSS).
 const cardFloats = window.matchMedia?.("(max-width: 75.99rem)");
 const CARD_GAP = 8;    // px between the card and the bars and edges
 const CARD_SPACE = 20; // px between the card and the word's line
@@ -1645,19 +1727,30 @@ let cardSide = null;   // {above, from: "verse" | "line", maxHeight}: chosen as 
 function unhostCard() {
   cardHost?.classList.remove("with-card");
   cardHost = null;
+  if (card.classList.contains("loose")) {
+    try { card.hidePopover(); } catch {}
+    card.removeAttribute("popover");
+    card.classList.remove("loose");
+  }
   if (card.parentElement !== document.body) document.body.append(card);
 }
 function placeCard({ again = false } = {}) {
   if (card.hidden || !selected) return;
   Object.assign(card.style, { left: "", top: "", bottom: "", maxHeight: "" });
-  const host = selected.closest("li.verse");
-  if (!cardFloats?.matches || !host) return unhostCard();
+  // A word looked up outside the text (the σχόλια, the Suda): over it, wherever it is.
+  if (!list.contains(selected)) return placeLoose(again);
+  // (a paraphrase's word: in its verse, or in its paragraph's row)
+  const host = selected.closest("li.verse, li.trans");
+  // (and beside a paraphrase, whose column takes the margin's place)
+  if (!(cardFloats?.matches || besideActive()) || !host) return unhostCard();
   const r = selected.getBoundingClientRect();
   if (!r.width && !r.height) return closeCard();  // its verse is hidden (focused mode)
   if (cardHost !== host) {
     unhostCard();
     host.classList.add("with-card");
-    host.append(card);
+    // (in the page, beside the list, not in the verse's row: a row is drawn contained, and its
+    // text set a pixel differently were it not, as it would have to be to let the card out)
+    list.parentElement.append(card);
     cardHost = host;
     cardSide = null;
   }
@@ -1677,26 +1770,166 @@ function placeCard({ again = false } = {}) {
     const up = above >= need || above >= below;
     cardSide = { above: up, from, maxHeight: Math.max(up ? above : below, 120) };
   }
-  const h = host.getBoundingClientRect();
+  const h = list.parentElement.getBoundingClientRect();
   const from = cardSide.from === "verse" ? v : r;
   card.style.maxHeight = `${cardSide.maxHeight}px`;
-  if (cardSide.above) card.style.bottom = `${h.bottom - from.top + CARD_SPACE}px`;
-  else card.style.top = `${from.bottom - h.top + CARD_SPACE}px`;
+  // (above: its lower edge by the verse, so placed again as its parsing comes, it grows upward)
+  card.style.top = cardSide.above ? `${from.top - h.top - CARD_SPACE - card.offsetHeight}px`
+    : `${from.bottom - h.top + CARD_SPACE}px`;
   const w = card.offsetWidth;
   card.style.left = `${Math.min(Math.max(CARD_GAP, r.left + r.width / 2 - w / 2), innerWidth - w - CARD_GAP) - h.left}px`;
 }
+// A word outside the list (the σχόλια's): the card fixed just above it (below, where there's
+// more room), as a popover, so above all else (the σχόλια's popup); as it scrolls, with it.
+function placeLoose(again) {
+  if (cardHost) unhostCard();
+  if (!floatOver(card, selected, again)) closeCard(true);  // (its note gone)
+}
+// A card (the page's, the Suda's) as a popover over word w: false if w isn't to be seen. In the
+// page, between the bars; in a dialog (the Suda's), anywhere in the window.
+function floatOver(c, w, again) {
+  const r = w.getBoundingClientRect();
+  if (!r.width && !r.height) return false;
+  if (!c.classList.contains("loose") || again) {
+    c.classList.add("loose");
+    c.popover = "manual";
+    try { c.hidePopover(); } catch {}
+    try { c.showPopover(); } catch {}
+  }
+  Object.assign(c.style, { left: "", top: "", bottom: "", maxHeight: "" });
+  const inPage = !w.closest("dialog");
+  const minTop = (inPage ? document.getElementById("topbar").getBoundingClientRect().bottom : 0) + CARD_GAP;
+  const maxBottom = (inPage ? barTop() : innerHeight) - CARD_GAP;
+  const above = r.top - CARD_SPACE - minTop, below = maxBottom - r.bottom - CARD_SPACE;
+  const up = above >= 160 || above >= below;
+  c.style.maxHeight = `${Math.max(up ? above : below, 120)}px`;
+  if (up) c.style.bottom = `${innerHeight - r.top + CARD_SPACE}px`;
+  else c.style.top = `${r.bottom + CARD_SPACE}px`;
+  const width = c.offsetWidth;
+  c.style.left = `${Math.min(Math.max(CARD_GAP, r.left + r.width / 2 - width / 2), innerWidth - width - CARD_GAP)}px`;
+  return true;
+}
+document.addEventListener("scroll", () => {
+  if (card.classList.contains("loose")) placeCard();
+  if (sudaSelected && !floatOver(sudaCard, sudaSelected)) closeSudaCard();
+}, true);
+
+// The Suda's dialog has a card of its own for its words: a modal dialog leaves all outside it
+// inert (the page's card too, which stays as it was, behind it), so it's inside the dialog, a
+// popover over the word. Its ×, a click anywhere else in the dialog, or Escape closes it (and
+// only it: the dialog, a click outside it or Escape again).
+let sudaCard = null;      // the card (made as first wanted)
+let sudaSelected = null;  // the word it's for
+async function openSudaCard(w) {
+  closeSudaCard();
+  if (!sudaCard) {
+    sudaCard = el("aside");
+    sudaCard.id = "suda-card";
+    sudaCard.setAttribute("aria-live", "polite");
+    const close = el("button", "card-close", "×");
+    close.setAttribute("aria-label", tr("Close"));
+    close.addEventListener("click", closeSudaCard);
+    sudaCard.append(close, el("div", "card-body"));
+  }
+  const body = sudaCard.lastChild;
+  sudaDialog.append(sudaCard);
+  sudaSelected = w;
+  w.classList.add("selected");
+  sudaCard.hidden = false;
+  const id = wordId(w);
+  if (wordLoaded.has(id)) renderCard(wordLoaded.get(id), body);
+  else {
+    const skel = el("div", "card-skel");
+    for (let i = 0; i < 5; i++) skel.append(el("span"));
+    body.replaceChildren(el("h2", null, w.dataset.lookup), skel);
+  }
+  body.scrollTop = 0;
+  floatOver(sudaCard, w, true);
+  if (wordLoaded.has(id)) return;
+  try {
+    const data = await fetchWord(w);
+    if (sudaSelected === w) { renderCard(data, body); floatOver(sudaCard, w); }
+  } catch (err) {
+    if (sudaSelected === w) body.replaceChildren(el("p", "note", tr("Could not load: {error}", { error: err.message })));
+  }
+}
+function closeSudaCard() {
+  if (!sudaSelected) return false;
+  sudaSelected.classList.remove("selected");
+  unwrapLookup(sudaSelected);
+  sudaSelected = null;
+  try { sudaCard.hidePopover(); } catch {}
+  sudaCard.hidden = true;
+  return true;
+}
+
+// (Placed again as the list changes size about it: rows drawn for the first time, a font come.)
+new ResizeObserver(() => { if (cardHost) placeCard(); }).observe(list);
 // (Inside the verse, its clicks are its own: not a tap on the verse, which would seek.)
 card.addEventListener("click", (e) => e.stopPropagation());
 window.addEventListener("resize", () => placeCard({ again: true }));
 cardFloats?.addEventListener?.("change", () => placeCard({ again: true }));
 
-function closeCard() {
+function closeCard(keepSuda = false) {
   selected?.classList.remove("selected");
+  unwrapLookup(selected);
   selected = null;
-  sudaDialog?.close();
+  if (!keepSuda) sudaDialog?.close();
   card.hidden = true;
   unhostCard();
 }
+
+// Words anywhere else: a paraphrase (Gaza's under a line, a paraphrase's paragraphs), the
+// σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
+// a span of its own (as the text's words are, "w"), and looked up (/api/lookup, fetchWord);
+// the span goes again as the card closes or another word's opens.
+const LOOKUP_IN = ".verse .para, .para-passage .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
+const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
+function lookupAt(x, y, zone) {
+  let node, offset;
+  if (document.caretPositionFromPoint) ({ offsetNode: node, offset } = document.caretPositionFromPoint(x, y) ?? {});
+  else ({ startContainer: node, startOffset: offset } = document.caretRangeFromPoint?.(x, y) ?? {});
+  if (node?.nodeType !== Node.TEXT_NODE || !zone.contains(node)) return null;
+  const s = node.data;
+  let a = offset, b = offset;
+  while (a > 0 && GREEK_WORD.test(s[a - 1])) a--;
+  while (b < s.length && GREEK_WORD.test(s[b])) b++;
+  while (a < b && /[’'᾽ʼ\p{M}]/u.test(s[a])) a++;  // (a word begins with its letter)
+  const word = s.slice(a, b);
+  if (!/\p{L}/u.test(word)) return null;
+  const range = document.createRange();
+  range.setStart(node, a);
+  range.setEnd(node, b);
+  // (the finger on the word, not past the end of its line)
+  if (![...range.getClientRects()].some((r) => x >= r.left - 3 && x <= r.right + 3 && y >= r.top - 3 && y <= r.bottom + 3)) return null;
+  const span = el("span", "w lw");
+  span.dataset.lookup = word;
+  range.surroundContents(span);
+  return span;
+}
+function unwrapLookup(w) {
+  if (!w?.classList.contains("lw") || !w.parentNode) return;
+  const parent = w.parentNode;
+  w.replaceWith(...w.childNodes);
+  parent.normalize();
+}
+document.addEventListener("click", (e) => {
+  const lw = e.target.closest?.(".lw");
+  if (lw) {  // (the word looked up: tapped again, the card closes)
+    e.stopImmediatePropagation();  // (nor the click-off that closes the card)
+    e.preventDefault();
+    if (lw === selected) closeCard(true);
+    else if (lw === sudaSelected) closeSudaCard();
+    return;
+  }
+  const zone = e.target.closest?.(LOOKUP_IN);
+  if (!zone || String(window.getSelection?.() ?? "")) return;  // (text being selected, not a tap)
+  const w = lookupAt(e.clientX, e.clientY, zone);
+  if (!w) return;
+  e.stopImmediatePropagation();  // (not a tap on its verse, which would seek, nor a click off the card)
+  e.preventDefault();
+  zone.closest(".suda-dialog") ? openSudaCard(w) : openCard(w);
+}, true);
 
 // Capture phase, so a word click doesn't also reach the verse's seek handler.
 list.addEventListener("click", (e) => {
@@ -1711,7 +1944,9 @@ document.getElementById("card-close").addEventListener("click", closeCard);
 // clicks in the player bar leave it open). On the text, that click only closes the card:
 // it doesn't also jump the audio.
 document.addEventListener("click", (e) => {
-  if (!selected || card.contains(e.target) || e.target.closest?.(".w, #player, #focus-controls, #scholia, .sch-btn")) return;
+  if (!selected || card.contains(e.target) || e.target.closest?.(".w, #player, #focus-controls, .sch-btn, .suda-dialog")) return;
+  // (the σχόλια read beside a word's card leave it open; one of their own words' closes as any other)
+  if (e.target.closest?.("#scholia") && !scholiaPanel.contains(selected)) return;
   closeCard();
   if (list.contains(e.target)) {
     e.stopPropagation();

@@ -660,6 +660,7 @@ body::before {
   pointer-events: none;
 }
 main {
+  position: relative;  /* (the card's place on smaller screens: placeCard) */
   font-size: calc(var(--text-scale, 1) * var(--font-scale, 1) * 1em);  /* the reader's Text size */
   max-width: 44rem;
   margin: 0 auto;
@@ -955,7 +956,11 @@ body:not(.show-latin) #latin-credit { display: none; }
 }
 .trans .lines { font-family: system-ui, sans-serif; font-size: 11px; margin-right: 0.4rem; opacity: 0.8; }
 .trans.active { border-left-color: var(--current-bar); color: var(--text); }
-body:not(.show-translation) .trans { display: none; }
+body:not(.show-translation) .trans:not(.para-passage) { display: none; }
+/* A paraphrase's paragraph, likewise, in the Greek's font, with the paraphrase. */
+.trans.para-passage { font-family: inherit; font-size: 0.8em; line-height: 1.5; }
+body.hide-paraphrase .trans.para-passage { display: none; }
+body.hide-paraphrase #paraphrase-credit { display: none; }
 
 /* Polylas's modern Greek, one line per verse. */
 .verse .mt {
@@ -1053,7 +1058,7 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 .w.selected { background: color-mix(in srgb, var(--current-bar) 30%, transparent); border-radius: 3px;
               box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bar) 30%, transparent); }
 
-#card {
+:is(#card, #suda-card) {
   position: fixed;
   z-index: 3;  /* (under the bars, 4: scrolled with its word, it goes behind them) */
   background: var(--bg);
@@ -1065,45 +1070,45 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
   font-size: calc(18.5px * var(--text-scale, 1) * var(--font-scale, 1));
   line-height: 1.45;
 }
-#card-close {
+:is(#card-close, #suda-card > .card-close) {
   position: absolute; top: 0.4rem; right: 0.5rem;
   border: 0; background: transparent; color: var(--muted);
   font-size: 22px; line-height: 1; cursor: pointer; padding: 0.2rem 0.4rem;
 }
-@media (hover: hover) { #card-close:hover { color: var(--text); } }
-#card h2 { margin: 0 1.5rem 0.2rem 0; font-weight: 400; font-size: 1.6em; }
-#card .gloss-line { color: var(--muted); margin: 0 0 0.8rem; }
-#card .card-pic { margin: 0.6rem 0 0.4rem; }
-#card .card-pic img { display: block; max-width: 100%; max-height: calc(12rem * var(--picture-scale, 1)); border-radius: 6px; background: #f6f3ec; }
-#card .card-pic figcaption { color: var(--muted); font-size: 0.65em; margin-top: 0.2rem; }
-#card .token + .token { border-top: 1px solid var(--rule); margin-top: 0.8rem; padding-top: 0.8rem; }
-#card .form { color: var(--muted); font-size: 0.85em; margin-bottom: 0.2rem; }
-#card .lemma { font-size: 1.25em; }
-#card .lemma a {
+@media (hover: hover) { :is(#card-close, #suda-card > .card-close):hover { color: var(--text); } }
+:is(#card, #suda-card) h2 { margin: 0 1.5rem 0.2rem 0; font-weight: 400; font-size: 1.6em; }
+:is(#card, #suda-card) .gloss-line { color: var(--muted); margin: 0 0 0.8rem; }
+:is(#card, #suda-card) .card-pic { margin: 0.6rem 0 0.4rem; }
+:is(#card, #suda-card) .card-pic img { display: block; max-width: 100%; max-height: calc(12rem * var(--picture-scale, 1)); border-radius: 6px; background: #f6f3ec; }
+:is(#card, #suda-card) .card-pic figcaption { color: var(--muted); font-size: 0.65em; margin-top: 0.2rem; }
+:is(#card, #suda-card) .token + .token { border-top: 1px solid var(--rule); margin-top: 0.8rem; padding-top: 0.8rem; }
+:is(#card, #suda-card) .form { color: var(--muted); font-size: 0.85em; margin-bottom: 0.2rem; }
+:is(#card, #suda-card) .lemma { font-size: 1.25em; }
+:is(#card, #suda-card) .lemma a {
   font-family: system-ui, sans-serif; font-size: 12px; margin-left: 0.5rem;
   color: var(--current-bar); text-decoration: none; vertical-align: middle;
 }
-@media (hover: hover) { #card .lemma a:hover { text-decoration: underline; } }
+@media (hover: hover) { :is(#card, #suda-card) .lemma a:hover { text-decoration: underline; } }
 /* A link that leaves the site: its mark after it (app.js's externalMark). */
-#card .external { display: inline-block; margin-left: 0.2em; }
-#card .external svg { display: block; transform: translateY(-0.05em); }
-#card .definition { margin-top: 0.15rem; font-family: system-ui, sans-serif; font-size: 14.5px; }
+:is(#card, #suda-card) .external { display: inline-block; margin-left: 0.2em; }
+:is(#card, #suda-card) .external svg { display: block; transform: translateY(-0.05em); }
+:is(#card, #suda-card) .definition { margin-top: 0.15rem; font-family: system-ui, sans-serif; font-size: 14.5px; }
 /* How classical Greek, the Bible and Homer use the word, where that adds: smaller, under it. */
-#card .periods { display: grid; gap: 0.15rem; margin-top: 0.3rem; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); }
-#card .period .label { margin-right: 0.4rem; }
-#card .definition .register { margin-right: 0.45rem; color: var(--current-bar); }
+:is(#card, #suda-card) .periods { display: grid; gap: 0.15rem; margin-top: 0.3rem; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); }
+:is(#card, #suda-card) .period .label { margin-right: 0.4rem; }
+:is(#card, #suda-card) .definition .register { margin-right: 0.45rem; color: var(--current-bar); }
 /* The Suda's Greek on the word: a line as the periods' over it (their size and spacing), its first
    entry, cut short where it runs longer, a chevron after it; the line opens them all. */
-#card .suda { display: flex; align-items: baseline; gap: 0.35rem; margin-top: 0.3rem; font-size: 14px; color: var(--muted); cursor: pointer; }
-#card .suda .label { flex: none; margin-right: 0; }
-#card .suda .text { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+:is(#card, #suda-card) .suda { display: flex; align-items: baseline; gap: 0.35rem; margin-top: 0.3rem; font-size: 14px; color: var(--muted); cursor: pointer; }
+:is(#card, #suda-card) .suda .label { flex: none; margin-right: 0; }
+:is(#card, #suda-card) .suda .text { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
                    font-size: 15px; color: var(--text); }  /* (polytonic Greek wants the contrast) */
-#card .suda .count { flex: none; font: 12px system-ui, sans-serif; }
-#card .suda .chevron { flex: none; color: var(--current-bar); font-family: system-ui, sans-serif; }
-@media (hover: hover) { #card .suda:hover .chevron { transform: translateX(2px); } }
-#card .suda .chevron { transition: transform 0.12s; }
-#card .suda:focus { outline: none; }
-#card .suda:focus-visible { outline: 1px dotted var(--muted); outline-offset: 2px; }
+:is(#card, #suda-card) .suda .count { flex: none; font: 12px system-ui, sans-serif; }
+:is(#card, #suda-card) .suda .chevron { flex: none; color: var(--current-bar); font-family: system-ui, sans-serif; }
+@media (hover: hover) { :is(#card, #suda-card) .suda:hover .chevron { transform: translateX(2px); } }
+:is(#card, #suda-card) .suda .chevron { transition: transform 0.12s; }
+:is(#card, #suda-card) .suda:focus { outline: none; }
+:is(#card, #suda-card) .suda:focus-visible { outline: 1px dotted var(--muted); outline-offset: 2px; }
 .suda-dialog {
   max-width: min(36rem, calc(100vw - 2rem)); max-height: 80vh; overflow: auto;
   padding: 1.1rem 1.3rem; border: 1px solid var(--rule); border-radius: 10px;
@@ -1125,30 +1130,30 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
   position: absolute; top: 0.4rem; right: 0.6rem; font-size: 1.4rem; line-height: 1;
   background: none; border: 0; color: var(--muted); cursor: pointer;
 }
-#card .morph { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.45rem 0; }
-#card .morph span {
+:is(#card, #suda-card) .morph { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.45rem 0; }
+:is(#card, #suda-card) .morph span {
   font-family: system-ui, sans-serif; font-size: 12.5px;
   padding: 0.12rem 0.5rem; border-radius: 999px;
   background: color-mix(in srgb, var(--current-bg) 70%, transparent);
 }
-#card .role { font-size: 0.92em; }
-#card .role code { font-size: 11px; color: var(--muted); margin-left: 0.3rem; }
+:is(#card, #suda-card) .role { font-size: 0.92em; }
+:is(#card, #suda-card) .role code { font-size: 11px; color: var(--muted); margin-left: 0.3rem; }
 /* The New Testament's words: Strong's number by the lemma, Robinson's code after the parsing. */
-#card .lemma .strongs { font: 12px system-ui, sans-serif; color: var(--muted); margin-left: 0.5rem; }
-#card .morph code { font-size: 11px; color: var(--muted); align-self: center; }
-#card .note { font-size: 0.85em; color: var(--muted); font-style: italic; margin-top: 0.4rem; }
+:is(#card, #suda-card) .lemma .strongs { font: 12px system-ui, sans-serif; color: var(--muted); margin-left: 0.5rem; }
+:is(#card, #suda-card) .morph code { font-size: 11px; color: var(--muted); align-self: center; }
+:is(#card, #suda-card) .note { font-size: 0.85em; color: var(--muted); font-style: italic; margin-top: 0.4rem; }
 /* Automatic parsing in doubt: the other readings, each a lemma, definition and parsing. */
-#card .also { margin-top: 0.6rem; padding-left: 0.6rem; border-left: 2px solid var(--rule); }
-#card .also .label { font-size: 0.75em; color: var(--muted); letter-spacing: 0.04em; }
-#card .also .reading + .reading { margin-top: 0.45rem; }
-#card .also .lemma { font-size: 0.95em; }
-#card .label { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em;
+:is(#card, #suda-card) .also { margin-top: 0.6rem; padding-left: 0.6rem; border-left: 2px solid var(--rule); }
+:is(#card, #suda-card) .also .label { font-size: 0.75em; color: var(--muted); letter-spacing: 0.04em; }
+:is(#card, #suda-card) .also .reading + .reading { margin-top: 0.45rem; }
+:is(#card, #suda-card) .also .lemma { font-size: 0.95em; }
+:is(#card, #suda-card) .label { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em;
                text-transform: uppercase; color: var(--muted); margin-right: 0.35rem; }
 
 /* Wide screens: card in the right-hand margin beside the text column (which stays put),
    centred vertically in the space above the player. */
 @media (min-width: 76rem) {
-  #card {
+  :is(#card, #suda-card) {
     top: calc(50vh - 3.75rem);
     transform: translateY(-50%);
     right: 1.25rem;
@@ -1158,11 +1163,8 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 }
 /* Narrower screens: card floating above the selected word's line (placed by placeCard). */
 @media (max-width: 75.99rem) {
-  /* Inside the verse it belongs to (placeCard), scrolling with it; under the bars (4). */
-  #card { position: absolute; width: min(22rem, calc(100vw - 16px)); animation: card-in 140ms ease-out; }
-  /* (Its verse drawn whatever its place, so the card isn't clipped, and above the verses
-     after it.) */
-  #verses > li.verse.with-card { content-visibility: visible; z-index: 3; }  /* (over body:not(.focused) #verses > li) */
+  /* In the page by the verse it belongs to (placeCard), scrolling with it; under the bars (4). */
+  :is(#card, #suda-card) { position: absolute; width: min(22rem, calc(100vw - 16px)); animation: card-in 140ms ease-out; }
 }
 @keyframes card-in { from { opacity: 0; transform: translateY(4px); } }
 
@@ -1199,7 +1201,7 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 #scholia-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0.3rem 1.35rem 0.6rem 1rem; }
 /* Scrolling panels: a thin scrollbar in the theme's colours, with its own gutter (classic
    scrollbars) and room in the padding for overlay ones, so it never covers the counts. */
-#scholia-body, #card {
+#scholia-body, :is(#card, #suda-card) {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
   scrollbar-gutter: stable;
@@ -2552,3 +2554,77 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 .app-scrollbar.dragging > div { width: 8px; margin-left: -4px; opacity: 1; background: var(--current-bar); }
 /* (The app: no stretch or bounce at the ends of the page.) */
 html.app-no-overscroll { overscroll-behavior: none; }
+
+/* Wide screens: a paraphrase in paragraphs beside the lines it covers,
+   each spanning their rows (app.js, placeBeside, sets --row); the text column as wide as
+   ever, the page wider for it. Not in focused mode, nor with the paraphrase off. */
+@media (min-width: 74rem) {
+  body:not(.hide-paraphrase):not(.focused) main:has(> #verses.para-side) { max-width: 78rem; }
+  body:not(.hide-paraphrase):not(.focused) #verses.para-side {
+    display: grid;
+    grid-template-columns: minmax(0, calc(44rem - 32px)) minmax(0, 1fr);
+    column-gap: 2.5rem;
+  }
+  /* (all drawn: spaceBeside measures them, and a paragraph runs on past its own row) */
+  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li {
+    grid-column: 1; grid-row: var(--row); content-visibility: visible;
+  }
+  /* A paragraph takes no height in the grid (its lines keep their spacing); its box runs on
+     below, and the next paragraph's first line is pushed down past it (spaceBeside). */
+  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li.para-passage {
+    grid-column: 2;
+    align-self: start;
+    height: 0;
+    margin: 0.3rem 0 0;
+    padding: 0;
+    border: 0;
+    font-size: 1em;  /* (as large as the text: nearer its lines' height) */
+    line-height: 1.75;
+  }
+  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li.para-passage .para-body {
+    padding: 0.35rem 0.8rem;
+    border-left: 2px solid var(--rule);
+    transition: border-color 120ms ease, color 120ms ease;
+  }
+  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li.para-passage.active .para-body {
+    border-left-color: var(--current-bar);
+  }
+  /* The word card over its word, as on smaller screens (placeCard): the margin it stands in
+     there is the paraphrase's. */
+  body:not(.hide-paraphrase):not(.focused):has(#verses.para-side) :is(#card, #suda-card):not(.loose) {
+    position: absolute;
+    top: auto; right: auto;
+    transform: none;
+    width: min(22rem, calc(100vw - 16px));
+    animation: card-in 140ms ease-out;
+  }
+}
+/* With the σχόλια open as well (wider screens): three columns, the σχόλια, the text, the
+   paraphrase, across the page: the text after the σχόλια rather than centred. */
+@media (min-width: 90rem) {
+  body.show-scholia:not(.hide-paraphrase):not(.focused):has(#verses.para-side) {
+    --sch-w: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 22rem);
+  }
+  body.show-scholia:not(.hide-paraphrase):not(.focused):has(#verses.para-side) #scholia { width: var(--sch-w); }
+  body.show-scholia:not(.hide-paraphrase):not(.focused) main:has(> #verses.para-side) {
+    max-width: none;
+    margin: 0 1.25rem 0 calc(1.25rem + var(--sch-w) + 1rem);
+  }
+  body.show-scholia:not(.hide-paraphrase):not(.focused) #verses.para-side {
+    grid-template-columns: calc(44rem - 32px) minmax(0, 34rem);  /* (the paraphrase gives way, not the text) */
+  }
+}
+
+/* Words looked up outside the text (app.js, lookupAt): a paraphrase, the σχόλια, the Suda;
+   the word lit as a text's is. */
+.w.lw { cursor: pointer; }
+/* Their card: fixed over the word (placeLoose), a popover above all else. */
+:is(#card, #suda-card).loose {
+  position: fixed;
+  inset: auto;  /* (not the popover's own place: placeLoose's) */
+  margin: 0;
+  z-index: 8;
+  transform: none;
+  width: min(22rem, calc(100vw - 16px));
+  animation: card-in 140ms ease-out;
+}
