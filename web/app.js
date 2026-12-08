@@ -49,6 +49,20 @@ setSpec(PARAMS.get("v") ?? "");
 if (!PARAMS.has("text") || CARRY_AT) {
   history.replaceState(null, "", `?${new URLSearchParams({ text: TEXT, book: BOOK, ...(V_FROM ? { v: PARAMS.get("v") } : {}) })}${location.hash}`);
 }
+// A credit's text, its "[name](https://…)" pieces as links
+function linkCredit(p, text) {
+  const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    const a = el("a", null, m[1]);
+    a.href = m[2];
+    a.target = "_blank";
+    a.rel = "noopener";
+    p.append(text.slice(at, m.index), a);
+    at = m.index + m[0].length;
+  }
+  p.append(text.slice(at));
+}
 const apiFor = (n, text = TEXT) => `/api/text/${encodeURIComponent(text)}/${n}`;
 const API = apiFor(BOOK);
 let hasScholia = false;  // known once the book has loaded
@@ -142,7 +156,8 @@ function render(data) {
   document.title = `${data.title}${bookLabel ? ` · ${bookLabel}` : ""} - ${tr("Acroaterium")}`;
   fillBooks(data.books);
   document.getElementById("credits").replaceChildren(...(data.credits ?? []).map((c) => {
-    const p = el("p", "credit", c.text);
+    const p = el("p", "credit");
+    linkCredit(p, c.text ?? "");
     if (c.id) p.id = c.id;
     return p;
   }));
