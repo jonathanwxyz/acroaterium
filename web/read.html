@@ -187,7 +187,7 @@
     const q = new URLSearchParams(location.search), book = Number(q.get("book") || 1);
     const meta = JSON.parse(localStorage.getItem(`meta:${q.get("text") || "iliad"}`));
     if (!meta?.features) throw 0;
-    for (const f of ["audio", "paraphrase", "modern", "latin", "translation", "scholia", "words"]) {
+    for (const f of ["audio", "paraphrase", "psellos", "modern", "latin", "translation", "scholia", "words"]) {
       document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));
     }
     document.body.classList.toggle("prose-text", meta.form === "prose");
@@ -269,7 +269,8 @@
   <div class="controls">
     <label class="toggle" title="Show only the current verse, with the one before and after (F)"><input type="checkbox" id="focused"> focused</label>
     <label class="toggle" title="Pause at the end of the verse the pointer is on; resume when it moves off"><input type="checkbox" id="hold-on-hover" checked> pause on hover</label>
-    <label class="toggle"><input type="checkbox" id="show-paraphrase" checked> paraphrase</label>
+    <label class="toggle"><input type="checkbox" id="show-paraphrase" checked> <span class="para-generic">paraphrase</span><span class="para-gaza">Gaza</span></label>
+    <label class="toggle"><input type="checkbox" id="show-psellos"> Psellos</label>
     <label class="toggle"><input type="checkbox" id="show-modern"> μετάφραση</label>
     <label class="toggle"><input type="checkbox" id="show-translation"> translation</label>
     <label class="toggle"><input type="checkbox" id="show-latin"> Latin</label>

@@ -66,7 +66,7 @@ function linkCredit(p, text) {
 const apiFor = (n, text = TEXT) => `/api/text/${encodeURIComponent(text)}/${n}`;
 const API = apiFor(BOOK);
 let hasScholia = false;  // known once the book has loaded
-const FEATURES = ["audio", "paraphrase", "modern", "latin", "translation", "scholia", "words"];
+const FEATURES = ["audio", "paraphrase", "psellos", "modern", "latin", "translation", "scholia", "words"];
 // Speaker icon shown beside a verse on hover: clicking the row (not a word) goes to it.
 const SEEK_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' +
   '<path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4z"/>' +
@@ -90,6 +90,7 @@ const showParaphrase = document.getElementById("show-paraphrase");
 const showTranslation = document.getElementById("show-translation");
 const showModern = document.getElementById("show-modern");
 const showLatin = document.getElementById("show-latin");
+const showPsellos = document.getElementById("show-psellos");
 const gloss = document.getElementById("gloss");
 const holdOnHover = document.getElementById("hold-on-hover");
 const focused = document.getElementById("focused");
@@ -394,6 +395,13 @@ function renderVerse(data, has) {
       para.lang = "grc";
       para.textContent = v.paraphrase;
       li.append(para);
+    }
+    if (v.psellos) {  // (the Iliad's second paraphrase, Psellos's: the first, Gaza's, is .para)
+      const ps = document.createElement("span");
+      ps.className = "ps";
+      ps.lang = "grc";
+      ps.textContent = v.psellos;
+      li.append(ps);
     }
     if (v.modern) {
       const mt = document.createElement("span");
@@ -1063,6 +1071,15 @@ function applyLatin() {
 try { showLatin.checked = localStorage.getItem("showLatin") === "1"; } catch {}
 showLatin.addEventListener("change", applyLatin);
 applyLatin();
+
+function applyPsellos() {
+  document.body.classList.toggle("show-psellos", showPsellos.checked);
+  try { localStorage.setItem("showPsellos", showPsellos.checked ? "1" : "0"); } catch {}
+  if (current >= 0 && follow.checked) centerRow(verses[current].el);
+}
+try { showPsellos.checked = localStorage.getItem("showPsellos") === "1"; } catch {}
+showPsellos.addEventListener("change", applyPsellos);
+applyPsellos();
 showParaphrase.addEventListener("change", applyParaphrase);
 applyParaphrase();
 
@@ -1883,7 +1900,7 @@ function closeCard(keepSuda = false) {
 // σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
 // a span of its own (as the text's words are, "w"), and looked up (/api/lookup, fetchWord);
 // the span goes again as the card closes or another word's opens.
-const LOOKUP_IN = ".verse .para, .para-passage .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
+const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
 const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
 function lookupAt(x, y, zone) {
   let node, offset;

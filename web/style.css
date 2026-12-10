@@ -941,6 +941,7 @@ body:not(.focused) #verses > li { content-visibility: auto; contain-intrinsic-si
 body:not(.show-translation) #translation-credit { display: none; }
 body:not(.show-modern) #modern-credit { display: none; }
 body:not(.show-latin) #latin-credit { display: none; }
+body:not(.show-psellos) #psellos-credit { display: none; }
 
 /* Murray's English, one passage (~5 lines) after the verses it translates. */
 .trans {
@@ -972,6 +973,21 @@ body.hide-paraphrase #paraphrase-credit { display: none; }
 }
 .verse.current .mt { color: color-mix(in srgb, var(--current-bar) 75%, var(--text)); }
 body:not(.show-modern) .verse .mt { display: none; }
+
+/* Psellos's paraphrase of the Iliad, one line per verse (Gaza's, .para, is the first). */
+.verse .ps {
+  grid-column: 2;
+  margin-top: 0.15rem;
+  font-size: 0.8em;
+  line-height: 1.45;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--rule);
+  color: var(--muted);
+}
+.verse.current .ps { color: color-mix(in srgb, var(--text) 70%, var(--muted)); }
+body:not(.show-psellos) .verse .ps { display: none; }
+/* With Psellos's beside it, the paraphrase toggle names its own: Gaza. */
+body.no-psellos .para-gaza, body:not(.no-psellos) .para-generic { display: none; }
 
 /* The Didot Latin, one line per verse; words the translator supplied in italics. */
 .verse .la {
@@ -1686,7 +1702,7 @@ body.focused .verse.f-cur .seek-icon { display: none; }
    position box (for jumping to a line or section). */
 body.no-audio .playback, body.no-audio .timeline, body.no-audio .side,
 body.no-audio .toggle:has(#focused), body.no-audio .toggle:has(#hold-on-hover), body.no-audio .toggle:has(#follow), body.no-audio #end-mode,
-body.no-paraphrase .toggle:has(#show-paraphrase), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
+body.no-paraphrase .toggle:has(#show-paraphrase), body.no-psellos .toggle:has(#show-psellos), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
 body.no-translation .toggle:has(#show-translation), body.no-scholia .toggle:has(#show-scholia) { display: none; }
 body.no-audio.no-paraphrase.no-modern.no-latin.no-translation.no-scholia .controls { display: none; }
 body.features-unknown .controls { visibility: hidden; }  /* (a text not opened before: until its book comes) */

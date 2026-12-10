@@ -70,7 +70,8 @@ shown (and played) as a title. "chapter_heading" titles each division ("Κεφά
 ({nth})": Κεφάλαιον Δʹ (Τέταρτον)), segment 0, after the heading in the first.
 A text's "translations" (see translation()) add a translated verse under each verse:
 the World English Bible, Vamvas's modern Greek; or passages of several lines (Murray's Homer;
-"paragraphs": a paraphrase's paragraphs from local files).
+"paragraphs": a paraphrase's paragraphs from local files; "lines": one line by line, Psellos's
+Iliad, under its own toggle as lang "psellos").
 Bible books are verse texts cited by verse ("cite": verse): every verse is numbered.
 
 Notes (shown in the reader's σχόλια panel) come from a text's "notes" list, each
@@ -798,6 +799,27 @@ def paragraph_passages(spec, segments):
             if (div, a) not in seq_of or (div, b) not in seq_of:
                 sys.exit(f"{path.name}: no line {a} or {b} in book {div}")
             out.append((div, seq_of[div, a], seq_of[div, b], spec["lang"], text.strip()))
+    return out
+
+
+def paraphrase_lines(spec, segments):
+    """[(div, seq, language, text)]: a translation or paraphrase line by line from local files,
+    a book to a file ("file": "library/paraphrases/<slug>_book{:02d}.txt", for the books that
+    have one), a row a line: its number and its text, tab separated (# a comment); a line
+    without a row has none (its text is with the line before's)."""
+    seq_of = {(div, ref): seq for div, seq, ref, *_ in segments if seq > 0}
+    out = []
+    for div in sorted({s[0] for s in segments}):
+        path = ROOT / spec["file"].format(div)
+        if not path.exists():
+            continue
+        for row in path.read_text().splitlines():
+            if not row.strip() or row.startswith("#"):
+                continue
+            n, text = row.split("\t", 1)
+            if (div, n) not in seq_of:
+                sys.exit(f"{path.name}: no line {n} in book {div}")
+            out.append((div, seq_of[div, n], spec["lang"], text.strip()))
     return out
 
 
@@ -2620,6 +2642,10 @@ def main():
                 found = paragraph_passages(spec, tsegs)
                 rows_tp += [(t["slug"], *row) for row in found]
                 print(f"  translation: {len(found)} paragraphs")
+            elif spec["type"] == "lines":
+                found = paraphrase_lines(spec, tsegs)
+                rows_tr += [(t["slug"], *row) for row in found]
+                print(f"  translation: {len(found)} lines")
             elif spec["type"] == "didot":
                 found = didot_lines(spec, tsegs)
                 rows_tr += [(t["slug"], *row) for row in found]
