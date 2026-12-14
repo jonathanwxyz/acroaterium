@@ -91,6 +91,7 @@ const showTranslation = document.getElementById("show-translation");
 const showModern = document.getElementById("show-modern");
 const showLatin = document.getElementById("show-latin");
 const showPsellos = document.getElementById("show-psellos");
+const showMain = document.getElementById("show-main");
 const gloss = document.getElementById("gloss");
 const holdOnHover = document.getElementById("hold-on-hover");
 const focused = document.getElementById("focused");
@@ -146,6 +147,7 @@ function render(data) {
   document.body.classList.remove("features-unknown");
   const has = new Set(data.features ?? []);
   for (const f of FEATURES) document.body.classList.toggle(`no-${f}`, !has.has(f));
+  applyMain();
   // Focused mode shows whole rows: not for prose, where a sentence is what plays.
   document.body.classList.toggle("prose-text", data.form === "prose");
   if (!has.has("audio") || data.form === "prose") document.body.classList.remove("focused");
@@ -1082,6 +1084,30 @@ showPsellos.addEventListener("change", applyPsellos);
 applyPsellos();
 showParaphrase.addEventListener("change", applyParaphrase);
 applyParaphrase();
+
+// The text itself can be hidden, but only while something else shows in its place: a
+// paraphrase or translation the text has. Otherwise the toggle is off limits and shown on
+// (the reader's choice kept for when it's free again), and the text shows.
+let mainWanted = true;
+try { mainWanted = localStorage.getItem("showMain") !== "0"; } catch {}
+function applyMain() {
+  const b = document.body.classList;
+  const alt = [[showParaphrase, "paraphrase"], [showPsellos, "psellos"], [showModern, "modern"],
+               [showLatin, "latin"], [showTranslation, "translation"]];
+  const free = !b.contains("features-unknown") && alt.some(([box, f]) => box.checked && !b.contains(`no-${f}`));
+  showMain.disabled = !free;
+  showMain.checked = free ? mainWanted : true;
+  const was = b.contains("hide-main");
+  b.toggle("hide-main", !showMain.checked);
+  if (was !== !showMain.checked && current >= 0 && follow.checked) centerRow(verses[current].el);
+}
+showMain.addEventListener("change", () => {
+  mainWanted = showMain.checked;
+  try { localStorage.setItem("showMain", mainWanted ? "1" : "0"); } catch {}
+  applyMain();
+});
+for (const box of [showParaphrase, showPsellos, showModern, showLatin, showTranslation]) box.addEventListener("change", applyMain);
+applyMain();
 
 // Scholia panel: the ancient notes on the current verse, grouped by manuscript. Sources
 // the reader has folded stay folded (remembered per browser).

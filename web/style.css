@@ -1056,6 +1056,10 @@ body:not(.show-translation) .verse .en { display: none; }
 }
 .verse.current .para { color: color-mix(in srgb, var(--text) 70%, var(--muted)); }
 body.hide-paraphrase .verse .para { display: none; }
+/* The text hidden, its paraphrase or translation in its place. In prose the sentences stay
+   laid out (clipped away), for following the recording to find them. */
+body.hide-main .verse:not(.prose-para) > .text { display: none; }
+body.hide-main .prose-para > .text { display: block; height: 0; overflow: hidden; }
 body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 .w { border-radius: 3px; transition: background-color 80ms ease; }
 .w.linked {
@@ -1592,6 +1596,8 @@ body.muted #mute .vol-x { display: inline; }
 .toggle:has(input:focus-visible) { outline: 2px solid var(--current-bar); outline-offset: 1px; }
 @media (hover: hover) { .toggle:hover { border-color: var(--current-bar); } }
 @media (hover: none) { .toggle:active { opacity: 0.55; } }
+.toggle:has(input:disabled) { opacity: 0.45; cursor: default; }
+@media (hover: hover) { .toggle:has(input:disabled):hover { border-color: var(--rule); } }
 
 /* Focused mode: only the current verse (large, centred) and its neighbours, in exactly
    the space between the bars: the page never scrolls. The current verse is always shown
@@ -1703,7 +1709,8 @@ body.focused .verse.f-cur .seek-icon { display: none; }
 body.no-audio .playback, body.no-audio .timeline, body.no-audio .side,
 body.no-audio .toggle:has(#focused), body.no-audio .toggle:has(#hold-on-hover), body.no-audio .toggle:has(#follow), body.no-audio #end-mode,
 body.no-paraphrase .toggle:has(#show-paraphrase), body.no-psellos .toggle:has(#show-psellos), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
-body.no-translation .toggle:has(#show-translation), body.no-scholia .toggle:has(#show-scholia) { display: none; }
+body.no-translation .toggle:has(#show-translation), body.no-scholia .toggle:has(#show-scholia),
+body.no-paraphrase.no-psellos.no-modern.no-latin.no-translation .toggle:has(#show-main) { display: none; }
 body.no-audio.no-paraphrase.no-modern.no-latin.no-translation.no-scholia .controls { display: none; }
 body.features-unknown .controls { visibility: hidden; }  /* (a text not opened before: until its book comes) */
 body.no-audio .transport { display: flex; justify-content: center; }
