@@ -2632,19 +2632,19 @@ html.app-no-overscroll { overscroll-behavior: none; }
    each spanning their rows (app.js, placeBeside, sets --row); the text column as wide as
    ever, the page wider for it. Not in focused mode, nor with the paraphrase off. */
 @media (min-width: 74rem) {
-  body:not(.hide-paraphrase):not(.focused) main:has(> #verses.para-side) { max-width: 78rem; }
-  body:not(.hide-paraphrase):not(.focused) #verses.para-side {
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused) main:has(> #verses.para-side) { max-width: 78rem; }
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused) #verses.para-side {
     display: grid;
     grid-template-columns: minmax(0, calc(44rem - 32px)) minmax(0, 1fr);
     column-gap: 2.5rem;
   }
   /* (all drawn: spaceBeside measures them, and a paragraph runs on past its own row) */
-  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li {
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused) #verses.para-side > li {
     grid-column: 1; grid-row: var(--row); content-visibility: visible;
   }
   /* A paragraph takes no height in the grid (its lines keep their spacing); its box runs on
      below, and the next paragraph's first line is pushed down past it (spaceBeside). */
-  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li.para-passage {
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused) #verses.para-side > li.para-passage {
     grid-column: 2;
     align-self: start;
     height: 0;
@@ -2654,17 +2654,17 @@ html.app-no-overscroll { overscroll-behavior: none; }
     font-size: 1em;  /* (as large as the text: nearer its lines' height) */
     line-height: 1.75;
   }
-  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li.para-passage .para-body {
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused) #verses.para-side > li.para-passage .para-body {
     padding: 0.35rem 0.8rem;
     border-left: 2px solid var(--rule);
     transition: border-color 120ms ease, color 120ms ease;
   }
-  body:not(.hide-paraphrase):not(.focused) #verses.para-side > li.para-passage.active .para-body {
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused) #verses.para-side > li.para-passage.active .para-body {
     border-left-color: var(--current-bar);
   }
   /* The word card over its word, as on smaller screens (placeCard): the margin it stands in
      there is the paraphrase's. */
-  body:not(.hide-paraphrase):not(.focused):has(#verses.para-side) :is(#card, #suda-card):not(.loose) {
+  body:not(.hide-paraphrase):not(.hide-main):not(.focused):has(#verses.para-side) :is(#card, #suda-card):not(.loose) {
     position: absolute;
     top: auto; right: auto;
     transform: none;
@@ -2675,15 +2675,15 @@ html.app-no-overscroll { overscroll-behavior: none; }
 /* With the σχόλια open as well (wider screens): three columns, the σχόλια, the text, the
    paraphrase, across the page: the text after the σχόλια rather than centred. */
 @media (min-width: 90rem) {
-  body.show-scholia:not(.hide-paraphrase):not(.focused):has(#verses.para-side) {
+  body.show-scholia:not(.hide-paraphrase):not(.hide-main):not(.focused):has(#verses.para-side) {
     --sch-w: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 22rem);
   }
-  body.show-scholia:not(.hide-paraphrase):not(.focused):has(#verses.para-side) #scholia { width: var(--sch-w); }
-  body.show-scholia:not(.hide-paraphrase):not(.focused) main:has(> #verses.para-side) {
+  body.show-scholia:not(.hide-paraphrase):not(.hide-main):not(.focused):has(#verses.para-side) #scholia { width: var(--sch-w); }
+  body.show-scholia:not(.hide-paraphrase):not(.hide-main):not(.focused) main:has(> #verses.para-side) {
     max-width: none;
     margin: 0 1.25rem 0 calc(1.25rem + var(--sch-w) + 1rem);
   }
-  body.show-scholia:not(.hide-paraphrase):not(.focused) #verses.para-side {
+  body.show-scholia:not(.hide-paraphrase):not(.hide-main):not(.focused) #verses.para-side {
     grid-template-columns: calc(44rem - 32px) minmax(0, 34rem);  /* (the paraphrase gives way, not the text) */
   }
 }
