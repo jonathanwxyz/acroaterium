@@ -74,6 +74,11 @@ def parse(book: int):
 
 def main():
     rows = [r for b in range(1, 25) for r in parse(b)]
+    # Gaza's words moved to the line they render, where the site has them on the next or previous
+    # (data/gaza_line_moves.tsv, scripts/gaza_line_moves.py): the alignment files expect them there.
+    from gaza_line_moves import move_words, read_moves
+    moved, _ = move_words({(b, line): p for b, line, _, _, p in rows}, read_moves())
+    rows = [(b, line, site, homer, moved[(b, line)]) for b, line, site, homer, _ in rows]
 
     con = sqlite3.connect(DB)
     con.executescript(
