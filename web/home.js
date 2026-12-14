@@ -396,35 +396,77 @@ function collectionEntry(c) {
 // The day's readings (the Orthodox lectionary), where the catalogue asks for them: a fold
 // at the top of their category, each reading a link to its passage, with what it is read
 // as (Ἀπόστολος, Εὐαγγέλιον, …), under the day's name in the year of readings and its date
-// ("Wednesday of the 10th Week of Luke · 25th of November"). The day is the reader's own.
+// ("Wednesday of the 10th Week of Luke · 25th of November"). The day is the reader's own,
+// and a pill beside its name goes to another: ‹ the day before, the date (a tap picks
+// one), the day after ›.
 const today = () => isoDate();
+const shiftDate = (iso, days) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return isoDate(new Date(y, m - 1, d + days));
+};
 function lectionaryEntry(l) {
   const work = el("div", "work collection lectionary");
   const list = el("ul", "member-list");
-  const note = (text) => list.replaceChildren(el("li", "member reading-note", text));
-  note("…");
+  const day = el("li", "member reading-day");
+  const cycle = el("span", "reading-cycle");
+  let shown = today(), asked = 0;
+  // The pill: its date as a button, the phone's own date picker over it unseen.
+  const pill = el("span", "date-pill");
+  const back = el("button", "date-step", "‹"), on = el("button", "date-step", "›");
+  back.type = on.type = "button";
+  back.setAttribute("aria-label", tr("The day before"));
+  on.setAttribute("aria-label", tr("The day after"));
+  const pick = el("label", "date-pick");
+  const label = el("span");
+  const input = el("input");
+  input.type = "date";
+  input.setAttribute("aria-label", tr("Choose a day"));
+  pick.append(label, input);
+  pill.append(back, pick, on);
+  day.append(cycle, pill);
+  back.addEventListener("click", () => load(shiftDate(shown, -1)));
+  on.addEventListener("click", () => load(shiftDate(shown, 1)));
+  input.addEventListener("click", (e) => {  // (a computer's browser opens it only on its icon)
+    try { input.showPicker(); e.preventDefault(); } catch {}
+  });
+  input.addEventListener("change", () => { if (input.value) load(input.value); });
+  const rest = (...rows) => list.replaceChildren(day, ...rows);
+  const note = (text) => rest(el("li", "member reading-note", text));
+  function load(date) {
+    shown = date;
+    input.value = date;
+    const [y, m, d] = date.split("-").map(Number);
+    label.textContent = new Date(y, m - 1, d).toLocaleDateString(UI_LOCALE ?? "en-GB", { weekday: "short", day: "numeric", month: "short" });
+    pill.classList.toggle("not-today", date !== today());
+    pill.title = longDate(date);
+    cycle.textContent = "";
+    note("…");
+    const mine = ++asked;  // (only the last day asked for is shown, however fast the taps)
+    fetch(`/api/lectionary/${date}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((data) => {
+        if (mine !== asked) return;
+        // (the day first: its name in the year of readings)
+        cycle.textContent = lectionaryDay(data) ?? "";
+        if (!data.readings.length) return note(data.error ?? (date === today() ? tr("No readings today.") : tr("No readings this day.")));
+        // (the readings not fetched: the day's hymns, the library's own, are there all the same)
+        const rows = data.error ? [el("li", "member reading-note", data.error)] : [];
+        for (const r of data.readings) {
+          const row = el(r.href ? "a" : "span", "member-row reading");
+          if (r.href) row.href = `${r.href}&lect=${data.date}`;
+          row.append(el("span", null, r.label), ...(r.kind ? [el("span", "reading-kind", r.kind)] : []));
+          const li = el("li", "member");
+          li.append(row);
+          rows.push(li);
+        }
+        rest(...rows);
+      })
+      .catch(() => {
+        if (mine === asked) note(navigator.onLine === false ? tr("The readings need the connection.") : tr("The readings couldn't be loaded."));
+      });
+  }
   work.append(foldRow("lectionary", "work-head fold-row", [el("span", "work-title", l.title)], list), list);
-  fetch(`/api/lectionary/${today()}`)
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .then((data) => {
-      if (!data.readings.length) return note(data.error ?? tr("No readings today."));
-      list.replaceChildren();
-      // (the day first: its name in the year of readings, then its date)
-      const day = el("li", "member reading-day");
-      day.append(...(lectionaryDay(data) ? [el("span", "reading-cycle", lectionaryDay(data))] : []), el("span", "reading-date", longDate(data.date)));
-      list.append(day);
-      // (the readings not fetched: the day's hymns, the library's own, are there all the same)
-      if (data.error) list.append(el("li", "member reading-note", data.error));
-      for (const r of data.readings) {
-        const row = el(r.href ? "a" : "span", "member-row reading");
-        if (r.href) row.href = `${r.href}&lect=${data.date}`;
-        row.append(el("span", null, r.label), ...(r.kind ? [el("span", "reading-kind", r.kind)] : []));
-        const li = el("li", "member");
-        li.append(row);
-        list.append(li);
-      }
-    })
-    .catch(() => note(navigator.onLine === false ? tr("The readings need the connection.") : tr("The readings couldn't be loaded.")));
+  load(shown);
   return work;
 }
 
