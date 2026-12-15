@@ -951,14 +951,11 @@ body:not(.show-psellos) #psellos-credit { display: none; }
   line-height: 1.5;
   padding-left: 0.65rem;
   border-left: 2px solid var(--rule);
-  color: color-mix(in srgb, var(--text) 72%, var(--muted));
+  color: color-mix(in srgb, var(--text) 60%, var(--muted));
   transition: border-color 120ms ease, color 120ms ease;
 }
 .verse :is(.para, .ps, .mt, .la, .en) { grid-column: 2; margin-top: 0.25rem; }
 .verse.current :is(.para, .ps, .mt, .la, .en), .trans.active { color: var(--text); border-left-color: var(--current-bar); }
-/* (a paraphrase a shade greyer than a translation) */
-.verse :is(.para, .ps), .trans.para-passage { color: color-mix(in srgb, var(--text) 60%, var(--muted)); }
-.verse.current :is(.para, .ps), .trans.para-passage.active { color: var(--text); }
 
 /* Murray's English, one passage (~5 lines) after the verses it translates; a paraphrase's
    passages likewise (in the Greek's font), each after its last line: level with what goes
