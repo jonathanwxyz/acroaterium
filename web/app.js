@@ -744,6 +744,10 @@ function setFocus(i) {
   verses[i - 1]?.el.classList.add("f-prev");
   verses[i]?.el.classList.add("f-cur");
   verses[i + 1]?.el.classList.add("f-next");
+  // (and under it, the passage of a paraphrase in passages that covers it: Doukas's)
+  list.querySelector(".f-para")?.classList.remove("f-para");
+  const line = verses[i]?.line;
+  passages.find((p) => p.el.classList.contains("para-passage") && line >= p.from && line <= p.to)?.el.classList.add("f-para");
   if (!animate) return;
 
   const now = [i - 1, i, i + 1].map((k) => verses[k]?.el).filter(Boolean);
