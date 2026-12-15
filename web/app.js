@@ -152,8 +152,6 @@ function render(data) {
   document.body.classList.toggle("prose-text", data.form === "prose");
   if (!has.has("audio") || data.form === "prose") document.body.classList.remove("focused");
   list.classList.toggle("prose", data.form === "prose");
-  // (wide screens: a paraphrase's paragraphs beside their lines, placeBeside)
-  list.classList.toggle("para-side", data.form !== "prose" && !!data.paraphrasePassages?.length);
   document.body.classList.toggle("named-parts", data.cite === "label");  // (the prayers: no position box)
   showTitle(data.eyebrow ?? data.title, data.title, data.short);
   fillTitles(data.collectionTexts);
@@ -446,63 +444,6 @@ function renderVerse(data, has) {
   // A paraphrase in paragraphs: each after its last line too, before the English.
   addPassages(data, lastRow, true, "paraphrase");
   addParagraphs(data, lastRow);
-  if (list.classList.contains("para-side")) placeBeside(verseEl);
-}
-
-// Wide screens (style.css, #verses.para-side): the list in two columns, a paraphrase's
-// paragraph in the second beside the lines it covers. Each row's place in the grid
-// (--row): the lines and other rows in order, a paragraph from its first line's row to
-// the one it follows (its last line's). A paragraph takes no height there, so its lines
-// keep their spacing; where it runs on past them, spaceBeside pushes the next one's first
-// line down to start level with it.
-let besideObserver = null;
-function placeBeside(verseEl) {
-  const rowOf = new Map();
-  for (const li of list.children) {
-    if (li.classList.contains("para-passage")) continue;
-    rowOf.set(li, rowOf.size + 1);
-    li.style.setProperty("--row", rowOf.size);
-  }
-  for (const p of passages) {
-    if (!p.el.classList.contains("para-passage")) continue;
-    const first = verseEl.get(p.from) ?? [...verseEl].find(([line]) => line >= p.from)?.[1];
-    const a = rowOf.get(first), b = rowOf.get(p.el.previousElementSibling);
-    if (a && b) p.el.style.setProperty("--row", `${Math.min(a, b)} / ${b + 1}`);
-    p.first = a <= b ? first : p.el.previousElementSibling;
-  }
-  // (again as the column's width or the text's size changes, or the layout comes or goes)
-  besideObserver?.disconnect();
-  besideObserver = new ResizeObserver(() => requestAnimationFrame(spaceBeside));
-  besideObserver.observe(list);
-  document.fonts?.ready.then(spaceBeside);
-}
-function besideActive() {
-  return list.classList.contains("para-side") && getComputedStyle(list).display === "grid";
-}
-function spaceBeside() {
-  const paras = passages.filter((p) => p.first);
-  const active = besideActive();
-  const between = 0.8 * parseFloat(getComputedStyle(list).fontSize);  // (from one paragraph to the next)
-  const pushed = (li) => parseFloat(li.style.marginTop) || 0;
-  // Each paragraph's overrun past the lines up to the next one's (all read, then written).
-  const gaps = paras.map((p, k) => {
-    if (!active) return 0;
-    const next = paras[k + 1]?.first;
-    const top = p.first.getBoundingClientRect().top;
-    const end = next ? next.getBoundingClientRect().top - pushed(next)
-      : list.getBoundingClientRect().bottom - (parseFloat(list.style.paddingBottom) || 0);
-    return Math.max(0, Math.ceil(p.el.firstElementChild.offsetHeight + between - (end - top)));
-  });
-  paras.forEach((p, k) => {
-    const g = gaps[k] ? `${gaps[k]}px` : "";
-    const next = paras[k + 1];
-    if (!next) {
-      if (list.style.paddingBottom !== g) list.style.paddingBottom = g;
-      return;
-    }
-    if (next.first.style.marginTop !== g) next.first.style.marginTop = g;
-    if (next.el.style.marginTop !== g) next.el.style.marginTop = g ? `calc(0.3rem + ${g})` : "";
-  });
 }
 
 // The English in passages (Murray's Homer; a parallel text's paragraphs), each after the row
@@ -515,7 +456,7 @@ function addPassages(data, after, numbered, kind) {
     if (!row) continue;
     const li = el("li", paraphrase ? "trans para-passage" : "trans");
     li.lang = paraphrase ? "grc" : "en";
-    // (a paraphrase's in a box of its own: beside the text, the row itself takes no height)
+    // (a paraphrase's in a box of its own, under its lines)
     const body = paraphrase ? li.appendChild(el("div", "para-body")) : li;
     if (numbered) body.append(el("span", "lines", p.from === p.to ? `${p.from}` : `${p.from}–${p.to}`));
     body.append(p.text);
@@ -1843,8 +1784,7 @@ function placeCard({ again = false } = {}) {
   if (!list.contains(selected)) return placeLoose(again);
   // (a paraphrase's word: in its verse, or in its paragraph's row)
   const host = selected.closest("li.verse, li.trans");
-  // (and beside a paraphrase, whose column takes the margin's place)
-  if (!(cardFloats?.matches || besideActive()) || !host) return unhostCard();
+  if (!cardFloats?.matches || !host) return unhostCard();
   const r = selected.getBoundingClientRect();
   if (!r.width && !r.height) return closeCard();  // its verse is hidden (focused mode)
   if (cardHost !== host) {
