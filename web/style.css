@@ -956,8 +956,9 @@ body:not(.show-psellos) #psellos-credit { display: none; }
 }
 .verse :is(.para, .ps, .mt, .la, .en) { grid-column: 2; margin-top: 0.25rem; }
 .verse.current :is(.para, .ps, .mt, .la, .en), .trans.active { color: var(--text); border-left-color: var(--current-bar); }
-/* (with the original hidden, they are what is read: as dark as the text) */
+/* (with the original hidden, they are what is read: as dark and large as the text) */
 body.hide-main :is(.verse :is(.para, .ps, .la, .en), .trans, .para-sent) { color: var(--text); }
+body.hide-main :is(.verse :is(.para, .ps, .mt, .la, .en), .trans) { font-size: 1em; line-height: inherit; }
 
 /* Murray's English, one passage (~5 lines) after the verses it translates; a paraphrase's
    passages likewise (in the Greek's font), each after its last line: level with what goes
