@@ -937,6 +937,8 @@ main {
    remembers its size once drawn; until then it counts as a few lines. Not in focused mode,
    where only three show anyway. */
 body:not(.focused) #verses > li { content-visibility: auto; contain-intrinsic-size: auto 6.5em; }
+/* (all drawn for a moment as a toggle changes what shows, app.js: the view kept in place) */
+body.steady #verses > li { content-visibility: visible; }
 .credit { margin: 0.4rem 0 0; color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
 body:not(.show-translation) #translation-credit { display: none; }
 body:not(.show-modern) #modern-credit { display: none; }

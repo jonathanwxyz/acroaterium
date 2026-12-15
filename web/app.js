@@ -1044,14 +1044,12 @@ function applyParaphrase() {
   document.body.classList.toggle("hide-paraphrase", !showParaphrase.checked);
   gloss.hidden = true;
   try { localStorage.setItem("showParaphrase", showParaphrase.checked ? "1" : "0"); } catch {}
-  if (current >= 0 && follow.checked) centerRow(verses[current].el);
 }
 try { if (localStorage.getItem("showParaphrase") === "0") showParaphrase.checked = false; } catch {}
 
 function applyTranslation() {
   document.body.classList.toggle("show-translation", showTranslation.checked);
   try { localStorage.setItem("showTranslation", showTranslation.checked ? "1" : "0"); } catch {}
-  if (current >= 0 && follow.checked) centerRow(verses[current].el);
 }
 try { showTranslation.checked = localStorage.getItem("showTranslation") === "1"; } catch {}
 showTranslation.addEventListener("change", applyTranslation);
@@ -1060,7 +1058,6 @@ applyTranslation();
 function applyModern() {
   document.body.classList.toggle("show-modern", showModern.checked);
   try { localStorage.setItem("showModern", showModern.checked ? "1" : "0"); } catch {}
-  if (current >= 0 && follow.checked) centerRow(verses[current].el);
 }
 try { showModern.checked = localStorage.getItem("showModern") === "1"; } catch {}
 showModern.addEventListener("change", applyModern);
@@ -1069,7 +1066,6 @@ applyModern();
 function applyLatin() {
   document.body.classList.toggle("show-latin", showLatin.checked);
   try { localStorage.setItem("showLatin", showLatin.checked ? "1" : "0"); } catch {}
-  if (current >= 0 && follow.checked) centerRow(verses[current].el);
 }
 try { showLatin.checked = localStorage.getItem("showLatin") === "1"; } catch {}
 showLatin.addEventListener("change", applyLatin);
@@ -1078,7 +1074,6 @@ applyLatin();
 function applyPsellos() {
   document.body.classList.toggle("show-psellos", showPsellos.checked);
   try { localStorage.setItem("showPsellos", showPsellos.checked ? "1" : "0"); } catch {}
-  if (current >= 0 && follow.checked) centerRow(verses[current].el);
 }
 try { showPsellos.checked = localStorage.getItem("showPsellos") === "1"; } catch {}
 showPsellos.addEventListener("change", applyPsellos);
@@ -1101,10 +1096,8 @@ function applyMain() {
   b.toggle("para-alone", shown.length === 1 && shown[0] === "paraphrase");
   showMain.disabled = !free;
   showMain.checked = free ? mainWanted : true;
-  const was = b.contains("hide-main");
   markBare();
   b.toggle("hide-main", !showMain.checked);
-  if (was !== !showMain.checked && current >= 0 && follow.checked) centerRow(verses[current].el);
 }
 showMain.addEventListener("change", () => {
   mainWanted = showMain.checked;
@@ -1112,6 +1105,48 @@ showMain.addEventListener("change", () => {
   applyMain();
 });
 for (const box of [showParaphrase, showPsellos, showModern, showLatin, showTranslation]) box.addEventListener("change", applyMain);
+
+// As the text, a paraphrase or a translation is shown or hidden, the view stays where it is:
+// what was at the middle of the screen (a line, or what stands for it once its row is
+// hidden) is put back where it was, before the change is drawn.
+const COMPANIONS = [showMain, showParaphrase, showPsellos, showModern, showLatin, showTranslation];
+document.querySelector(".controls").addEventListener("change", (e) => {
+  if (!COMPANIONS.includes(e.target) || focusedMode()) return;
+  const was = placeAtMiddle();
+  if (!was) return;
+  // (after every listener of the change, with every row drawn: their true heights, not the
+  // estimates of rows off screen, style.css; then as before, each keeping its height)
+  document.body.classList.add("steady");
+  requestAnimationFrame(() => {
+    const el = shownFor(was.line);
+    if (el) {
+      cancelSettle?.();
+      window.scrollBy({ top: el.getBoundingClientRect().top - was.top, behavior: "instant" });
+    }
+    requestAnimationFrame(() => document.body.classList.remove("steady"));
+  });
+}, true);
+// The line at the middle of the screen, and the top of what shows it: {line, top}.
+function placeAtMiddle() {
+  const mid = innerHeight / 2;
+  for (const li of list.children) {
+    const r = li.getBoundingClientRect();
+    if (!r.height || r.bottom < mid) continue;
+    // (a paraphrase's paragraph: the sentence there)
+    const sent = li.classList.contains("para-paragraph")
+      && [...li.querySelectorAll(".para-sent")].find((x) => x.getBoundingClientRect().bottom >= mid);
+    const el = sent || li;
+    const line = entryOf.get(el)?.line ?? passages.find((p) => p.el === el)?.from;
+    if (line != null) return { line, top: el.getBoundingClientRect().top };
+  }
+  return null;
+}
+// What shows a line: its row, or (gone with the text) the passage covering it.
+function shownFor(line) {
+  const row = [...list.children].find((li) => entryOf.get(li)?.line === line);
+  if (row?.getClientRects().length) return row;
+  return passages.find((q) => line >= q.from && line <= q.to && q.el.getClientRects().length)?.el ?? null;
+}
 applyMain();
 
 // Scholia panel: the ancient notes on the current verse, grouped by manuscript. Sources
