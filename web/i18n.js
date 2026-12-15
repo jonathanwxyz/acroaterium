@@ -347,7 +347,7 @@ Object.assign(I18N.el, {
   "Suda": "Σούδα",
   "The whole entry, in English too": "Ολόκληρο το λήμμα, και στα αγγλικά",
   "tr. {name}": "μτφρ. {name}",
-  "English": "Αγγλικά",
+  "English": "αγγλικά",
   "· {n} entries": "· {n} λήμματα",
   "The Suda, ed. Ada Adler (1928–38); the text and translations from the ": "Η Σούδα, έκδ. Ada Adler (1928–38)· το κείμενο και οι μεταφράσεις από το ",
   // grammar
@@ -765,7 +765,7 @@ Object.assign(I18N.grc, {
   "Suda": "Σοῦδα",
   "The whole entry, in English too": "Ὅλον τὸ λῆμμα, καὶ ἀγγλιστί",
   "tr. {name}": "μετέφρασεν {name}",
-  "English": "Ἀγγλιστί",
+  "English": "ἀγγλιστί",
   "· {n} entries": "· {n} λήμματα",
   "The Suda, ed. Ada Adler (1928–38); the text and translations from the ": "Ἡ Σοῦδα, ἔκδ. Ada Adler (1928–38)· τὸ κείμενον καὶ αἱ μεταφράσεις ἐκ τοῦ ",
   // grammar

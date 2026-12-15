@@ -1697,7 +1697,9 @@ function openSuda(entries) {
     if (e.english) {
       const english = el("details", "english");
       english.open = sudaEnglish;
-      english.append(el("summary", null, tr("English")));
+      // (Greek writes a language's name small, as the toggles have it; a heading's first letter is large)
+      const name = tr("English");
+      english.append(el("summary", null, name[0].toUpperCase() + name.slice(1)));
       const text = el("p", null, e.english);
       text.lang = "en";
       english.append(text);
