@@ -458,7 +458,8 @@ function addPassages(data, after, numbered, kind) {
     li.lang = paraphrase ? "grc" : "en";
     // (a paraphrase's in a box of its own, under its lines)
     const body = paraphrase ? li.appendChild(el("div", "para-body")) : li;
-    if (numbered) body.append(el("span", "lines", p.from === p.to ? `${p.from}` : `${p.from}–${p.to}`));
+    // (the lines it covers, where several: one is plain, under it)
+    if (numbered && p.from !== p.to) body.append(el("span", "lines", `${p.from}–${p.to}`));
     body.append(p.text);
     li.addEventListener("click", () => {
       const i = verses.findIndex((v) => v.line >= p.from);

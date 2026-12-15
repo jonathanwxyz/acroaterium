@@ -943,73 +943,49 @@ body:not(.show-modern) #modern-credit { display: none; }
 body:not(.show-latin) #latin-credit { display: none; }
 body:not(.show-psellos) #psellos-credit { display: none; }
 
-/* Murray's English, one passage (~5 lines) after the verses it translates. */
-.trans {
-  margin: -0.2rem 0 1.2rem calc(3rem + 3px + 0.75rem);
-  padding: 0.35rem 0.8rem;
+/* What goes with the text (a paraphrase, a translation), under a line or after the lines it
+   covers: all alike, a rule at the text's edge and the words a little in from it, nearly as
+   large and dark as the text, and darker still with their line playing. */
+.verse :is(.para, .ps, .mt, .la, .en), .trans {
+  font-size: 0.88em;
+  line-height: 1.5;
+  padding-left: 0.65rem;
   border-left: 2px solid var(--rule);
-  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
-  font-size: 0.78em;
-  line-height: 1.55;
-  color: var(--muted);
-  cursor: pointer;
+  color: color-mix(in srgb, var(--text) 72%, var(--muted));
   transition: border-color 120ms ease, color 120ms ease;
 }
-.trans .lines { font-family: system-ui, sans-serif; font-size: 11px; margin-right: 0.4rem; opacity: 0.8; }
-.trans.active { border-left-color: var(--current-bar); color: var(--text); }
+.verse :is(.para, .ps, .mt, .la, .en) { grid-column: 2; margin-top: 0.25rem; }
+.verse.current :is(.para, .ps, .mt, .la, .en), .trans.active { color: var(--text); border-left-color: var(--current-bar); }
+
+/* Murray's English, one passage (~5 lines) after the verses it translates; a paraphrase's
+   passages likewise (in the Greek's font), each after its last line: level with what goes
+   under a line. */
+.trans {
+  margin: -0.8rem 0 0.9rem calc(3rem + 3px + 0.75rem);
+  padding-top: 0.05rem;
+  padding-bottom: 0.05rem;
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  cursor: pointer;
+}
+.trans .lines { font-family: system-ui, sans-serif; font-size: 11px; margin-right: 0.4rem; color: var(--muted); }
 body:not(.show-translation) .trans:not(.para-passage) { display: none; }
-/* A paraphrase's paragraph, likewise, in the Greek's font, with the paraphrase. */
-.trans.para-passage { font-family: inherit; font-size: 0.8em; line-height: 1.5; }
+.trans.para-passage { font-family: inherit; }
 body.hide-paraphrase .trans.para-passage { display: none; }
 body.hide-paraphrase #paraphrase-credit { display: none; }
 
 /* Polylas's modern Greek, one line per verse. */
-.verse .mt {
-  grid-column: 2;
-  margin-top: 0.15rem;
-  font-size: 0.8em;
-  line-height: 1.45;
-  color: color-mix(in srgb, var(--current-bar) 55%, var(--muted));
-}
-.verse.current .mt { color: color-mix(in srgb, var(--current-bar) 75%, var(--text)); }
 body:not(.show-modern) .verse .mt { display: none; }
 
 /* Psellos's paraphrase of the Iliad, one line per verse (Gaza's, .para, is the first). */
-.verse .ps {
-  grid-column: 2;
-  margin-top: 0.15rem;
-  font-size: 0.8em;
-  line-height: 1.45;
-  padding-left: 0.5rem;
-  border-left: 2px solid var(--rule);
-  color: var(--muted);
-}
-.verse.current .ps { color: color-mix(in srgb, var(--text) 70%, var(--muted)); }
 body:not(.show-psellos) .verse .ps { display: none; }
 /* With Psellos's beside it, the paraphrase toggle names its own: Gaza. */
 body.no-psellos .para-gaza, body:not(.no-psellos) .para-generic { display: none; }
 
 /* The Didot Latin, one line per verse; words the translator supplied in italics. */
-.verse .la {
-  grid-column: 2;
-  margin-top: 0.15rem;
-  font-size: 0.8em;
-  line-height: 1.45;
-  color: var(--muted);
-}
-.verse.current .la { color: var(--text); }
 body:not(.show-latin) .verse .la { display: none; }
 
 /* Murray's English for a single line (where split), under the verse. */
-.verse .en {
-  grid-column: 2;
-  margin-top: 0.15rem;
-  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
-  font-size: 0.74em;
-  line-height: 1.45;
-  color: var(--muted);
-}
-.verse.current .en { color: color-mix(in srgb, var(--text) 70%, var(--muted)); }
+.verse .en { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-size: 0.84em; }
 body:not(.show-translation) .verse .en { display: none; }
 .verse {
   display: grid;
@@ -1047,14 +1023,6 @@ body:not(.show-translation) .verse .en { display: none; }
 }
 .verse .num.hidden { visibility: hidden; }
 .verse.title { font-style: italic; color: var(--muted); margin-bottom: 1.4rem; }
-.verse .para {
-  grid-column: 2;
-  margin-top: 0.15rem;
-  color: var(--muted);
-  font-size: 0.8em;
-  line-height: 1.45;
-}
-.verse.current .para { color: color-mix(in srgb, var(--text) 70%, var(--muted)); }
 body.hide-paraphrase .verse .para { display: none; }
 /* The text hidden, its paraphrase or translation in its place. In prose the sentences stay
    laid out (clipped away), for following the recording to find them. */
@@ -1068,7 +1036,7 @@ body.hide-main .verse.bare { display: none; }
 body.hide-main:not(.hide-paraphrase):not(.focused) .para-paragraph { display: block; }
 body.hide-main:not(.hide-paraphrase) #verses:has(.para-paragraph) > .para-passage { display: none; }
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
-.para-sent { color: var(--muted); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
+.para-sent { color: color-mix(in srgb, var(--text) 72%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
 .para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bg) 80%, transparent); }
 body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
