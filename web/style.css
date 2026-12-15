@@ -1034,12 +1034,12 @@ body.hide-paraphrase .verse .para { display: none; }
 body.hide-main .verse:not(.prose-para) > .text { display: none; }
 body.hide-main .prose-para > .text { display: block; height: 0; overflow: hidden; }
 /* Lines with nothing else to show go with it (app.js, markBare). A paraphrase in passages
-   finer than its paragraphs (Doukas's) is read in its paragraphs, a passage lit up as its
-   lines play. */
+   finer than its paragraphs (Doukas's), the only thing showing (.para-alone), is read in its
+   paragraphs, a passage lit up as its lines play. */
 body.hide-main .verse.bare { display: none; }
 .para-paragraph { display: none; margin: 0 0 1.3rem calc(3rem + 3px + 0.75rem); line-height: 1.65; }
-body.hide-main:not(.hide-paraphrase):not(.focused) .para-paragraph { display: block; }
-body.hide-main:not(.hide-paraphrase) #verses:has(.para-paragraph) > .para-passage { display: none; }
+body.hide-main.para-alone:not(.focused) .para-paragraph { display: block; }
+body.hide-main.para-alone #verses:has(.para-paragraph) > .para-passage { display: none; }
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
 .para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
 .para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);

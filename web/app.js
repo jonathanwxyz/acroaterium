@@ -470,9 +470,10 @@ function addPassages(data, after, numbered, kind) {
   }
 }
 
-// With the original hidden, a paraphrase in passages finer than its paragraphs (Doukas's
-// sentences: a newline where a paragraph of his begins) is read in its paragraphs again,
-// each after its last line; a passage is a span of its own, lit up as its lines play.
+// With the original hidden and nothing else showing (.para-alone), a paraphrase in passages
+// finer than its paragraphs (Doukas's sentences: a newline where a paragraph of his begins)
+// is read in its paragraphs again, each after its last line; a passage is a span of its
+// own, lit up as its lines play.
 function addParagraphs(data, after) {
   const ps = data.paraphrasePassages ?? [];
   if (!ps.some((p) => p.text.includes("\n"))) return;
@@ -1095,6 +1096,9 @@ function applyMain() {
   const alt = [[showParaphrase, "paraphrase"], [showPsellos, "psellos"], [showModern, "modern"],
                [showLatin, "latin"], [showTranslation, "translation"]];
   const free = !b.contains("features-unknown") && alt.some(([box, f]) => box.checked && !b.contains(`no-${f}`));
+  // (a paraphrase the only thing showing in its place: read in its paragraphs, addParagraphs)
+  const shown = alt.filter(([box, f]) => box.checked && !b.contains(`no-${f}`)).map(([, f]) => f);
+  b.toggle("para-alone", shown.length === 1 && shown[0] === "paraphrase");
   showMain.disabled = !free;
   showMain.checked = free ? mainWanted : true;
   const was = b.contains("hide-main");
