@@ -624,7 +624,7 @@ def gap_rows(div, mine, theirs):
 #   didot   the Latin of the Firmin-Didot Homer (Paris, 1838; public domain) from Project
 #           Gutenberg, a line under each line ("ebook": 52692 the Iliad, 52693 the Odyssey;
 #           "lang": "la"), see didot_lines()
-# The reader shows English under the "translation" switch, modern Greek under "μετάφραση",
+# The reader shows English under the "English" switch, modern Greek under "Modern Greek",
 # Latin under "Latin".
 WEB_ZIP = "https://ebible.org/Scriptures/engwebp_vpl.zip"
 BRENTON_ZIP = "https://ebible.org/Scriptures/eng-Brenton_vpl.zip"
