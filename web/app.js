@@ -173,6 +173,7 @@ function render(data) {
   showDownloadButton(data, bookLabel);
   if (data.form === "prose") renderProse(data, has);
   else renderVerse(data, has);
+  markBare();
   applyScholia();
   const first = refs.find((r) => r.ref && r.ref !== "0")?.ref;
   if (!data.audio) position.placeholder = data.cite === "section" ? tr("go to {ref}", { ref: first })
@@ -444,6 +445,7 @@ function renderVerse(data, has) {
   addPassages(data, lastRow, true);
   // A paraphrase in paragraphs: each after its last line too, before the English.
   addPassages(data, lastRow, true, "paraphrase");
+  addParagraphs(data, lastRow);
   if (list.classList.contains("para-side")) placeBeside(verseEl);
 }
 
@@ -523,6 +525,57 @@ function addPassages(data, after, numbered, kind) {
     });
     row.after(li);
     passages.push({ ...p, el: li });
+  }
+}
+
+// With the original hidden, a paraphrase in passages finer than its paragraphs (Doukas's
+// sentences: a newline where a paragraph of his begins) is read in its paragraphs again,
+// each after its last line; a passage is a span of its own, lit up as its lines play.
+function addParagraphs(data, after) {
+  const ps = data.paraphrasePassages ?? [];
+  if (!ps.some((p) => p.text.includes("\n"))) return;
+  let li = null, body = null, from = null, to = null;
+  const close = () => {
+    const row = li && after({ to });
+    if (row) {
+      body.prepend(el("span", "lines", from === to ? `${from}` : `${from}–${to}`), " ");
+      row.after(li);
+    }
+    li = null;
+  };
+  for (const p of ps) {
+    let opens = !li;
+    p.text.split("\n").forEach((part, k) => {
+      part = part.trim();
+      opens ||= k > 0;
+      if (!part) return;
+      if (opens) {
+        close();
+        li = el("li", "para-paragraph");
+        li.lang = "grc";
+        body = li.appendChild(el("div", "para-body"));
+        from = p.from;
+        opens = false;
+      } else body.append(" ");
+      const sent = body.appendChild(el("span", "para-sent", part));
+      sent.addEventListener("click", () => {
+        const i = verses.findIndex((v) => v.line >= p.from);
+        if (i >= 0) seekTo(i);
+      });
+      passages.push({ ...p, el: sent });
+      to = p.to;
+    });
+  }
+  close();
+}
+
+// Lines with nothing to show but the original (no paraphrase or translation of their own
+// showing) go with it: marked "bare", as the toggles change.
+function markBare() {
+  const keep = ".num, .seek-icon, .text, .sch-btn";
+  for (const li of list.children) {
+    if (!li.classList.contains("verse") || li.classList.contains("prose-para")) continue;
+    li.classList.toggle("bare", ![...li.children].some((c) => !c.matches(keep) && getComputedStyle(c).display !== "none"));
   }
 }
 
@@ -792,6 +845,11 @@ function setFocus(i) {
 // gliding, and either way the view settles on the verse once its neighbours are drawn.
 let cancelSettle = null;  // the last centerRow's pending correction
 function centerRow(el, smooth = false) {
+  // (a line gone with the original: its paraphrase or translation instead, as shown)
+  if (!el.getClientRects().length && entryOf.has(el)) {
+    const line = entryOf.get(el).line;
+    el = passages.find((q) => line >= q.from && line <= q.to && q.el.getClientRects().length)?.el ?? el;
+  }
   cancelSettle?.();
   cancelSettle = null;
   const far = Math.abs(el.getBoundingClientRect().top - innerHeight / 2) > innerHeight * 2;
@@ -1098,6 +1156,7 @@ function applyMain() {
   showMain.disabled = !free;
   showMain.checked = free ? mainWanted : true;
   const was = b.contains("hide-main");
+  markBare();
   b.toggle("hide-main", !showMain.checked);
   if (was !== !showMain.checked && current >= 0 && follow.checked) centerRow(verses[current].el);
 }
@@ -1926,7 +1985,7 @@ function closeCard(keepSuda = false) {
 // σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
 // a span of its own (as the text's words are, "w"), and looked up (/api/lookup, fetchWord);
 // the span goes again as the card closes or another word's opens.
-const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
+const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
 const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
 function lookupAt(x, y, zone) {
   let node, offset;

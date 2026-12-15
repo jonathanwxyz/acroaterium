@@ -785,7 +785,9 @@ def paragraph_passages(spec, segments):
     """[(div, first seq, last seq, language, text)]: a translation or paraphrase in paragraphs
     from local files, a book to a file ("file": "library/paraphrases/<slug>_book{:02d}.txt",
     for the books that have one), a row a paragraph: its first line, its last, its text, tab
-    separated (# a comment); a paraphrase's "lang" is "paraphrase"."""
+    separated (# a comment); a paraphrase's "lang" is "paraphrase". A row may be finer than
+    its source's paragraphs (Doukas's: a sentence or a few): "¶ " where one of them begins,
+    kept as a newline."""
     seq_of = {(div, ref): seq for div, seq, ref, *_ in segments if seq > 0}
     out = []
     for div in sorted({s[0] for s in segments}):
@@ -798,7 +800,8 @@ def paragraph_passages(spec, segments):
             a, b, text = row.split("\t", 2)
             if (div, a) not in seq_of or (div, b) not in seq_of:
                 sys.exit(f"{path.name}: no line {a} or {b} in book {div}")
-            out.append((div, seq_of[div, a], seq_of[div, b], spec["lang"], text.strip()))
+            text = text.strip().replace(" ¶ ", "\n").replace("¶ ", "\n")
+            out.append((div, seq_of[div, a], seq_of[div, b], spec["lang"], text))
     return out
 
 

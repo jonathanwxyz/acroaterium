@@ -1060,6 +1060,17 @@ body.hide-paraphrase .verse .para { display: none; }
    laid out (clipped away), for following the recording to find them. */
 body.hide-main .verse:not(.prose-para) > .text { display: none; }
 body.hide-main .prose-para > .text { display: block; height: 0; overflow: hidden; }
+/* Lines with nothing else to show go with it (app.js, markBare). A paraphrase in passages
+   finer than its paragraphs (Doukas's) is read in its paragraphs, a passage lit up as its
+   lines play. */
+body.hide-main .verse.bare { display: none; }
+.para-paragraph { display: none; margin: 0 0 1.3rem calc(3rem + 3px + 0.75rem); line-height: 1.65; }
+body.hide-main:not(.hide-paraphrase):not(.focused) .para-paragraph { display: block; }
+body.hide-main:not(.hide-paraphrase) #verses:has(.para-paragraph) > .para-passage { display: none; }
+.para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
+.para-sent { color: var(--muted); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
+.para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bg) 80%, transparent); }
 body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 .w { border-radius: 3px; transition: background-color 80ms ease; }
 .w.linked {
@@ -1689,7 +1700,7 @@ body.focused .verse.f-cur .seek-icon { display: none; }
   #home { flex-shrink: 0; }
   /* iPhones zoom in on any text box under 16px when it's tapped. */
   input, select, textarea { font-size: 16px !important; }
-  .trans { margin-left: calc(2.2rem + 3px + 0.5rem); }
+  .trans, .para-paragraph { margin-left: calc(2.2rem + 3px + 0.5rem); }
   .verse { grid-template-columns: 2.2rem 1fr; column-gap: 0.5rem; }
   @media (hover: hover) { .verse:not(.untimed):hover .num { visibility: hidden; } }  /* narrow column: the icon takes its place */
 }
