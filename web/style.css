@@ -956,6 +956,9 @@ body:not(.show-psellos) #psellos-credit { display: none; }
 }
 .verse :is(.para, .ps, .mt, .la, .en) { grid-column: 2; margin-top: 0.25rem; }
 .verse.current :is(.para, .ps, .mt, .la, .en), .trans.active { color: var(--text); border-left-color: var(--current-bar); }
+/* (a paraphrase a shade greyer than a translation) */
+.verse :is(.para, .ps), .trans.para-passage { color: color-mix(in srgb, var(--text) 60%, var(--muted)); }
+.verse.current :is(.para, .ps), .trans.para-passage.active { color: var(--text); }
 
 /* Murray's English, one passage (~5 lines) after the verses it translates; a paraphrase's
    passages likewise (in the Greek's font), each after its last line: level with what goes
@@ -973,7 +976,9 @@ body:not(.show-translation) .trans:not(.para-passage) { display: none; }
 body.hide-paraphrase .trans.para-passage { display: none; }
 body.hide-paraphrase #paraphrase-credit { display: none; }
 
-/* Polylas's modern Greek, one line per verse. */
+/* Polylas's modern Greek, one line per verse, tinted. */
+.verse .mt { color: color-mix(in srgb, var(--current-bar) 55%, var(--muted)); }
+.verse.current .mt { color: color-mix(in srgb, var(--current-bar) 75%, var(--text)); }
 body:not(.show-modern) .verse .mt { display: none; }
 
 /* Psellos's paraphrase of the Iliad, one line per verse (Gaza's, .para, is the first). */
@@ -1036,7 +1041,7 @@ body.hide-main .verse.bare { display: none; }
 body.hide-main:not(.hide-paraphrase):not(.focused) .para-paragraph { display: block; }
 body.hide-main:not(.hide-paraphrase) #verses:has(.para-paragraph) > .para-passage { display: none; }
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
-.para-sent { color: color-mix(in srgb, var(--text) 72%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
+.para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
 .para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bg) 80%, transparent); }
 body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
