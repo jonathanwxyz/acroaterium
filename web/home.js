@@ -453,7 +453,10 @@ function lectionaryEntry(l) {
         const rows = data.error ? [el("li", "member reading-note", data.error)] : [];
         for (const r of data.readings) {
           const row = el(r.href ? "a" : "span", "member-row reading");
-          if (r.href) row.href = `${r.href}&lect=${data.date}`;
+          if (r.href) {
+            const to = oldReaderLink(r.href);
+            row.href = readerHref(to.text, to.book, to.v, { lect: data.date });
+          }
           row.append(el("span", null, r.label), ...(r.kind ? [el("span", "reading-kind", r.kind)] : []));
           const li = el("li", "member");
           li.append(row);
@@ -1092,7 +1095,7 @@ function renderMarks(marks) {
       && plan.portions[m.plan.day - 1].parts[m.plan.part];
     const label = el("span", "mark-label", m.label ?? `${m.title ?? m.text} ${m.ref}`);
     if (inPlan) {
-      a.href = `${planHref(plan, m.plan.day, m.plan.part)}&mark=${encodeURIComponent(m.ref)}`;
+      a.href = planHref(plan, m.plan.day, m.plan.part, { mark: m.ref });
       label.append(el("span", "mark-plan", tr("Reading plan · {title}, day {n}", { title: plan.title, n: m.plan.day })));
     }
     a.append(label);

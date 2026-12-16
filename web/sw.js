@@ -18,7 +18,7 @@
 // from the file (local/library.js, reading only the pages it needs: local/sqlite.js),
 // before the network is asked; anything not made here, or failing, goes to the server.
 importScripts("local/sqlite.js", "local/library.js");
-const VERSION = "v212";
+const VERSION = "v213";
 const SHELL = `shell-${VERSION}`;
 const DATA = `data-${VERSION}`;
 const FONTS = "fonts";  // kept across versions
@@ -67,9 +67,10 @@ async function networkFirst(request, cacheName, cacheKey = request) {
 }
 
 // From the cache if it's there, fetched again behind it for next time; else from the network.
-function cachedThenRevalidated(e, cacheName, cacheKey = e.request) {
+// (source: what's fetched, where it isn't the request itself)
+function cachedThenRevalidated(e, cacheName, cacheKey = e.request, source = e.request) {
   const fresh = caches.open(cacheName).then(async (cache) => {
-    const response = await fetch(e.request, { cache: "no-cache" });
+    const response = await fetch(source, { cache: "no-cache" });
     if (response.ok) await cache.put(cacheKey, response.clone());
     return response;
   });
@@ -203,9 +204,11 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(audio(request));
   } else if (request.mode === "navigate" && (url.pathname === "/" || url.pathname === "/index.html")) {
     e.respondWith(cachedThenRevalidated(e, SHELL, new URL("index.html", self.registration.scope).href));
-  } else if (request.mode === "navigate" && url.pathname === "/read.html") {
-    // The reader is one page whatever the text and book (?text=…&book=N): one cache key.
-    e.respondWith(cachedThenRevalidated(e, SHELL, new URL("read.html", self.registration.scope).href));
+  } else if (request.mode === "navigate" && (url.pathname === "/read.html" || /^\/[\w-]+(\/\d+)?\/?$/.test(url.pathname))) {
+    // The reader is one page whatever the text and book (/iliad/1, or the old
+    // read.html?text=…&book=N): one cache key, and fetched as itself.
+    const page = new URL("read.html", self.registration.scope).href;
+    e.respondWith(cachedThenRevalidated(e, SHELL, page, page));
   } else if (request.mode === "navigate" && url.pathname === "/refs.html") {
     // The references are one page whatever the lemma (?lemma=…): one cache key.
     e.respondWith(cachedThenRevalidated(e, SHELL, new URL("refs.html", self.registration.scope).href));

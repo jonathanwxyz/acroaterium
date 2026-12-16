@@ -7,7 +7,10 @@
 
 Routes:
   /                    web/index.html, the library (and other files under web/; the
-                       reader is web/read.html?text=<slug>&book=<n>)
+                       reader is web/read.html, at /<slug>/<n>)
+  /<slug>/<n>          the reader, web/read.html: a text's book or chapter (?v=40-52: verses).
+                       /<slug> alone: the book last read there. (read.html?text=<slug>&book=<n>,
+                       the old address, still works: the page shows the new one)
   /api/library         JSON: the categories and their texts, from data/library.sqlite
                        (built by scripts/library.py from the local catalogue)
   /api/text/<slug>/<n> JSON: one book (division) of a library text: its segments, with
@@ -2442,9 +2445,29 @@ def record_usage(body):
             con.close()
 
 
+def is_text(slug):
+    """Whether the reader has a text of this name (the Iliad, the day's hymns, or the library's)."""
+    if slug in ("iliad", HYMNS):
+        return True
+    if not LIBRARY.exists():
+        return False
+    con = sqlite3.connect(LIBRARY)
+    try:
+        return con.execute("SELECT 1 FROM texts WHERE slug = ?", (slug,)).fetchone() is not None
+    finally:
+        con.close()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB), **kwargs)
+
+    def send_head(self):
+        """A file under web/ (GET and HEAD): the reader for a text's address, /<slug>/<n>."""
+        m = re.fullmatch(r"/([\w-]+)(?:/\d+)?/?", self.path.split("?")[0], re.A)
+        if m and is_text(m[1]):
+            self.path = "/read.html"
+        return super().send_head()
 
     def do_HEAD(self):
         if self.path == "/api/compact":

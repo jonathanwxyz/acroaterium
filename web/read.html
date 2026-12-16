@@ -2,6 +2,7 @@
 <html lang="grc">
 <head>
 <meta charset="utf-8">
+<base href="/">  <!-- (its own address is /iliad/1: the files beside it are still the root's) -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#fdf6e3">
 <meta name="description" content="Read Greek texts verse by verse, following a recitation, with a paraphrase, translations, word study and the ancient scholia.">
@@ -13,6 +14,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Acroaterium</title>
+<script>
+  // The text and book asked for, from the address: /iliad/1, or /iliad (the book last read
+  // there; the first, for a verse), or as it once was, read.html?text=iliad&book=1.
+  window.readerAt = (() => {
+    const q = new URLSearchParams(location.search), m = location.pathname.match(/^\/([\w-]+)(?:\/(\d+))?\/?$/);
+    if (!m) return { text: q.get("text") || "iliad", book: Number(q.get("book") || 1), full: false };
+    let last = null;
+    try { last = !q.has("v") && Number(localStorage.getItem(`lastBook:${m[1]}`)); } catch {}
+    return { text: m[1], book: Number(m[2] ?? (last || 1)), full: m[2] != null };
+  })();
+</script>
 <link rel="stylesheet" href="style.css">
 <script>
   // The chosen theme, applied before the page draws (no flash of the other one).
@@ -44,7 +56,7 @@
   // the reader to another. To or from the library, which hasn't them, they're part of the
   // page and fade with it, rather than fading on their own over it (a flicker).
   {
-    const reader = (url) => !!url && new URL(url).pathname.endsWith("/read.html");
+    const reader = (url) => !!url && /^\/(read\.html|[\w-]+(\/\d+)?\/?)$/.test(new URL(url).pathname);
     const unname = () => { for (const id of ["topbar", "player"]) document.getElementById(id)?.style.setProperty("view-transition-name", "none"); };
     addEventListener("pageswap", (e) => { if (e.viewTransition && !reader(e.activation?.entry?.url)) unname(); });
     addEventListener("pagereveal", (e) => {
@@ -53,7 +65,7 @@
   }
   // Start fetching the book now, while the scripts load (app.js picks this up).
   {
-    const q = new URLSearchParams(location.search), text = q.get("text") || "iliad", book = Number(q.get("book") || 1);
+    const { text, book } = readerAt;
     window.bookRequest = fetch(`/api/text/${encodeURIComponent(text)}/${book}`);
   }
 </script>
@@ -184,8 +196,8 @@
   // toggles, and the top bar keeps the download button's place, from the first paint. A
   // text not opened before shows its toggles once they're known.
   try {
-    const q = new URLSearchParams(location.search), book = Number(q.get("book") || 1);
-    const meta = JSON.parse(localStorage.getItem(`meta:${q.get("text") || "iliad"}`));
+    const { text, book } = readerAt;
+    const meta = JSON.parse(localStorage.getItem(`meta:${text}`));
     if (!meta?.features) throw 0;
     for (const f of ["audio", "paraphrase", "psellos", "modern", "latin", "translation", "scholia", "words"]) {
       document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));

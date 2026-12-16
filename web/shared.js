@@ -72,11 +72,18 @@ function longLabel(label, n) {
   return /\s\p{Script=Greek}{1,2}$/u.test(label) ? `${label} (${n})` : label;
 }
 
-// The reader's address for a text's book, optionally at a verse or range (?v=40, ?v=17a-18c).
-function readerHref(slug, book, v) {
-  const q = new URLSearchParams({ text: slug, book });
-  if (v) q.set("v", v);
-  return `read.html?${q}`;
+// The reader's address for a text's book, /iliad/1, optionally at a verse or range
+// (?v=40, ?v=17a-18c), and with whatever else is given ({plan, day, part}).
+function readerHref(slug, book, v, extra = {}) {
+  const q = new URLSearchParams({ ...(v ? { v } : {}), ...extra }).toString()
+    .replace(/%2C/g, ",").replace(/%3A/g, ":");  // (as they're written: ?v=33-40,12.1-2)
+  return `/${encodeURIComponent(slug)}/${book}${q && `?${q}`}`;
+}
+// What a link to the reader in the old form (read.html?text=iliad&book=1&v=…: the API's,
+// for the day's readings) names: {text, book, v}.
+function oldReaderLink(href) {
+  const q = new URLSearchParams(href.split("?")[1]);
+  return { text: q.get("text"), book: Number(q.get("book")), v: q.get("v") };
 }
 // A category's name ("Ὅμηρος · Homer"): in Greek alone, in a Greek interface.
 const categoryName = (name) => (UI_LANG === "en" ? name : name.split(" · ")[0]);
@@ -189,13 +196,13 @@ function setPlanPlace(id, place) {
 
 // A plan's day (1…) and part of it (0…) in the reader; without a part, the part reading got
 // to in that day (else its first).
-function planHref(plan, day, part) {
+function planHref(plan, day, part, extra) {
   if (part == null) {
     const at = planPlace(plan.id);
     part = at?.day === day && at.part < plan.portions[day - 1].parts.length ? at.part : 0;
   }
   const p = plan.portions[day - 1].parts[part];
-  return `${readerHref(p.text, p.book, p.v)}&plan=${plan.id}&day=${day}&part=${part}`;
+  return readerHref(p.text, p.book, p.v, { plan: plan.id, day, part, ...extra });
 }
 // The day a date (YYYY-MM-DD, local) falls on: today, the plan's first is 1, before it 0 or less.
 function isoDate(d = new Date()) {
@@ -273,7 +280,7 @@ window.usage = (() => {
     if (!visitor) localStorage.setItem(ID, visitor = rand());
   } catch {}
   visitor ??= rand();
-  const page = location.pathname.replace(/^\/|\.html$/g, "") || "index";
+  const page = window.readerAt ? "read" : location.pathname.replace(/^\/|\.html$/g, "") || "index";  // (readerAt: read.html)
 
   let sending = false, timer = 0;
   async function flush() {

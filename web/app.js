@@ -1,13 +1,13 @@
 // Reader: shows one book of a text and, where there is a recording, highlights the verse
-// being recited. read.html?text=<slug>&book=<n> (the Iliad, text=iliad, by default). Each text
+// being recited. read.html, at /<slug>/<n> (the Iliad by default). Each text
 // has what its data offers (data.features: the Iliad, Gaza's paraphrase, translations,
 // scholia and parsing); prose (Plato) is set as paragraphs with its sections (Stephanus) marked.
 //
 // &v= opens the book at a verse, a line ("40", or "1.40") or a section ("17a"; "17" is its
 // first), or shows a range of them alone ("40-60", "17a-18c": "18" ends after all of 18).
 const PARAMS = new URLSearchParams(location.search);
-let TEXT = PARAMS.get("text") || "iliad";  // (moves on in place to the next text: carryOn)
-let BOOK = Number(PARAMS.get("book") || 1);  // (moves on in place to the next chapter: carryOn)
+let TEXT = readerAt.text;  // (moves on in place to the next text: carryOn)
+let BOOK = readerAt.book;  // (moves on in place to the next chapter: carryOn)
 let V_FROM, V_TO;  // ?v=: a verse, or the ends of a range (moves on in place: a reading plan's next part)
 // &at=: carried on from the chapter before, playing (the chapters of a book of the Bible
 // share one recording): start there, and play.
@@ -45,9 +45,11 @@ function selectionOf(spec) {
   return pieces;
 }
 setSpec(PARAMS.get("v") ?? "");
-// Old links (?book=N, the Iliad) show the full address: ?text=iliad&book=N.
-if (!PARAMS.has("text") || CARRY_AT) {
-  history.replaceState(null, "", `?${new URLSearchParams({ text: TEXT, book: BOOK, ...(V_FROM ? { v: PARAMS.get("v") } : {}) })}${location.hash}`);
+// Old links (read.html?text=iliad&book=N, or ?book=N alone) and a text's alone (/iliad) show
+// the full address, /iliad/N, with whatever else they had (a plan's day, a reading's date).
+if (!readerAt.full || CARRY_AT) {
+  const { text, book, v, at, ...extra } = Object.fromEntries(PARAMS);
+  history.replaceState(null, "", readerHref(TEXT, BOOK, v, extra) + location.hash);
 }
 // A credit's text, its "[name](https://…)" pieces as links
 function linkCredit(p, text) {
@@ -2560,7 +2562,7 @@ async function carryOn(next) {
   const data = await nextChapter?.data;
   nextChapter = null;
   if (!data) {  // (not to be had: its page, as before)
-    location.href = readerHref(next.text, next.book) + (next.same ? `&at=${audio.currentTime.toFixed(2)}` : "");
+    location.href = readerHref(next.text, next.book, null, next.same ? { at: audio.currentTime.toFixed(2) } : {});
     return;
   }
   TEXT = next.text;
@@ -2941,8 +2943,8 @@ async function showLectionaryDay() {
   top.append(home, ": ", ...(data && lectionaryDay(data) ? [`${lectionaryDay(data)} · `] : []), longDate(LECT));
   // (which of the day's readings this is: the one linking to this text and selection)
   const here = data?.readings.find((r) => {
-    const q = r.href && new URLSearchParams(r.href.split("?")[1]);
-    return q && q.get("text") === TEXT && q.get("v") === PARAMS.get("v");
+    const to = r.href && oldReaderLink(r.href);
+    return to && to.text === TEXT && to.v === PARAMS.get("v");
   });
   if (here?.kind) top.append(" · ", el("span", "plan-readings", here.kind));
   (document.querySelector(".range-note") ?? list).before(top);
