@@ -1033,8 +1033,9 @@ body:not(.show-translation) .verse .en { display: none; }
 body.hide-paraphrase .verse .para { display: none; }
 /* The text hidden, its paraphrase or translation in its place. In prose the sentences stay
    laid out (clipped away), for following the recording to find them. */
-body.hide-main .verse:not(.prose-para) > .text { display: none; }
-body.hide-main .prose-para > .text { display: block; height: 0; overflow: hidden; }
+/* (The title, a heading read before the first line, stays.) */
+body.hide-main .verse:not(.prose-para, .title:is([data-to="0"], [data-to^="-"])) > .text { display: none; }
+body.hide-main .prose-para:not(.title:is([data-to="0"], [data-to^="-"])) > .text { display: block; height: 0; overflow: hidden; }
 /* Lines with nothing else to show go with it (app.js, markBare). A paraphrase in passages
    finer than its paragraphs (Doukas's), the only thing showing (.para-alone), is read in its
    paragraphs, a passage lit up as its lines play. */
@@ -1042,6 +1043,40 @@ body.hide-main .verse.bare { display: none; }
 .para-paragraph { display: none; margin: 0 0 1.3rem calc(3rem + 3px + 0.75rem); line-height: 1.65; }
 body.hide-main.para-alone:not(.focused) .para-paragraph { display: block; }
 body.hide-main.para-alone:not(.focused) #verses:has(.para-paragraph) > .para-passage { display: none; }
+/* Or in its paragraphs with the text showing (.para-side, chosen on its toggle): each after
+   its lines, or beside them where there's room for two columns (.para-beside). There it
+   floats at the right, and a gap before each set of lines clears the paragraph before. */
+body.para-side:not(.focused) .para-paragraph { display: block; }
+body.para-side:not(.focused) #verses > .para-passage { display: none; }
+body.para-side:not(.para-beside, .focused) .para-paragraph { font-size: 0.94em; padding-left: 0.65rem; border-left: 2px solid var(--rule); }
+.para-gap { display: none; }
+body.para-beside:not(.focused) main { max-width: 66rem; }
+body.para-beside:not(.focused) #verses { display: flow-root; }
+body.para-beside:not(.focused) #verses > .para-gap { display: block; clear: both; height: 1.1rem; contain-intrinsic-size: none; content-visibility: visible; }
+body.para-beside:not(.focused) #verses > .para-paragraph {
+  float: right;
+  clear: right;
+  width: 44%;
+  box-sizing: border-box;
+  margin: 0 0 0.6rem;
+  padding: 0.25rem 0 0 1.2rem;
+  border-left: 1px solid var(--rule);
+  content-visibility: visible;  /* (its height sets where the next lines begin) */
+}
+body.para-beside:not(.focused) #verses > :is(.verse:not(.title), .trans) { margin-right: calc(44% + 1rem); }
+body.para-beside:not(.focused) #verses > .verse:not(.title) { margin-bottom: 0.35rem; }
+/* (The σχόλια's column at the left: the text moved over for it.) */
+@media (min-width: 90rem) {
+  body.para-beside.show-scholia:not(.focused) main {
+    margin-left: max(calc((100vw - 66rem) / 2), calc(clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem) + 2.25rem));
+  }
+}
+/* (A word's card: no room in the margin but on the widest screens, so by its line.) */
+@media (min-width: 76rem) and (max-width: 117.99rem) {
+  body.para-beside:not(.focused) #card:not(.loose) {
+    position: absolute; right: auto; transform: none; width: min(22rem, calc(100vw - 16px)); animation: card-in 140ms ease-out;
+  }
+}
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
 .para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
 .para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);
@@ -1585,6 +1620,57 @@ body.muted #mute .vol-x { display: inline; }
 .toggle:has(input:disabled) { opacity: 0.45; cursor: default; }
 @media (hover: hover) { .toggle:has(input:disabled):hover { border-color: var(--rule); } }
 
+/* The paraphrase's, where it has two views (Doukas's): a pill in two, a chevron at its left
+   opening the menu of views, the toggle at its right. */
+.split-toggle { flex: none; display: flex; }
+#para-view { display: none; }
+body.has-para-view #para-view {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.9rem;
+  padding: 0 0 0 0.2rem;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+body.has-para-view .split-toggle .toggle { border-radius: 0 999px 999px 0; padding: 0 0.75rem 0 0.55rem; }
+body.has-para-view .split-toggle:has(#show-paraphrase:checked) #para-view { color: var(--text); background: var(--current-bg); border-color: var(--current-bar); }
+#para-view:focus-visible { outline: 2px solid var(--current-bar); outline-offset: 1px; }
+@media (hover: hover) { body.has-para-view #para-view:hover { color: var(--text); border-color: var(--current-bar); } }
+/* (as the book's menu, in the pills' letters; placed by app.js) */
+#para-menu {
+  position: fixed;
+  z-index: 7;
+  margin: 0;
+  padding: 0.3rem 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+#para-menu[hidden] { display: none; }
+#para-menu button {
+  display: block;
+  width: 100%;
+  padding: 0.45rem 0.9rem;
+  font: 14px system-ui, sans-serif;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+#para-menu button:focus-visible { background: var(--current-bg); outline: none; }
+@media (hover: hover) { #para-menu button:hover { background: var(--current-bg); } }
+#para-menu [aria-selected="true"] button { color: var(--current-bar); font-weight: 600; }
+
 /* Focused mode: only the current verse (large, centred) and its neighbours, in exactly
    the space between the bars: the page never scrolls. The current verse is always shown
    whole; a long neighbour is cut off at the edge rather than pushing it out of view.
@@ -1696,7 +1782,7 @@ body.focused .verse.f-cur .seek-icon { display: none; }
    position box (for jumping to a line or section). */
 body.no-audio .playback, body.no-audio .timeline, body.no-audio .side,
 body.no-audio .toggle:has(#focused), body.no-audio .toggle:has(#hold-on-hover), body.no-audio .toggle:has(#follow), body.no-audio #end-mode,
-body.no-paraphrase .toggle:has(#show-paraphrase), body.no-psellos .toggle:has(#show-psellos), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
+body.no-paraphrase .split-toggle, body.no-psellos .toggle:has(#show-psellos), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
 body.no-translation .toggle:has(#show-translation), body.no-scholia .toggle:has(#show-scholia),
 body.no-paraphrase.no-psellos.no-modern.no-latin.no-translation .toggle:has(#show-main) { display: none; }
 body.no-audio.no-paraphrase.no-modern.no-latin.no-translation.no-scholia .controls { display: none; }

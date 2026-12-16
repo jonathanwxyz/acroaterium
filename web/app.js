@@ -116,6 +116,7 @@ let playCounted = false;  // this book's recording counted as played (usage, sha
 let lastUserScroll = 0;
 let passages = [];    // {from, to, el}: Murray's English passages, a paraphrase's paragraphs
 let activePassages = [];
+let paragraphs = [];  // {li, gap, first, last}: a paraphrase's paragraphs, and the rows each goes with
 
 // Pause on hover: hold playback at the end of the verse whose text the pointer is on.
 const entryOf = new WeakMap();  // verse <li> -> its entry in verses
@@ -126,7 +127,7 @@ let released = null;  // verse the reader resumed by hand while hovering: don't 
 function render(data) {
   DATA = data;
   // (Again for the next chapter, carried on in place: nothing of the last one kept.)
-  verses = []; refs = []; passages = []; prologue = null;
+  verses = []; refs = []; passages = []; paragraphs = []; prologue = null;
   current = -1; focusIdx = -1; activePassages = [];
   hovered = heldBy = released = null;
   scholiaCache.clear(); scholiaLoaded.clear(); wordCache.clear(); wordLoaded.clear();
@@ -144,11 +145,13 @@ function render(data) {
       title: data.title, eyebrow: data.eyebrow, short: data.short, books: data.books, text: data.text,
       features: data.features ?? [], form: data.form, downloads: { ...old.downloads, [BOOK]: data.download ?? null },
       collectionTexts: data.collectionTexts ?? null,  // (the title's menu, its chevron drawn at once)
+      paraView: hasParagraphs(data),  // (the paraphrase's toggle with its menu, likewise)
     }));
   } catch {}
   document.body.classList.remove("features-unknown");
   const has = new Set(data.features ?? []);
   for (const f of FEATURES) document.body.classList.toggle(`no-${f}`, !has.has(f));
+  document.body.classList.toggle("has-para-view", hasParagraphs(data));
   applyMain();
   // Focused mode shows whole rows: not for prose, where a sentence is what plays.
   document.body.classList.toggle("prose-text", data.form === "prose");
@@ -472,19 +475,28 @@ function addPassages(data, after, numbered, kind) {
   }
 }
 
-// With the original hidden and nothing else showing (.para-alone), a paraphrase in passages
-// finer than its paragraphs (Doukas's sentences: a newline where a paragraph of his begins)
-// is read in its paragraphs again, each after its last line; a passage is a span of its
-// own, lit up as its lines play.
+// A paraphrase in passages finer than its paragraphs (Doukas's: a newline where a paragraph
+// of his begins) can be read in its paragraphs too: with the original hidden and nothing
+// else showing (.para-alone), or beside the text (.para-side, chosen on its toggle). Each
+// goes after its last line, or beside its lines (placeParagraphs); a passage is a span of
+// its own, lit up as its lines play.
+const hasParagraphs = (data) => (data.paraphrasePassages ?? []).some((p) => p.text.includes("\n"));
 function addParagraphs(data, after) {
   const ps = data.paraphrasePassages ?? [];
-  if (!ps.some((p) => p.text.includes("\n"))) return;
-  let li = null, body = null, from = null, to = null;
+  if (!hasParagraphs(data)) return;
+  const rows = [...list.children].filter((x) => x.classList.contains("verse") && Number(x.dataset.from) > 0);
+  let li = null, body = null, from = null, to = null, done = 0;  // (done: the last line of the paragraph before)
   const close = () => {
     const row = li && after({ to });
     if (row) {
       body.prepend(el("span", "lines", from === to ? `${from}` : `${from}–${to}`), " ");
       row.after(li);
+      // (its first line of its own: none where it begins and ends in the passage the last ended in)
+      const first = rows.find((x) => Number(x.dataset.from) > done && Number(x.dataset.from) <= to) ?? null;
+      const gap = first && el("li", "para-gap");
+      if (gap) { gap.setAttribute("aria-hidden", "true"); first.before(gap); }
+      paragraphs.push({ li, gap, first, last: row });
+      done = to;
     }
     li = null;
   };
@@ -512,6 +524,21 @@ function addParagraphs(data, after) {
     });
   }
   close();
+  placeParagraphs();
+}
+
+// Beside the text (.para-beside), a paragraph floats at the right of its lines, so it comes
+// before the first of them, with a gap before it that clears the last one's; otherwise it
+// comes after its last line.
+function placeParagraphs() {
+  const beside = document.body.classList.contains("para-beside");
+  let at = null;  // the paragraph before
+  for (const p of paragraphs) {
+    if (!beside) { if (p.last.nextElementSibling !== p.li) p.last.after(p.li); }
+    else if (p.gap) { if (p.gap.nextElementSibling !== p.li) p.gap.after(p.li); }
+    else if (at && at.li.nextElementSibling !== p.li) at.li.after(p.li);
+    at = p;
+  }
 }
 
 // Lines with nothing to show but the original (no paraphrase or translation of their own
@@ -520,6 +547,7 @@ function markBare() {
   const keep = ".num, .seek-icon, .text, .sch-btn";
   for (const li of list.children) {
     if (!li.classList.contains("verse") || li.classList.contains("prose-para")) continue;
+    if (Number(li.dataset.to) <= 0) continue;  // (the title: it stays, with the original hidden)
     li.classList.toggle("bare", ![...li.children].some((c) => !c.matches(keep) && getComputedStyle(c).display !== "none"));
   }
 }
@@ -1090,6 +1118,63 @@ applyParaphrase();
 // The text itself can be hidden, but only while something else shows in its place: a
 // paraphrase or translation the text has. Otherwise the toggle is off limits and shown on
 // (the reader's choice kept for when it's free again), and the text shows.
+// The paraphrase's view, where it has paragraphs (Doukas's): line for line under the text,
+// or in its paragraphs beside it (under their lines, on a screen too narrow for two columns).
+const paraButton = document.getElementById("para-view");
+const paraMenu = document.getElementById("para-menu");
+const paraRoom = window.matchMedia?.("(min-width: 56rem)");
+let paraView = "lines";
+try { if (localStorage.getItem("paraView") === "side") paraView = "side"; } catch {}
+function nameParaView() {
+  for (const li of paraMenu.children) li.setAttribute("aria-selected", String(li.dataset.view === paraView));
+  paraMenu.querySelector('[data-view="side"] button').textContent = tr(paraRoom?.matches ? "Side by side" : "In paragraphs");
+}
+nameParaView();
+// Its menu, as the book's: over the bar, above the pill (outside the row of pills, which
+// scrolls and would clip it).
+function openParaMenu() {
+  paraMenu.hidden = false;
+  paraButton.setAttribute("aria-expanded", "true");
+  const r = paraButton.getBoundingClientRect(), m = paraMenu.getBoundingClientRect();
+  paraMenu.style.top = `${Math.max(8, r.top - 6 - m.height)}px`;
+  paraMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 8 - m.width))}px`;
+  paraMenu.querySelector('[aria-selected="true"] button').focus({ preventScroll: true });
+}
+function closeParaMenu() {
+  paraMenu.hidden = true;
+  paraButton.setAttribute("aria-expanded", "false");
+}
+paraButton.addEventListener("click", () => (paraMenu.hidden ? openParaMenu() : closeParaMenu()));
+paraMenu.addEventListener("click", (e) => {
+  const view = e.target.closest("li")?.dataset.view;
+  if (!view) return;
+  closeParaMenu();
+  keepView();
+  paraView = view;
+  try { localStorage.setItem("paraView", view); } catch {}
+  nameParaView();
+  if (!showParaphrase.checked) { showParaphrase.checked = true; applyParaphrase(); }  // (choosing a view shows it)
+  applyMain();
+});
+paraMenu.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeParaMenu(); paraButton.focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    e.stopPropagation();  // (not a step through the verses)
+    const items = [...paraMenu.querySelectorAll("button")];
+    items[Math.min(Math.max(items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1), 0), items.length - 1)].focus();
+  }
+});
+paraMenu.addEventListener("focusout", (e) => {
+  if (e.relatedTarget && e.relatedTarget !== paraButton && !paraMenu.contains(e.relatedTarget)) closeParaMenu();
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!paraMenu.contains(e.target) && !paraButton.contains(e.target)) closeParaMenu();
+});
+window.addEventListener("resize", closeParaMenu);
+document.querySelector(".controls").addEventListener("scroll", closeParaMenu, { passive: true });
+paraRoom?.addEventListener?.("change", () => { nameParaView(); applyMain(); });
+
 let mainWanted = true;
 try { mainWanted = localStorage.getItem("showMain") !== "0"; } catch {}
 function applyMain() {
@@ -1104,6 +1189,11 @@ function applyMain() {
   showMain.checked = free ? mainWanted : true;
   markBare();
   b.toggle("hide-main", !showMain.checked);
+  // (the paraphrase in paragraphs with the text; with nothing beside it, it has the page)
+  b.toggle("para-side", paraView === "side" && b.contains("has-para-view") && shown.includes("paraphrase")
+    && !(b.contains("para-alone") && b.contains("hide-main")));
+  b.toggle("para-beside", b.contains("para-side") && !!paraRoom?.matches);
+  placeParagraphs();
 }
 showMain.addEventListener("change", () => {
   mainWanted = showMain.checked;
@@ -1117,7 +1207,10 @@ for (const box of [showParaphrase, showPsellos, showModern, showLatin, showTrans
 // hidden) is put back where it was, before the change is drawn.
 const COMPANIONS = [showMain, showParaphrase, showPsellos, showModern, showLatin, showTranslation];
 document.querySelector(".controls").addEventListener("change", (e) => {
-  if (!COMPANIONS.includes(e.target) || focusedMode()) return;
+  if (COMPANIONS.includes(e.target)) keepView();
+}, true);
+function keepView() {
+  if (focusedMode()) return;
   const was = placeAtMiddle();
   if (!was) return;
   // (after every listener of the change, with every row drawn: their true heights, not the
@@ -1131,13 +1224,15 @@ document.querySelector(".controls").addEventListener("change", (e) => {
     }
     requestAnimationFrame(() => document.body.classList.remove("steady"));
   });
-}, true);
+}
 // The line at the middle of the screen, and the top of what shows it: {line, top}.
 function placeAtMiddle() {
   const mid = innerHeight / 2;
   for (const li of list.children) {
     const r = li.getBoundingClientRect();
     if (!r.height || r.bottom < mid) continue;
+    // (a paragraph beside its lines: the line there)
+    if (li.classList.contains("para-paragraph") && document.body.classList.contains("para-beside")) continue;
     // (a paraphrase's paragraph: the sentence there)
     const sent = li.classList.contains("para-paragraph")
       && [...li.querySelectorAll(".para-sent")].find((x) => x.getBoundingClientRect().bottom >= mid);
@@ -1811,6 +1906,10 @@ async function openCard(w) {
 // it grows upward, away from the text, rather than jumping. Wide screens keep it in the
 // right-hand margin (CSS).
 const cardFloats = window.matchMedia?.("(max-width: 75.99rem)");
+// (a paraphrase beside the text takes the margin, but on the widest: as style.css)
+const cardMargin = window.matchMedia?.("(min-width: 118rem)");
+const cardInPage = () => cardFloats?.matches
+  || (document.body.classList.contains("para-beside") && !focusedMode() && !cardMargin?.matches);
 const CARD_GAP = 8;    // px between the card and the bars and edges
 const CARD_SPACE = 20; // px between the card and the word's line
 let cardHost = null;   // the verse (or paragraph) the card is in
@@ -1831,8 +1930,8 @@ function placeCard({ again = false } = {}) {
   // A word looked up outside the text (the σχόλια, the Suda): over it, wherever it is.
   if (!list.contains(selected)) return placeLoose(again);
   // (a paraphrase's word: in its verse, or in its paragraph's row)
-  const host = selected.closest("li.verse, li.trans");
-  if (!cardFloats?.matches || !host) return unhostCard();
+  const host = selected.closest("li.verse, li.trans, li.para-paragraph");
+  if (!cardInPage() || !host) return unhostCard();
   const r = selected.getBoundingClientRect();
   if (!r.width && !r.height) return closeCard();  // its verse is hidden (focused mode)
   if (cardHost !== host) {

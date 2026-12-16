@@ -203,6 +203,7 @@
       document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));
     }
     document.body.classList.toggle("prose-text", meta.form === "prose");
+    document.body.classList.toggle("has-para-view", !!meta.paraView);
     // (In a collection, the title is a menu: its chevron there from the start, so the book
     // beside it doesn't move along once the book has come.)
     if (meta.collectionTexts?.length) document.getElementById("title-select").disabled = false;
@@ -281,7 +282,12 @@
   <div class="controls">
     <label class="toggle" title="Show only the current verse, with the one before and after (F)"><input type="checkbox" id="focused"> focused</label>
     <label class="toggle" title="The text itself: it can be hidden while a paraphrase or translation shows"><input type="checkbox" id="show-main" checked> original</label>
-    <label class="toggle"><input type="checkbox" id="show-paraphrase" checked> <span class="para-generic">paraphrase</span><span class="para-gaza">Gaza</span></label>
+    <span class="split-toggle">
+      <button id="para-view" title="How the paraphrase is laid out" aria-label="How the paraphrase is laid out" aria-haspopup="listbox" aria-expanded="false" aria-controls="para-menu">
+        <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <label class="toggle"><input type="checkbox" id="show-paraphrase" checked> <span class="para-generic">paraphrase</span><span class="para-gaza">Gaza</span></label>
+    </span>
     <label class="toggle"><input type="checkbox" id="show-psellos"> Psellos</label>
     <label class="toggle"><input type="checkbox" id="show-modern"> Modern Greek</label>
     <label class="toggle"><input type="checkbox" id="show-translation"> English</label>
@@ -292,6 +298,10 @@
   </div>
 </footer>
 
+<ul id="para-menu" role="listbox" aria-label="How the paraphrase is laid out" hidden>
+  <li role="option" data-view="lines"><button>Line for line</button></li>
+  <li role="option" data-view="side"><button>Side by side</button></li>
+</ul>
 <div id="gloss" role="tooltip" hidden></div>
 <div id="word-pic" hidden><img alt=""><div class="via"></div></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
