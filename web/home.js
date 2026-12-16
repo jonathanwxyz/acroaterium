@@ -1121,7 +1121,7 @@ function renderMarks(marks) {
   marksBox.append(ul);
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 
 // The bookmarks, the plans and the library are shown together, so none pushes the others
 // about when it arrives after them. What was shown last is kept on the device and shown at

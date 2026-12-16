@@ -2939,7 +2939,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Installable app: the service worker caches the reader for offline use (sw.js).
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 
 // While the book loads: its title and books from the last visit (so the top bar doesn't
 // change when moving between books), and grey lines where the text will be (shown only

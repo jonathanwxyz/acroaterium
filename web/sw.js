@@ -17,8 +17,9 @@
 // pieces in a cache of its own. The API's books, word cards and notes are then made here,
 // from the file (local/library.js, reading only the pages it needs: local/sqlite.js),
 // before the network is asked; anything not made here, or failing, goes to the server.
-importScripts("local/sqlite.js", "local/library.js");
-const VERSION = "v215";
+const VERSION = "v216";
+// (Named by the version: a new one never takes a copy of them the browser kept.)
+importScripts(`local/sqlite.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
 const DATA = `data-${VERSION}`;
 const FONTS = "fonts";  // kept across versions

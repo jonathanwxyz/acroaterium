@@ -2467,7 +2467,16 @@ class Handler(SimpleHTTPRequestHandler):
         m = re.fullmatch(r"/([\w-]+)(?:/\d+)?/?", self.path.split("?")[0], re.A)
         if m and is_text(m[1]):
             self.path = "/read.html"
+        # (Asked again each time, cheaply by its date: without this a browser guesses how long
+        # a copy stays good, and an app's script could stay old for hours. Fonts never change.)
+        self.revalidate = not self.path.startswith("/fonts/")
         return super().send_head()
+
+    def end_headers(self):
+        if getattr(self, "revalidate", False):
+            self.send_header("Cache-Control", "no-cache")
+            self.revalidate = False
+        super().end_headers()
 
     def do_HEAD(self):
         if self.path == "/api/compact":
