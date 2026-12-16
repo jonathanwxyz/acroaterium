@@ -267,6 +267,7 @@ function applyRange(data) {
   const inRange = (p) => (prose ? p.to >= lo && p.from <= hi : p.to >= Number(first) && p.from <= Number(last));
   data.translation = (data.translation ?? []).filter(inRange);
   data.paraphrasePassages = (data.paraphrasePassages ?? []).filter(inRange);
+  if (!fromStart) delete data.paraphraseArgument;
   RANGE = { from: first, to: last };
   const verse = data.cite === "verse";  // the Bible: chapter:verse, in its chapter
   const span = first === last ? first : `${first}–${last}`;
@@ -331,6 +332,7 @@ async function select(data) {
   data.verses = picked;
   data.translation = [];
   data.paraphrasePassages = [];
+  delete data.paraphraseArgument;
   RANGE = { from: picked.find((v) => v.line > 0).ref, to: picked.at(-1).ref };
   // The note: the pieces as chapter:verse, a piece's end without its chapter where it's the same.
   const place = (v) => (v.ref.includes(":") ? v.ref : v.ref ? `${v.div ?? BOOK}:${v.ref}` : String(v.div ?? BOOK));
@@ -449,6 +451,18 @@ function renderVerse(data, has) {
   // A paraphrase in paragraphs: each after its last line too, before the English.
   addPassages(data, lastRow, true, "paraphrase");
   addParagraphs(data, lastRow);
+  addArgument(data);
+}
+
+// A paraphrase's summary of the book (Doukas's ὑπόθεσις), before the first line, under the
+// title; shown with the paraphrase.
+function addArgument(data) {
+  if (!data.paraphraseArgument) return;
+  const li = el("li", "para-argument");
+  li.lang = "grc";
+  li.append(el("div", "para-heading", "Ὑπόθεσις"), el("div", "para-body", data.paraphraseArgument));
+  const title = [...list.children].findLast((x) => x.classList.contains("title"));
+  title ? title.after(li) : list.prepend(li);
 }
 
 // The English in passages (Murray's Homer; a parallel text's paragraphs), each after the row
@@ -1930,7 +1944,7 @@ function placeCard({ again = false } = {}) {
   // A word looked up outside the text (the σχόλια, the Suda): over it, wherever it is.
   if (!list.contains(selected)) return placeLoose(again);
   // (a paraphrase's word: in its verse, or in its paragraph's row)
-  const host = selected.closest("li.verse, li.trans, li.para-paragraph");
+  const host = selected.closest("li.verse, li.trans, li.para-paragraph, li.para-argument");
   if (!cardInPage() || !host) return unhostCard();
   const r = selected.getBoundingClientRect();
   if (!r.width && !r.height) return closeCard();  // its verse is hidden (focused mode)
@@ -2072,7 +2086,7 @@ function closeCard(keepSuda = false) {
 // σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
 // a span of its own (as the text's words are, "w"), and looked up (/api/lookup, fetchWord);
 // the span goes again as the card closes or another word's opens.
-const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
+const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, .para-argument .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
 const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
 function lookupAt(x, y, zone) {
   let node, offset;

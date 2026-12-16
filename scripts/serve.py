@@ -955,8 +955,11 @@ def text_json(slug, n):
         para_passages = [{"from": a, "to": b, "text": content} for a, b, content in con.execute(
             "SELECT seq_from, seq_to, content FROM translation_passages WHERE text = ? AND div = ? "
             "AND lang = 'paraphrase' ORDER BY seq_from", (slug, n))]
+        # (and its summary of the book, before the first line: Doukas's)
+        argument = con.execute("SELECT content FROM translation_passages WHERE text = ? AND div = ? "
+                               "AND lang = 'argument'", (slug, n)).fetchone()
     except sqlite3.OperationalError:
-        para_passages = []
+        para_passages, argument = [], None
     english, modern, latin, paraphrase = translated["en"], translated["el"], translated["la"], translated["paraphrase"]
     psellos = translated["psellos"]
     try:  # a part's label in English, beside the Greek (the prayers: "cite": label)
@@ -1047,7 +1050,8 @@ def text_json(slug, n):
             **({"refLabels": {r: ref_labels[r] for r in dict.fromkeys(v["ref"] for v in verses) if r in ref_labels}}
                if ref_labels else {}),
             "verses": verses, "translation": passages,
-            **({"paraphrasePassages": para_passages} if para_passages else {}), "credits": credits}
+            **({"paraphrasePassages": para_passages} if para_passages else {}),
+            **({"paraphraseArgument": argument[0]} if argument else {}), "credits": credits}
 
 
 def paraphrase_glosses(con, slug, n):

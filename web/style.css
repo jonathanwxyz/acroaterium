@@ -977,6 +977,20 @@ body:not(.show-translation) .trans:not(.para-passage) { display: none; }
 .trans.para-passage { font-family: inherit; }
 body.hide-paraphrase .trans.para-passage { display: none; }
 body.hide-paraphrase #paraphrase-credit { display: none; }
+/* Its summary of the book (Doukas's ὑπόθεσις), under the title, before the first line: small
+   and grey with the original hidden too, as it is not the body of the text. */
+.para-argument {
+  margin: 0 0 1.6rem calc(3rem + 3px + 0.75rem);
+  font-size: 0.88em;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 60%, var(--muted));
+}
+.para-argument .para-heading { font-style: italic; color: var(--muted); margin-bottom: 0.2rem; }
+/* (In italics, as he prints it; upright in the fonts that have none, rather than slanted
+   by the browser.) */
+.para-argument .para-body { font-style: italic; }
+:root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"]) .para-argument .para-body { font-style: normal; }
+body.hide-paraphrase .para-argument { display: none; }
 
 /* Polylas's modern Greek, one line per verse, tinted. */
 .verse .mt { color: color-mix(in srgb, var(--current-bar) 55%, var(--muted)); }
@@ -1763,7 +1777,7 @@ body.focused .verse.f-cur .seek-icon { display: none; }
   #home { flex-shrink: 0; }
   /* iPhones zoom in on any text box under 16px when it's tapped. */
   input, select, textarea { font-size: 16px !important; }
-  .trans, .para-paragraph { margin-left: calc(2.2rem + 3px + 0.5rem); }
+  .trans, .para-paragraph, .para-argument { margin-left: calc(2.2rem + 3px + 0.5rem); }
   .verse { grid-template-columns: 2.2rem 1fr; column-gap: 0.5rem; }
   @media (hover: hover) { .verse:not(.untimed):hover .num { visibility: hidden; } }  /* narrow column: the icon takes its place */
 }

@@ -787,7 +787,8 @@ def paragraph_passages(spec, segments):
     for the books that have one), a row a paragraph: its first line, its last, its text, tab
     separated (# a comment); a paraphrase's "lang" is "paraphrase". A row may be finer than
     its source's paragraphs (Doukas's: a sentence or a few): "¶ " where one of them begins,
-    kept as a newline."""
+    kept as a newline. "arguments": a file of the paraphrase's summary before each book, its
+    number and the text, tab separated; kept at line 0, as language "argument"."""
     seq_of = {(div, ref): seq for div, seq, ref, *_ in segments if seq > 0}
     out = []
     for div in sorted({s[0] for s in segments}):
@@ -802,6 +803,14 @@ def paragraph_passages(spec, segments):
                 sys.exit(f"{path.name}: no line {a} or {b} in book {div}")
             text = text.strip().replace(" ¶ ", "\n").replace("¶ ", "\n")
             out.append((div, seq_of[div, a], seq_of[div, b], spec["lang"], text))
+    if spec.get("arguments"):
+        books = {s[0] for s in segments}
+        for row in (ROOT / spec["arguments"]).read_text().splitlines():
+            if not row.strip() or row.startswith("#"):
+                continue
+            div, text = row.split("\t", 1)
+            if int(div) in books:
+                out.append((int(div), 0, 0, "argument", text.strip()))
     return out
 
 

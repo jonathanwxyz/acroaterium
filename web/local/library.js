@@ -407,6 +407,7 @@
       // A paraphrase in passages of lines (Doukas's Odyssey), each after its last line.
       const paraPassages = passageRows.filter((r) => r.lang === "paraphrase").sort(bySeq("seq_from"))
         .map((r) => ({ from: r.seq_from, to: r.seq_to, text: r.content }));
+      const argument = passageRows.find((r) => r.lang === "argument")?.content;  // (its summary of the book)
       const { en: english, el: modern, paraphrase } = translated, latin = translated.la ?? new Map();
       const psellos = translated.psellos ?? new Map();  // (the Iliad's second paraphrase)
       // An edition's column where a segment begins (Migne's): a table a compact file made before it hasn't.
@@ -487,7 +488,8 @@
         ...(await this.downloadOf(slug, n)),
         ...(refLabels.size ? { refLabels: Object.fromEntries([...new Set(verses.map((v) => v.ref))]
           .filter((r) => refLabels.has(r)).map((r) => [r, refLabels.get(r)])) } : {}),
-        verses, translation: passages, ...(paraPassages.length ? { paraphrasePassages: paraPassages } : {}), credits,
+        verses, translation: passages, ...(paraPassages.length ? { paraphrasePassages: paraPassages } : {}),
+        ...(argument ? { paraphraseArgument: argument } : {}), credits,
       };
     }
 
