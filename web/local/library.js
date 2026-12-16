@@ -399,9 +399,14 @@
       for (const r of await this.db.rows("translations", slug, n)) (translated[r.lang] ??= new Map()).set(r.seq, r.content);
       const translationCredits = {};
       for (const r of await this.db.table("translation_credits")) if (r.text === slug) translationCredits[r.lang] = r.credit;
-      const passages = (await this.db.rows("translation_passages", slug, n)).filter((r) => r.lang === "en")
-        .sort(bySeq("seq_from")).map((r) => ({ from: r.seq_from, to: r.seq_to, text: r.content,
-                                               ...(r.word_to != null ? { wordTo: r.word_to } : {}) }));
+      const passageRows = await this.db.rows("translation_passages", slug, n);
+      // (in the server's order: by last line, one ending within it first, by its word)
+      const passages = passageRows.filter((r) => r.lang === "en")
+        .sort((a, b) => a.seq_to - b.seq_to || (a.word_to == null) - (b.word_to == null) || (a.word_to ?? 0) - (b.word_to ?? 0))
+        .map((r) => ({ from: r.seq_from, to: r.seq_to, text: r.content, ...(r.word_to != null ? { wordTo: r.word_to } : {}) }));
+      // A paraphrase in passages of lines (Doukas's Odyssey), each after its last line.
+      const paraPassages = passageRows.filter((r) => r.lang === "paraphrase").sort(bySeq("seq_from"))
+        .map((r) => ({ from: r.seq_from, to: r.seq_to, text: r.content }));
       const { en: english, el: modern, paraphrase } = translated, latin = translated.la ?? new Map();
       const psellos = translated.psellos ?? new Map();  // (the Iliad's second paraphrase)
       // An edition's column where a segment begins (Migne's): a table a compact file made before it hasn't.
@@ -409,13 +414,19 @@
       try {
         for (const r of await this.db.table("ref_marks")) if (r.text === slug && r.div === n) marks.set(r.seq, r.mark);
       } catch { /* (none) */ }
+      // A part's label in English, beside the Greek (the prayers: "cite": label).
+      const refLabels = new Map();
+      try {
+        for (const r of await this.db.table("ref_labels")) if (r.text === slug && r.lang === "en") refLabels.set(r.ref, r.label);
+      } catch { /* (none) */ }
       const [glosses, groups] = await this.paraphraseGlosses(slug, n);
       const [recording, timed] = await this.libraryAudio(slug, n);
       const verses = rows.map((r) => {
         const seq = r.seq;
         const v = { line: seq, ref: r.ref, text: r.content };
         if (truthy(r.speaker)) v.speaker = r.speaker;
-        if (truthy(r.para)) v.para = true;
+        if (Number(r.para) === 1) v.para = true;
+        else if (Number(r.para) === 2) v.br = true;  // (a new line in the paragraph)
         if (notes.has(seq)) v.scholia = notes.get(seq);
         if (marks.has(seq)) v.mark = marks.get(seq);
         if (english.has(seq)) v.english = english.get(seq);
@@ -431,6 +442,9 @@
         return v;
       });
       const credits = truthy(t.credit) ? [{ text: t.credit }] : [];
+      if (paraPassages.length && truthy(translationCredits.paraphrase)) {
+        credits.push({ text: translationCredits.paraphrase, id: "paraphrase-credit" });
+      }
       if (psellos.size && truthy(translationCredits.psellos)) credits.push({ text: translationCredits.psellos, id: "psellos-credit" });
       if (modern.size && truthy(translationCredits.el)) credits.push({ text: translationCredits.el, id: "modern-credit" });
       if (latin.size && truthy(translationCredits.la)) credits.push({ text: translationCredits.la, id: "latin-credit" });
@@ -462,7 +476,7 @@
         eyebrow: truthy(t.eyebrow) ? t.eyebrow : truthy(t.author) ? `${t.author} · ${t.title}` : t.title,
         ...(truthy(t.short) ? { short: t.short } : {}),
         features: [
-          ...(hasNotes ? ["scholia"] : []), ...(recording ? ["audio"] : []), ...(paraphrase.size ? ["paraphrase"] : []),
+          ...(hasNotes ? ["scholia"] : []), ...(recording ? ["audio"] : []), ...(paraphrase.size || paraPassages.length ? ["paraphrase"] : []),
           ...(psellos.size ? ["psellos"] : []), ...(hasWords ? ["words"] : []), ...(english.size || passages.length ? ["translation"] : []),
           ...(modern.size ? ["modern"] : []), ...(latin.size ? ["latin"] : []),
         ],
@@ -471,7 +485,9 @@
         audio: recording ? `/audio/${pyQuote(recording.file)}` : null,
         ...(recording && recording.shared > 1 ? { clip: true } : {}),
         ...(await this.downloadOf(slug, n)),
-        verses, translation: passages, credits,
+        ...(refLabels.size ? { refLabels: Object.fromEntries([...new Set(verses.map((v) => v.ref))]
+          .filter((r) => refLabels.has(r)).map((r) => [r, refLabels.get(r)])) } : {}),
+        verses, translation: passages, ...(paraPassages.length ? { paraphrasePassages: paraPassages } : {}), credits,
       };
     }
 
