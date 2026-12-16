@@ -2079,6 +2079,7 @@ body.library { padding-top: env(safe-area-inset-top); }
   border: 0;
   padding: 0;
 }
+.lectionary .member-list.loading .member:not(.reading-day), .lectionary .member-list.loading .reading-cycle { opacity: 0.45; pointer-events: none; transition: opacity 0.15s; }
 .date-pill:focus-within { outline: 2px solid var(--current-bar); outline-offset: 2px; }
 @media (hover: hover) { .date-step:hover, .date-pick:hover { color: var(--text); background: var(--current-bg); } }
 .library .chapters {

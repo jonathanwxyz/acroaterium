@@ -439,13 +439,16 @@ function lectionaryEntry(l) {
     label.textContent = new Date(y, m - 1, d).toLocaleDateString(UI_LOCALE ?? "en-GB", { weekday: "short", day: "numeric", month: "short" });
     pill.classList.toggle("not-today", date !== today());
     pill.title = longDate(date);
-    cycle.textContent = "";
-    note("…");
+    // (the day before stays, dimmed, till the new one comes: emptied, the page below would
+    // jump up and back down)
+    if (list.firstChild) list.classList.add("loading");
+    else note("…");
     const mine = ++asked;  // (only the last day asked for is shown, however fast the taps)
     fetch(`/api/lectionary/${date}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
         if (mine !== asked) return;
+        list.classList.remove("loading");
         // (the day first: its name in the year of readings)
         cycle.textContent = lectionaryDay(data) ?? "";
         if (!data.readings.length) return note(data.error ?? (date === today() ? tr("No readings today.") : tr("No readings this day.")));
@@ -465,7 +468,10 @@ function lectionaryEntry(l) {
         rest(...rows);
       })
       .catch(() => {
-        if (mine === asked) note(navigator.onLine === false ? tr("The readings need the connection.") : tr("The readings couldn't be loaded."));
+        if (mine !== asked) return;
+        list.classList.remove("loading");
+        cycle.textContent = "";
+        note(navigator.onLine === false ? tr("The readings need the connection.") : tr("The readings couldn't be loaded."));
       });
   }
   work.append(foldRow("lectionary", "work-head fold-row", [el("span", "work-title", l.title)], list), list);
