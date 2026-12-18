@@ -627,6 +627,9 @@ function renderProse(data, has) {
     } else if (!v.ref && !lastRef && v.line > 0 && !prologue && !labelled) {
       sectionRef = prologue = { el: li, entry: null };
     }
+    // (for a bookmark: the segment's line, and its section, "0" before the first: the prologue)
+    const tagSeg = (s) => Object.assign(s.dataset, { line: v.line, ref: lastRef ?? "0" });
+    tagSeg(seg);
     // A passage ending within the segment: the rest of it goes on in a paragraph of its own.
     const cuts = [...(cutsIn.get(v.line) ?? [])];
     breakNext = breaks.has(v.line);
@@ -638,6 +641,7 @@ function renderProse(data, has) {
       text.append(seg, " ");
       open(v, null);
       seg = el("span", "seg");
+      tagSeg(seg);
     };
     // Parsed words: a span per whitespace chunk, numbered through the segment (as the server's word_index).
     let wordIndex = 0;
@@ -658,6 +662,7 @@ function renderProse(data, has) {
       v.parts.forEach((part, k) => {
         if (k && seg.childNodes.length) seg.append(" ");
         const sent = el("span", "sent");
+        sent.dataset.part = k;
         fill(sent, part.text);
         const entry = { line: v.line, ref: lastRef, start: part.start, speechEnd: part.speechEnd, end: part.end,
                         cut: part.cut, el: sent, row: li };
@@ -2751,22 +2756,27 @@ function whenAudioReady(fn) {
 // verse, so a reload comes back to wherever reading got to. A range (?v=40-60) starts
 // at its beginning and keeps its address; its place isn't saved over the book's.
 function goToLinked() {
+  // (a bookmark's place in a prose section: its sentence, or its segment and that's first sentence)
+  const placeTarget = () => {
+    const el = PLACE && placeOfAt(PLACE);
+    return el && { el, entry: entryOf.get(el.matches(".sent") ? el : el.querySelector(".sent")) ?? null };
+  };
   if (PLAN && RANGE && MARK) {  // (a bookmark made in the plan's day: at its verse)
-    const target = DATA.cite === "section" || DATA.cite === "label" ? refs.find((r) => r.ref === MARK)
-      : refs.find((r) => r.ref === MARK && r.div === BOOK);
+    const target = placeTarget() ?? (DATA.cite === "section" && MARK === "0" ? prologue
+      : DATA.cite === "section" || DATA.cite === "label" ? refs.find((r) => r.ref === MARK)
+      : refs.find((r) => r.ref === MARK && r.div === BOOK));
     planRestored = true;
     if (target) {
       if (!focusedMode() || !target.entry) centerRow(target.el);
-      target.el.classList.add("located");
-      setTimeout(() => target.el.classList.remove("located"), 1800);
+      locate(target.el);
       if (target.entry) whenAudioReady(() => { audio.currentTime = target.entry.start; update(); });
-      history.replaceState(null, "", location.href.replace(/&mark=[^&]*/, ""));  // (a reload: the place reached)
+      history.replaceState(null, "", location.href.replace(/&(mark|s)=[^&]*/g, ""));  // (a reload: the place reached)
       return;
     }
   }
   if (PLAN && RANGE && restorePlanPlace()) return;
-  const target = RANGE ? refs[0] : V_TO ? null : DATA.cite === "section" ? findSection(V_FROM)
-    : DATA.cite === "label" ? refs.find((r) => r.ref === V_FROM) ?? findLabel(V_FROM) : findLine(V_FROM);
+  const target = RANGE ? refs[0] : V_TO ? null : placeTarget() ?? (DATA.cite === "section" ? findSection(V_FROM)
+    : DATA.cite === "label" ? refs.find((r) => r.ref === V_FROM) ?? findLabel(V_FROM) : findLine(V_FROM));
   if (!target) {
     if (!RANGE) history.replaceState(null, "", readerHref(TEXT, BOOK));
     restored = !RANGE;
@@ -2775,8 +2785,7 @@ function goToLinked() {
   if (!focusedMode() || !target.entry) centerRow(target.el);
   noteTap(target.el.closest("li.verse") ?? target.el, target.el.getBoundingClientRect().top);
   if (!RANGE) {
-    target.el.classList.add("located");
-    setTimeout(() => target.el.classList.remove("located"), 1800);
+    locate(target.el);
     history.replaceState(null, "", readerHref(TEXT, BOOK));
   }
   if (target.entry) {
@@ -2820,9 +2829,11 @@ function setupMediaSession() {
 
 // Bookmarks: the button in the top bar marks the verse being read, or unmarks it if it is
 // marked already: the verse playing if it is on screen, else the one last tapped, else
-// the one at the reading position (in prose, the section where it was tapped or where the
-// reading position is). A verse opened by a link counts as tapped. Marked verses carry a
-// ribbon; the library lists them.
+// the one at the reading position. In prose, the very place: the sentence playing, else
+// the sentence (or segment, without a recording) where it was tapped or where the reading
+// position is; its section is the one it is in ("0" before the first: the prologue), and
+// "at" names the place in it, "line" or "line.sentence". A verse opened by a link counts
+// as tapped. Marked verses carry a ribbon; the library lists them.
 const bookmarkButton = document.getElementById("bookmark");
 let marks = new Map();  // ref -> bookmark, in this book
 let tappedRow = null, tappedAt = 0, tappedY = 0;  // tappedY: in the page (not the viewport)
@@ -2848,8 +2859,8 @@ function barTop() {
   return bar.height ? bar.top : innerHeight;
 }
 
-// The verse (row) to mark, and its reference: a line, or for prose the section at the
-// reading position within the paragraph.
+// The verse (row) to mark, and its reference: a line, or for prose the place in the
+// paragraph (seg: the sentence or segment, for its words and to light it).
 function markTarget() {
   if (pickedHead?.isConnected && onScreen(pickedHead)) {  // (a part picked by its heading)
     const li = rowOfRef(pickedHead.dataset.ref);
@@ -2859,25 +2870,55 @@ function markTarget() {
   const tapped = tappedRow && Date.now() - tappedAt < 60000 && onScreen(tappedRow);
   const playing = cur && cur.line > 0 && onScreen(cur.el);
   let li = playing ? rowOf(cur) : tapped ? tappedRow : readingRow();
-  // Prose being recited: the section of the sentence playing.
-  if (playing && cur.row && cur.ref) return { li, ref: cur.ref, seg: cur.el.closest(".seg") };
+  // Prose being recited: the sentence playing.
+  if (playing && cur.row) return proseMark(li, cur.el);
   const probe = li === tappedRow ? tappedY - scrollY : innerHeight * 0.4;
   if (li && !li.dataset.ref && !li.classList.contains("prose-para")) li = li.nextElementSibling?.closest("li.verse");
   if (!li) return null;
   if (!li.classList.contains("prose-para")) return li.dataset.ref ? { li, ref: li.dataset.ref } : null;
-  const inside = refs.filter((r) => li.contains(r.el));
-  let pick = inside[0];
-  for (const r of inside) if (r.el.getBoundingClientRect().top <= probe + 1) pick = r;
-  const ref = pick?.ref ?? li.dataset.label?.split("–")[0];
-  return ref ? { li, ref, seg: pick && pick.el !== li.querySelector(".text") ? pick.el : null } : null;
+  // The last sentence (segment) begun above the probe, else the paragraph's first.
+  const places = [...li.querySelectorAll(".sent")];
+  if (!places.length) places.push(...li.querySelectorAll(".seg[data-line]"));
+  let pick = places[0];
+  for (const p of places) if ((p.getClientRects()[0]?.top ?? Infinity) <= probe + 1) pick = p;
+  return pick ? proseMark(li, pick) : null;
+}
+function proseMark(li, place) {
+  const seg = place.closest(".seg");
+  if (!seg?.dataset.line || Number(seg.dataset.line) <= 0) return null;  // (the title)
+  // (parts named, the prayers: the part, as its heading marks it)
+  if (DATA.cite === "label") return { li, ref: seg.dataset.ref, seg: place };
+  const at = seg.dataset.line + (place.dataset.part != null ? `.${place.dataset.part}` : "");
+  return { li, ref: seg.dataset.ref, at, seg: place };
+}
+// A mark's key in this book's marks: its section, and its place in it if it names one.
+const markKey = (m) => (m.at ? `${m.ref}@${m.at}` : m.ref);
+// A place named by a bookmark's "at": its sentence, else its segment.
+function placeOfAt(at) {
+  const [line, part] = String(at).split(".");
+  if (!/^-?\d+$/.test(line)) return null;
+  const sel = `.seg[data-line="${line}"]`;
+  return (part != null && list.querySelector(`${sel} .sent[data-part="${Number(part)}"]`))
+    || list.querySelector(sel);
+}
+// The mark on the target: on its very place, or one made on its section before marks
+// named places.
+function markOn(t) {
+  const have = marks.get(markKey(t));
+  if (have || !t.at) return have;
+  const old = marks.get(t.ref);
+  return old && !old.at ? old : undefined;
 }
 
-// "Α 40" in a work in books lettered Α–Ω, "5.12" in other books, "17a" in a single work.
+// "Α 40" in a work in books lettered Α–Ω, "5.12" in other books, "17a" in a single work;
+// before the first section, "prologue" ("5 prologue").
 function placeLabel(ref) {
+  const prologue = ref === "0" && DATA.cite !== "label";
+  if (prologue) ref = tr("prologue");
   const b = DATA.books.find((x) => x.n === BOOK);
   if (DATA.books.length < 2 || !b) return ref;
   const m = b.label?.match(/\s(\p{Script=Greek}{1,2})$/u);
-  return m ? `${m[1]} ${ref}` : `${BOOK}.${ref}`;
+  return m ? `${m[1]} ${ref}` : prologue ? `${BOOK} ${ref}` : `${BOOK}.${ref}`;
 }
 
 function rowOfRef(ref) {
@@ -2885,15 +2926,21 @@ function rowOfRef(ref) {
 }
 
 function showMarks() {
-  for (const li of list.querySelectorAll("li.bookmarked")) li.classList.remove("bookmarked");
+  for (const e of list.querySelectorAll(".bookmarked")) e.classList.remove("bookmarked");
   // (a part named by a heading: the ribbon on its heading)
   for (const h of list.querySelectorAll(".part-head")) h.classList.toggle("bookmarked", marks.has(h.dataset.ref));
-  for (const ref of marks.keys()) if (DATA?.cite !== "label") rowOfRef(ref)?.classList.add("bookmarked");
+  if (DATA?.cite !== "label") {
+    for (const m of marks.values()) {
+      // (a place in prose: the ribbon on its sentence, level with the line it starts on)
+      const at = m.at && placeOfAt(m.at);
+      (at ?? (m.ref === "0" ? prologue?.el : rowOfRef(m.ref)))?.classList.add("bookmarked");
+    }
+  }
   showMarkButton();
 }
 function showMarkButton() {
   const t = DATA && markTarget();
-  const on = !!(t && marks.has(t.ref));
+  const on = !!(t && markOn(t));
   bookmarkButton.setAttribute("aria-pressed", String(on));
   bookmarkButton.title = on ? tr("Remove the bookmark on this verse") : tr("Bookmark this verse");
 }
@@ -2904,37 +2951,67 @@ async function toggleBookmark() {
   if (!t) return toast(tr("Scroll to a verse to bookmark it"));
   if (t.li.dataset.div) return toast(tr("Open its chapter to bookmark this verse"));
   const label = `${DATA.title} ${placeLabel(t.ref)}`;
-  const have = marks.get(t.ref);
+  const have = markOn(t);
   try {
     if (have) {
       await bookmarksApi.remove(have.id);
-      marks.delete(t.ref);
+      marks.delete(markKey(have));
       toast(`${tr("Bookmark removed")} · ${label}`);
     } else {
       const words = shownText(t.seg ?? t.li.querySelector(".text"), ".ref-mark")  // (not the section numbers)
         .replace(/\s+/g, " ").trim();
       const mark = await bookmarksApi.add({
-        text: TEXT, book: BOOK, ref: t.ref, title: DATA.title, label,
+        text: TEXT, book: BOOK, ref: t.ref, ...(t.at ? { at: t.at } : {}), title: DATA.title, label,
         snippet: words.length > 90 ? `${words.slice(0, 88).trimEnd()}…` : words,
         ...(PLAN && RANGE ? { plan: { id: PLAN.id, day: PLAN.day, part: PLAN.part } } : {}),
       });
-      marks.set(t.ref, mark);
+      marks.set(markKey(mark), mark);
       toast(`${tr("Bookmarked")} · ${label}`);
     }
   } catch {
     return toast(tr("Couldn't save the bookmark"));  // (the browser won't store: a private window, full)
   }
   showMarks();
-  t.li.classList.remove("located");
-  void t.li.offsetWidth;
-  t.li.classList.add("located");
-  setTimeout(() => t.li.classList.remove("located"), 1800);
+  locate(t.at ? t.seg : t.li);
+}
+// A flash on where the position box or a bookmark went, or what was just marked.
+function locate(target) {
+  target.classList.remove("located");
+  void target.offsetWidth;
+  target.classList.add("located");
+  setTimeout(() => target.classList.remove("located"), 1800);
+}
+
+// A tap on a ribbon is a tap on what it marks: its sentence (or its row) lights and the
+// recording goes there, as if the text itself were pressed (without a recording, it
+// flashes). The ribbons are drawn (::before), not elements: a tap is on one if it falls
+// on where one is drawn, give or take a finger's width.
+list.addEventListener("click", (e) => {
+  const li = e.target.closest("li.verse");
+  if (!li) return;
+  const hit = [li, ...li.querySelectorAll(".bookmarked")].find((m) => m.classList.contains("bookmarked") && onRibbon(li, m, e));
+  if (!hit) return;
+  e.stopPropagation();
+  const entry = entryOf.get(hit) ?? entryOf.get(hit.querySelector(".sent"));
+  const i = entry ? verses.indexOf(entry) : -1;
+  if (i >= 0) seekTo(i);
+  else locate(hit);
+}, true);
+function onRibbon(li, marked, e) {
+  const cs = getComputedStyle(marked, "::before");
+  if (cs.content === "none" || cs.display === "none" || Number(cs.opacity) === 0) return false;
+  const r = li.getBoundingClientRect();
+  const x = r.left + li.clientLeft + parseFloat(cs.left);
+  const y = r.top + li.clientTop + parseFloat(cs.top) + (parseFloat(cs.marginTop) || 0);
+  const slop = 10;
+  return e.clientX >= x - slop && e.clientX <= x + parseFloat(cs.width) + slop
+    && e.clientY >= y - slop && e.clientY <= y + parseFloat(cs.height) + slop;
 }
 
 function loadMarks() {
   bookmarksApi.list()
     .then((all) => {
-      marks = new Map(all.filter((b) => b.text === TEXT && b.book === BOOK).map((b) => [b.ref, b]));
+      marks = new Map(all.filter((b) => b.text === TEXT && b.book === BOOK).map((b) => [markKey(b), b]));
       showMarks();
     })
     .catch(() => {});
@@ -2983,6 +3060,7 @@ for (let i = 0; i < 14; i++) {
 // range or selection): said above the verses, and at their end, its next part, or marking
 // the day read (as the recording reaches the end of its last part, too) and the next day.
 const MARK = PARAMS.get("mark");  // (opened from a bookmark made in the plan: its verse)
+const PLACE = PARAMS.get("s");  // (opened from a bookmark on a place in prose: its "at")
 const PLAN = PARAMS.get("plan") && { id: PARAMS.get("plan"), day: Number(PARAMS.get("day")) || 1, part: Number(PARAMS.get("part")) || 0 };
 let plan = null;  // that plan, once fetched
 async function showPlan() {

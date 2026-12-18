@@ -2361,6 +2361,21 @@ body.show-scholia .verse.noted, body.scholia-popup .verse.noted { border-left-co
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
   opacity: 0.8;
 }
+/* A place in prose: the ribbon in the paragraph's margin, level with the line the sentence
+   (or segment) starts on. Not positioned itself, so the ribbon is placed in the paragraph,
+   at the height where it would have stood in the text. */
+.seg.bookmarked::before, .sent.bookmarked::before {
+  content: "";
+  position: absolute;
+  left: 0.45rem;
+  margin-top: 0.35em;
+  width: 0.5rem;
+  height: 0.85rem;
+  background: var(--current-bar);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  opacity: 0.8;
+  cursor: pointer;
+}
 @media (hover: hover) { .verse.bookmarked:not(.untimed):hover::before { opacity: 0; } }
 body.focused .verse.bookmarked:not(.f-cur)::before { display: none; }
 

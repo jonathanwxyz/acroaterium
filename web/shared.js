@@ -140,10 +140,12 @@ const bookmarksApi = {
   async list() {
     return deviceStore.get("bookmarks");
   },
-  // A bookmark ({text, book, ref, title, label, snippet, plan?}), or the one already on that verse.
+  // A bookmark ({text, book, ref, at?, title, label, snippet, plan?}), or the one already on
+  // that verse (at: the place in a prose section, "line" or "line.sentence").
   async add(mark) {
     const items = deviceStore.get("bookmarks");
-    const have = items.find((b) => b.text === mark.text && b.book === mark.book && b.ref === mark.ref);
+    const have = items.find((b) => b.text === mark.text && b.book === mark.book && b.ref === mark.ref
+      && (b.at ?? null) === (mark.at ?? null));
     if (have) return have;
     const made = { ...mark, id: newId(), created: Math.floor(Date.now() / 1000) };
     deviceStore.set("bookmarks", [made, ...items]);

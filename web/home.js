@@ -1095,13 +1095,14 @@ function renderMarks(marks) {
   for (const m of marks) {
     const li = el("li");
     const a = el("a", "mark");
-    a.href = readerHref(m.text, m.book, m.ref);
+    const place = m.at ? { s: m.at } : {};  // (its place in a prose section)
+    a.href = readerHref(m.text, m.book, m.ref, place);
     const plan = m.plan && plans.find((p) => p.id === m.plan.id);
     const inPlan = plan && m.plan.day <= plan.days && !plan.done.includes(m.plan.day)
       && plan.portions[m.plan.day - 1].parts[m.plan.part];
     const label = el("span", "mark-label", m.label ?? `${m.title ?? m.text} ${m.ref}`);
     if (inPlan) {
-      a.href = planHref(plan, m.plan.day, m.plan.part, { mark: m.ref });
+      a.href = planHref(plan, m.plan.day, m.plan.part, { mark: m.ref, ...place });
       label.append(el("span", "mark-plan", tr("Reading plan · {title}, day {n}", { title: plan.title, n: m.plan.day })));
     }
     a.append(label);
