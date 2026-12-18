@@ -991,6 +991,9 @@ body.hide-paraphrase #paraphrase-credit { display: none; }
 .para-argument .para-body { font-style: italic; }
 :root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"]) .para-argument .para-body { font-style: normal; }
 body.hide-paraphrase .para-argument { display: none; }
+/* (Always drawn: one item at the top. Left to content-visibility: auto, Safari loses it as
+   the iPad turns and the paragraphs go beside the lines, until it's scrolled off and back.) */
+body #verses > li.para-argument { content-visibility: visible; }  /* (as specific as the rule above, after it) */
 
 /* Polylas's modern Greek, one line per verse, tinted. */
 .verse .mt { color: color-mix(in srgb, var(--current-bar) 55%, var(--muted)); }
