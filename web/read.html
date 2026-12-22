@@ -199,7 +199,7 @@
     const { text, book } = readerAt;
     const meta = JSON.parse(localStorage.getItem(`meta:${text}`));
     if (!meta?.features) throw 0;
-    for (const f of ["audio", "paraphrase", "psellos", "modern", "latin", "translation", "scholia", "words"]) {
+    for (const f of ["audio", "paraphrase", "psellos", "doukas", "modern", "latin", "translation", "scholia", "words"]) {
       document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));
     }
     document.body.classList.toggle("prose-text", meta.form === "prose");
@@ -289,6 +289,9 @@
       <label class="toggle"><input type="checkbox" id="show-paraphrase" checked> <span class="para-generic">paraphrase</span><span class="para-gaza">Gaza</span></label>
     </span>
     <label class="toggle"><input type="checkbox" id="show-psellos"> Psellos</label>
+    <span class="split-toggle">
+      <label class="toggle"><input type="checkbox" id="show-doukas"> Doukas</label>
+    </span>
     <label class="toggle"><input type="checkbox" id="show-modern"> Modern Greek</label>
     <label class="toggle"><input type="checkbox" id="show-translation"> English</label>
     <label class="toggle"><input type="checkbox" id="show-latin"> Latin</label>

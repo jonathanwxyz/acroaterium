@@ -405,9 +405,13 @@
         .sort((a, b) => a.seq_to - b.seq_to || (a.word_to == null) - (b.word_to == null) || (a.word_to ?? 0) - (b.word_to ?? 0))
         .map((r) => ({ from: r.seq_from, to: r.seq_to, text: r.content, ...(r.word_to != null ? { wordTo: r.word_to } : {}) }));
       // A paraphrase in passages of lines (Doukas's Odyssey), each after its last line.
-      const paraPassages = passageRows.filter((r) => r.lang === "paraphrase").sort(bySeq("seq_from"))
+      // (beside a paraphrase line by line, passages under a toggle of their own: the Iliad's Doukas)
+      const doukas = !!translated.paraphrase?.size && !passageRows.some((r) => r.lang === "paraphrase")
+        && passageRows.some((r) => r.lang === "doukas");
+      const paraPassages = passageRows.filter((r) => r.lang === (doukas ? "doukas" : "paraphrase")).sort(bySeq("seq_from"))
         .map((r) => ({ from: r.seq_from, to: r.seq_to, text: r.content }));
-      const argument = passageRows.find((r) => r.lang === "argument")?.content;  // (its summary of the book)
+      // (its summary of the book)
+      const argument = passageRows.find((r) => r.lang === (doukas ? "doukas-argument" : "argument"))?.content;
       const { en: english, el: modern, paraphrase } = translated, latin = translated.la ?? new Map();
       const psellos = translated.psellos ?? new Map();  // (the Iliad's second paraphrase)
       // An edition's column where a segment begins (Migne's): a table a compact file made before it hasn't.
@@ -443,7 +447,9 @@
         return v;
       });
       const credits = truthy(t.credit) ? [{ text: t.credit }] : [];
-      if (paraPassages.length && truthy(translationCredits.paraphrase)) {
+      if (doukas && truthy(translationCredits.doukas)) {
+        credits.push({ text: translationCredits.doukas, id: "doukas-credit" });
+      } else if (paraPassages.length && truthy(translationCredits.paraphrase)) {
         credits.push({ text: translationCredits.paraphrase, id: "paraphrase-credit" });
       }
       if (psellos.size && truthy(translationCredits.psellos)) credits.push({ text: translationCredits.psellos, id: "psellos-credit" });
@@ -478,7 +484,7 @@
         ...(truthy(t.short) ? { short: t.short } : {}),
         features: [
           ...(hasNotes ? ["scholia"] : []), ...(recording ? ["audio"] : []), ...(paraphrase.size || paraPassages.length ? ["paraphrase"] : []),
-          ...(psellos.size ? ["psellos"] : []), ...(hasWords ? ["words"] : []), ...(english.size || passages.length ? ["translation"] : []),
+          ...(psellos.size ? ["psellos"] : []), ...(doukas ? ["doukas"] : []), ...(hasWords ? ["words"] : []), ...(english.size || passages.length ? ["translation"] : []),
           ...(modern.size ? ["modern"] : []), ...(latin.size ? ["latin"] : []),
         ],
         notesCredit: t.notes_credit,

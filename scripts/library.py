@@ -788,7 +788,8 @@ def paragraph_passages(spec, segments):
     separated (# a comment); a paraphrase's "lang" is "paraphrase". A row may be finer than
     its source's paragraphs (Doukas's: a sentence or a few): "¶ " where one of them begins,
     kept as a newline. "arguments": a file of the paraphrase's summary before each book, its
-    number and the text, tab separated; kept at line 0, as language "argument"."""
+    number and the text, tab separated; kept at line 0, as language "argument" ("doukas-argument"
+    for the Iliad's "doukas", a second paraphrase's passages under a toggle of their own)."""
     seq_of = {(div, ref): seq for div, seq, ref, *_ in segments if seq > 0}
     out = []
     for div in sorted({s[0] for s in segments}):
@@ -810,7 +811,9 @@ def paragraph_passages(spec, segments):
                 continue
             div, text = row.split("\t", 1)
             if int(div) in books:
-                out.append((int(div), 0, 0, "argument", text.strip()))
+                # (another's beside the paraphrase, the Iliad's "doukas": a summary of its own)
+                lang = "argument" if spec["lang"] == "paraphrase" else f"{spec['lang']}-argument"
+                out.append((int(div), 0, 0, lang, text.strip()))
     return out
 
 
@@ -2160,8 +2163,10 @@ def iliad_into_library(con, slug="iliad", audio_db=AUDIO_DB, verbose=False):
     a recording per book, the AAC one where there are several) into audio_db."""
     upgrade_schema(con)
     il = sqlite3.connect(ILIAD_DB)
-    for table in ("segments", "translation_passages", "note_sources", "notes", "treebank", "paraphrase_links"):
+    for table in ("segments", "note_sources", "notes", "treebank", "paraphrase_links"):
         con.execute(f"DELETE FROM {table} WHERE text = ?", (slug,))
+    # (its own passages only: the catalogue's, Doukas's, are its translations')
+    con.execute("DELETE FROM translation_passages WHERE text = ? AND lang = 'en'", (slug,))
     # (its translations replace only its own: the catalogue may give it others, the Latin)
     con.execute("DELETE FROM translations WHERE text = ? AND lang IN ('en', 'el', 'paraphrase')", (slug,))
     con.execute(f"DELETE FROM translation_credits WHERE text = ? AND lang IN ({', '.join('?' * len(ILIAD_TRANSLATION_CREDITS))})",

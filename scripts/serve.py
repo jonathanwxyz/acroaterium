@@ -960,6 +960,17 @@ def text_json(slug, n):
                                "AND lang = 'argument'", (slug, n)).fetchone()
     except sqlite3.OperationalError:
         para_passages, argument = [], None
+    doukas = False  # (beside a paraphrase line by line, passages under a toggle of their own: the Iliad's Doukas)
+    if translated["paraphrase"] and not para_passages:
+        try:
+            para_passages = [{"from": a, "to": b, "text": content} for a, b, content in con.execute(
+                "SELECT seq_from, seq_to, content FROM translation_passages WHERE text = ? AND div = ? "
+                "AND lang = 'doukas' ORDER BY seq_from", (slug, n))]
+            argument = con.execute("SELECT content FROM translation_passages WHERE text = ? AND div = ? "
+                                   "AND lang = 'doukas-argument'", (slug, n)).fetchone()
+            doukas = bool(para_passages)
+        except sqlite3.OperationalError:
+            pass
     english, modern, latin, paraphrase = translated["en"], translated["el"], translated["la"], translated["paraphrase"]
     psellos = translated["psellos"]
     try:  # a part's label in English, beside the Greek (the prayers: "cite": label)
@@ -1005,7 +1016,9 @@ def text_json(slug, n):
         verses.append(v)
     credits = [{"text": credit}] if credit else []
     # Shown while their translation is (as for the Iliad's).
-    if para_passages and translation_credits.get("paraphrase"):
+    if doukas and translation_credits.get("doukas"):
+        credits.append({"text": translation_credits["doukas"], "id": "doukas-credit"})
+    elif para_passages and translation_credits.get("paraphrase"):
         credits.append({"text": translation_credits["paraphrase"], "id": "paraphrase-credit"})
     if psellos and translation_credits.get("psellos"):
         credits.append({"text": translation_credits["psellos"], "id": "psellos-credit"})
@@ -1039,6 +1052,7 @@ def text_json(slug, n):
             "eyebrow": eyebrow or (f"{author} · {title}" if author else title), **({"short": short} if short else {}),
             "features": (["scholia"] if has_notes else []) + (["audio"] if recording else [])
                         + (["paraphrase"] if paraphrase or para_passages else []) + (["psellos"] if psellos else [])
+                        + (["doukas"] if doukas else [])
                         + (["words"] if has_words else []) + (["translation"] if english or passages else [])
                         + (["modern"] if modern else []) + (["latin"] if latin else []),
             "notesCredit": notes_credit, "books": books if len(books) > 1 else [],

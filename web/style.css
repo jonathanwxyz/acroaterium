@@ -944,6 +944,7 @@ body:not(.show-translation) #translation-credit { display: none; }
 body:not(.show-modern) #modern-credit { display: none; }
 body:not(.show-latin) #latin-credit { display: none; }
 body:not(.show-psellos) #psellos-credit { display: none; }
+body.hide-passages #doukas-credit { display: none; }
 
 /* What goes with the text (a paraphrase, a translation), under a line or after the lines it
    covers: all alike, a rule at the text's edge and the words a little in from it, nearly as
@@ -975,7 +976,7 @@ body.hide-main :is(.verse :is(.para, .ps, .mt, .la, .en), .trans) { font-size: 1
 .trans .lines { font-family: system-ui, sans-serif; font-size: 11px; margin-right: 0.4rem; color: var(--muted); }
 body:not(.show-translation) .trans:not(.para-passage) { display: none; }
 .trans.para-passage { font-family: inherit; }
-body.hide-paraphrase .trans.para-passage { display: none; }
+body.hide-passages .trans.para-passage { display: none; }
 body.hide-paraphrase #paraphrase-credit { display: none; }
 /* Its summary of the book (Doukas's ὑπόθεσις), under the title, before the first line: small
    and grey with the original hidden too, as it is not the body of the text. */
@@ -990,7 +991,7 @@ body.hide-paraphrase #paraphrase-credit { display: none; }
    by the browser.) */
 .para-argument .para-body { font-style: italic; }
 :root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"]) .para-argument .para-body { font-style: normal; }
-body.hide-paraphrase .para-argument { display: none; }
+body.hide-passages .para-argument { display: none; }
 /* (Always drawn: one item at the top. Left to content-visibility: auto, Safari loses it as
    the iPad turns and the paragraphs go beside the lines, until it's scrolled off and back.) */
 body #verses > li.para-argument { content-visibility: visible; }  /* (as specific as the rule above, after it) */
@@ -1655,8 +1656,8 @@ body.has-para-view #para-view {
   cursor: pointer;
   transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
 }
-body.has-para-view .split-toggle .toggle { border-radius: 0 999px 999px 0; padding: 0 0.75rem 0 0.55rem; }
-body.has-para-view .split-toggle:has(#show-paraphrase:checked) #para-view { color: var(--text); background: var(--current-bg); border-color: var(--current-bar); }
+body.has-para-view .split-toggle:has(#para-view) .toggle { border-radius: 0 999px 999px 0; padding: 0 0.75rem 0 0.55rem; }
+body.has-para-view .split-toggle:has(input:checked) #para-view { color: var(--text); background: var(--current-bg); border-color: var(--current-bar); }
 #para-view:focus-visible { outline: 2px solid var(--current-bar); outline-offset: 1px; }
 @media (hover: hover) { body.has-para-view #para-view:hover { color: var(--text); border-color: var(--current-bar); } }
 /* (as the book's menu, in the pills' letters; placed by app.js) */
@@ -1716,7 +1717,7 @@ body.focused .verse.f-prev { grid-row: 1; align-self: end; }
 body.focused .verse.f-cur { grid-row: 2; }
 body.focused .verse.f-next { grid-row: 4; align-self: start; }
 /* A paraphrase's passage covering the line (app.js, setFocus), under it, nearly as large. */
-body.focused:not(.hide-paraphrase) #verses > li.para-passage.f-para { display: block; grid-row: 3; font-size: 1.15em; margin-top: -0.9rem; margin-bottom: 1.2rem; }
+body.focused:not(.hide-passages) #verses > li.para-passage.f-para { display: block; grid-row: 3; font-size: 1.15em; margin-top: -0.9rem; margin-bottom: 1.2rem; }
 body.focused .verse { transition: opacity 200ms ease; }
 /* The neighbours are context only: no hover, highlight or clicks. */
 body.focused .verse.f-prev,
@@ -1799,9 +1800,9 @@ body.focused .verse.f-cur .seek-icon { display: none; }
    position box (for jumping to a line or section). */
 body.no-audio .playback, body.no-audio .timeline, body.no-audio .side,
 body.no-audio .toggle:has(#focused), body.no-audio .toggle:has(#hold-on-hover), body.no-audio .toggle:has(#follow), body.no-audio #end-mode,
-body.no-paraphrase .split-toggle, body.no-psellos .toggle:has(#show-psellos), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
+body.no-paraphrase .split-toggle:has(#show-paraphrase), body.no-doukas .split-toggle:has(#show-doukas), body.no-psellos .toggle:has(#show-psellos), body.no-modern .toggle:has(#show-modern), body.no-latin .toggle:has(#show-latin),
 body.no-translation .toggle:has(#show-translation), body.no-scholia .toggle:has(#show-scholia),
-body.no-paraphrase.no-psellos.no-modern.no-latin.no-translation .toggle:has(#show-main) { display: none; }
+body.no-paraphrase.no-psellos.no-doukas.no-modern.no-latin.no-translation .toggle:has(#show-main) { display: none; }
 body.no-audio.no-paraphrase.no-modern.no-latin.no-translation.no-scholia .controls { display: none; }
 body.features-unknown .controls { visibility: hidden; }  /* (a text not opened before: until its book comes) */
 body.no-audio .transport { display: flex; justify-content: center; }

@@ -68,7 +68,7 @@ function linkCredit(p, text) {
 const apiFor = (n, text = TEXT) => `/api/text/${encodeURIComponent(text)}/${n}`;
 const API = apiFor(BOOK);
 let hasScholia = false;  // known once the book has loaded
-const FEATURES = ["audio", "paraphrase", "psellos", "modern", "latin", "translation", "scholia", "words"];
+const FEATURES = ["audio", "paraphrase", "psellos", "doukas", "modern", "latin", "translation", "scholia", "words"];
 // Speaker icon shown beside a verse on hover: clicking the row (not a word) goes to it.
 const SEEK_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' +
   '<path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4z"/>' +
@@ -93,6 +93,7 @@ const showTranslation = document.getElementById("show-translation");
 const showModern = document.getElementById("show-modern");
 const showLatin = document.getElementById("show-latin");
 const showPsellos = document.getElementById("show-psellos");
+const showDoukas = document.getElementById("show-doukas");
 const showMain = document.getElementById("show-main");
 const gloss = document.getElementById("gloss");
 const holdOnHover = document.getElementById("hold-on-hover");
@@ -152,6 +153,9 @@ function render(data) {
   const has = new Set(data.features ?? []);
   for (const f of FEATURES) document.body.classList.toggle(`no-${f}`, !has.has(f));
   document.body.classList.toggle("has-para-view", hasParagraphs(data));
+  // (the menu of views goes with whichever toggle shows the passages)
+  passagesBox().closest(".split-toggle").prepend(paraButton);
+  applyPassages();
   applyMain();
   // Focused mode shows whole rows: not for prose, where a sentence is what plays.
   document.body.classList.toggle("prose-text", data.form === "prose");
@@ -1131,6 +1135,21 @@ function applyPsellos() {
 try { showPsellos.checked = localStorage.getItem("showPsellos") === "1"; } catch {}
 showPsellos.addEventListener("change", applyPsellos);
 applyPsellos();
+
+// A paraphrase's passages (and its summary) go with its toggle: Doukas's own, where he is
+// beside a paraphrase line by line (the Iliad's Gaza).
+function passagesBox() {
+  return document.body.classList.contains("no-doukas") ? showParaphrase : showDoukas;
+}
+function applyPassages() {
+  document.body.classList.toggle("hide-passages", !passagesBox().checked);
+}
+try { showDoukas.checked = localStorage.getItem("showDoukas") === "1"; } catch {}
+showDoukas.addEventListener("change", () => {
+  try { localStorage.setItem("showDoukas", showDoukas.checked ? "1" : "0"); } catch {}
+  applyPassages();
+});
+showParaphrase.addEventListener("change", applyPassages);
 showParaphrase.addEventListener("change", applyParaphrase);
 applyParaphrase();
 
@@ -1172,7 +1191,8 @@ paraMenu.addEventListener("click", (e) => {
   paraView = view;
   try { localStorage.setItem("paraView", view); } catch {}
   nameParaView();
-  if (!showParaphrase.checked) { showParaphrase.checked = true; applyParaphrase(); }  // (choosing a view shows it)
+  const box = passagesBox();  // (choosing a view shows it)
+  if (!box.checked) { box.checked = true; box.dispatchEvent(new Event("change")); }
   applyMain();
 });
 paraMenu.addEventListener("keydown", (e) => {
@@ -1198,18 +1218,19 @@ let mainWanted = true;
 try { mainWanted = localStorage.getItem("showMain") !== "0"; } catch {}
 function applyMain() {
   const b = document.body.classList;
-  const alt = [[showParaphrase, "paraphrase"], [showPsellos, "psellos"], [showModern, "modern"],
+  const alt = [[showParaphrase, "paraphrase"], [showPsellos, "psellos"], [showDoukas, "doukas"], [showModern, "modern"],
                [showLatin, "latin"], [showTranslation, "translation"]];
   const free = !b.contains("features-unknown") && alt.some(([box, f]) => box.checked && !b.contains(`no-${f}`));
   // (a paraphrase the only thing showing in its place: read in its paragraphs, addParagraphs)
   const shown = alt.filter(([box, f]) => box.checked && !b.contains(`no-${f}`)).map(([, f]) => f);
-  b.toggle("para-alone", shown.length === 1 && shown[0] === "paraphrase");
+  const passagesOf = b.contains("no-doukas") ? "paraphrase" : "doukas";
+  b.toggle("para-alone", shown.length === 1 && shown[0] === passagesOf);
   showMain.disabled = !free;
   showMain.checked = free ? mainWanted : true;
   markBare();
   b.toggle("hide-main", !showMain.checked);
   // (the paraphrase in paragraphs with the text; with nothing beside it, it has the page)
-  b.toggle("para-side", paraView === "side" && b.contains("has-para-view") && shown.includes("paraphrase")
+  b.toggle("para-side", paraView === "side" && b.contains("has-para-view") && shown.includes(passagesOf)
     && !(b.contains("para-alone") && b.contains("hide-main")));
   b.toggle("para-beside", b.contains("para-side") && !!paraRoom?.matches);
   placeParagraphs();
@@ -1219,12 +1240,12 @@ showMain.addEventListener("change", () => {
   try { localStorage.setItem("showMain", mainWanted ? "1" : "0"); } catch {}
   applyMain();
 });
-for (const box of [showParaphrase, showPsellos, showModern, showLatin, showTranslation]) box.addEventListener("change", applyMain);
+for (const box of [showParaphrase, showPsellos, showDoukas, showModern, showLatin, showTranslation]) box.addEventListener("change", applyMain);
 
 // As the text, a paraphrase or a translation is shown or hidden, the view stays where it is:
 // what was at the middle of the screen (a line, or what stands for it once its row is
 // hidden) is put back where it was, before the change is drawn.
-const COMPANIONS = [showMain, showParaphrase, showPsellos, showModern, showLatin, showTranslation];
+const COMPANIONS = [showMain, showParaphrase, showPsellos, showDoukas, showModern, showLatin, showTranslation];
 document.querySelector(".controls").addEventListener("change", (e) => {
   if (COMPANIONS.includes(e.target)) keepView();
 }, true);
