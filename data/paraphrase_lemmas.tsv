@@ -1,0 +1,71 @@
+# The lemmatiser's repeated slips in the paraphrases, put right (scripts/paraphrases.py), and definitions for
+# words the short definitions haven't: its lemma, the word's form ("*": any), the lemma, a definition ("": the library's)
+Ἀθήνη-πλ	*	Ἀθήνη	
+Ἰφιγένεια-πλ	*	Ἰφιγένεια	Iphigenia, daughter of Agamemnon
+Ληόκριτοσ-πλ	*	Ληόκριτος	Leocritus, a suitor of Penelope
+Αἴθιξ-πλ	*	Αἴθιξ	one of the Aethices, a people of Thessaly
+Πηνελόπη	*	Πηνελόπεια	
+Πολυδάμας	*	Πουλυδάμας	
+ἔστις	*	εἴτις	if anyone, if anything; whoever, whatever (εἴ τις)
+Γέρηνα	*	Γέρηνα	Gerena, the Messenian city where Nestor was brought up
+μονώνυχος	*	μονώνυχος	single-hoofed (Homer's μῶνυξ)
+μονόνυχας	*	μονῶνυξ	single-hoofed (Homer's μῶνυξ)
+δυωκαίδεκα	*	δυώδεκα	
+ἀφανιστικός	*	ἀφανιστικός	destructive, making to disappear
+καρπέω	*	καρπόω	to bear fruit; mid., to reap, enjoy the fruits of
+ἐπί-καυχάομαι	*	ἐπικαυχάομαι	to boast over, exult over
+εὐκάθεδρος	*	εὐκάθεδρος	with good seats, well-benched
+πολυκάθεδρος	*	πολυκάθεδρος	with many seats, many-benched
+εἶπος	εἴπως	εἴπως	if in any way, if perhaps (εἴ πως)
+Ἴρις	*	Ἶρις	
+θαλασσόπλοος	*	θαλασσόπλοος	sailing the sea, seafaring
+ἐνθουσιάω	*	ἐνθουσιάω	to be inspired, possessed, in a frenzy
+κακόηχος	*	κακόηχος	ill-sounding, harsh-sounding
+αἰγιδούχου	*	αἰγιδοῦχος	aegis-bearing (Homer's αἰγίοχος)
+αἰγιδόχου	*	αἰγιδόχος	aegis-bearing (Homer's αἰγίοχος)
+ἐξεναντιάω	ἐξεναντίας	ἐξεναντίας	opposite, over against, facing (ἐξ ἐναντίας)
+Δουλίχιος	*	Δουλίχιον	
+μεγαλόκτυπος	*	μεγαλόκτυπος	loud-thundering, loud-sounding
+σελαγίζω	*	σελαγίζω	to shine, gleam, flash
+ὑπό-σελαγίζω	*	ὑποσελαγίζω	to gleam a little, glimmer
+πόρρωθι	*	πόρρωθι	far off, at a distance
+ἐγχύνω	*	ἐγχέω	
+Θρᾳκία	*	Θρᾴκη	
+ὑπομονητικός	*	ὑπομονητικός	enduring, patient
+διανίσταμαι	*	διανίσταμαι	to stand up, rise
+εὐθαρσία	*	εὐθαρσία	good courage, confidence
+περί-δοκέω	*	περίδοξος	very famous, glorious
+περί-δοξόω	*	περίδοξος	very famous, glorious
+μονονού	*	μονονού	all but, almost (μόνον οὐ, μονονουχί)
+Πετεοῦ	*	Πετεώς	
+Ναίς	*	Ναΐς	a Naiad, water-nymph
+ἀνίσχω	*	ἀνίσχω	to hold up; of the sun, to rise
+γλαυκόφθαλμος	*	γλαυκόφθαλμος	gleaming-eyed, grey-eyed (Homer's γλαυκῶπις)
+εὔκτιστος	*	εὔκτιστος	well-built
+Τρωάς	*	Τρῳάς	
+χείριστος	*	χείριστος	worst (superlative of κακός)
+ἑπτάβυρσος	*	ἑπτάβυρσος	of seven hides
+ε͂γε	τοῦγε	ὅγε	he, this one (ὁ with the emphatic γε)
+μυχαίτατος	*	μυχαίτατος	innermost
+ἐνδοτάτω	*	ἐνδοτάτω	innermost, furthest in
+ἐνδοτάτῳ	*	ἐνδότατος	innermost
+ἔνδος	*	ἐνδότερος	inner, further in
+ἔκω	ἦκον	ἥκω	
+περιζώννυμαι	*	περιζώννυμι	to gird round; mid., to gird oneself with
+ἔννατος	*	ἔνατος	
+πανστρατί	*	πανστρατί	with the whole army
+ἐφίπταμαι	*	ἐφίπταμαι	to fly to, fly upon
+θωρακῖτις	*	θωρακῖτις	of the breastplate, breastplate-wearing (fem.)
+περί-εἶμι	*	περίειμι	to go round
+λαγωός	*	λαγωός	hare
+Δαμάστωρ	*	Δαμάστωρ	Damastor
+διακοπτικός	*	διακοπτικός	cutting through, able to cut
+ὁποιδήποτε	*	ὁποιδήποτε	whithersoever, to whatever place
+Λάρισσα	*	Λάρισσα	Larissa, a city
+ὡδί	*	ὡδί	in this very way, thus (ὧδε, emphatic)
+εἰμή	*	εἰμή	if not, unless, except (εἰ μή)
+Πηνέλαος	*	Πηνέλεως	
+θαρσοποιέω	*	θαρσοποιέω	to give courage, encourage
+πλημμυρέω	*	πλημμυρέω	to overflow, be in flood
+ἀείδω	ᾄδου	ᾍδης	
+ἀείδω	ᾄδην	ᾍδης	

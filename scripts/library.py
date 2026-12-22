@@ -808,6 +808,14 @@ def translation(spec, segments):
     return out
 
 
+def corrected(file, text):
+    """A paraphrase's text with its misprints corrected (text_fixes, whole words): the file keeps
+    them as printed."""
+    for wrong, right in text_fixes(file).items():
+        text = re.sub(rf"(?<![\w᾽’']){re.escape(wrong)}(?![\w᾽’'])", right, text)
+    return text
+
+
 def paragraph_passages(spec, segments):
     """[(div, first seq, last seq, language, text)]: a translation or paraphrase in paragraphs
     from local files, a book to a file ("file": "library/paraphrases/<slug>_book{:02d}.txt",
@@ -815,7 +823,7 @@ def paragraph_passages(spec, segments):
     separated (# a comment); a paraphrase's "lang" is "paraphrase". A row may be finer than
     its source's paragraphs (Doukas's: a sentence or a few): "¶ " where one of them begins,
     kept as a newline. "arguments": a file of the paraphrase's summary before each book, its
-    number and the text, tab separated; kept at line 0, as language "argument" ("doukas-argument"
+    number and the text, tab separated; misprints are corrected as text_fixes.json has them (corrected); kept at line 0, as language "argument" ("doukas-argument"
     for the Iliad's "doukas", a second paraphrase's passages under a toggle of their own)."""
     seq_of = {(div, ref): seq for div, seq, ref, *_ in segments if seq > 0}
     out = []
@@ -823,7 +831,7 @@ def paragraph_passages(spec, segments):
         path = ROOT / spec["file"].format(div)
         if not path.exists():
             continue
-        for row in path.read_text().splitlines():
+        for row in corrected(str(path.relative_to(ROOT)), unicodedata.normalize("NFC", path.read_text())).splitlines():
             if not row.strip() or row.startswith("#"):
                 continue
             a, b, text = row.split("\t", 2)
@@ -833,7 +841,7 @@ def paragraph_passages(spec, segments):
             out.append((div, seq_of[div, a], seq_of[div, b], spec["lang"], text))
     if spec.get("arguments"):
         books = {s[0] for s in segments}
-        for row in (ROOT / spec["arguments"]).read_text().splitlines():
+        for row in corrected(spec["arguments"], unicodedata.normalize("NFC", (ROOT / spec["arguments"]).read_text())).splitlines():
             if not row.strip() or row.startswith("#"):
                 continue
             div, text = row.split("\t", 1)
@@ -2906,6 +2914,8 @@ def main():
         if t.get("reader") == "iliad" and ILIAD_DB.exists():
             iliad_into_library(con, t["slug"], verbose=args.v)
     fix_treebank(con)
+    import paraphrases  # (the paraphrases' words' parsing: para_words)
+    paraphrases.apply(con)
     lemma_index(con)
     import lemma_definitions  # (the definitions, ours and the homonyms repaired, and how Homer and the Bible use each)
     lemma_definitions.apply(con, fresh=True)

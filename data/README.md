@@ -107,6 +107,18 @@ into `raw/lemmatised/hymns.json`, about an hour on a CPU the first time), then
 date's a page of the reader (`/api/text/hymns/<YYYYMMDD>`, linked last among its readings),
 and the compact library leaves them out.
 
+`scripts/paraphrases.py` puts the paraphrases' words' parsing (Gaza's, Psellos's, Doukas's,
+and his summaries of the books) into `library.sqlite`'s `para_words`, for their word cards, as
+`auto_words` is for the texts. For the lemmatiser each is a text of its own, `<text>.<lang>`:
+`lemmatise_library.py iliad.psellos` (or `--paraphrases`: all; `--books 13-24`: some, so several
+runs can share one) → `raw/lemmatised/iliad.psellos.json`, `review_lemmas.py iliad.psellos` to
+choose where it's in doubt, then `paraphrases.py`. `library.py` runs it too, in a rebuild. After a
+paraphrase's text changes, lemmatise it again (only the sentences that changed are done): until
+then the lines that changed are looked up live, out of context (`/api/lookup`).
+`paraphrase_lemmas.tsv` puts right the lemmatiser's repeated slips there (Ἀθήνη-πλ), with definitions
+for words that have none. A misprint in Doukas is corrected in `library/text_fixes.json` (by file;
+the file itself keeps the print).
+
 `scripts/compare_alignments.py REF CANDIDATE [-v]` scores one alignment file against
 another (link precision/recall, per-word agreement).
 

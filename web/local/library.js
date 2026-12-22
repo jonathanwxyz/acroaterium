@@ -17,6 +17,7 @@
     treebank: ["seq", "word_index", "part", "treebank.lemma_id", "treebank.postag_id", "treebank.relation_id",
                "treebank.head_id", "form", "match"],
     auto_words: ["seq", "word_index", "auto.lemma_id", "auto.morph_id", "confidence", "alternative", "also", "checked"],
+    para_words: ["seq", "word_index", "lang", "auto.lemma_id", "auto.morph_id", "confidence", "alternative", "also", "checked"],
     paraphrase_links: ["seq", "word_index", "para_seq", "para_index", "para_word"],
     units: ["seq", "piece", "content?", "start", "speech_end", "end", "score", "cut"],
   };
@@ -219,6 +220,8 @@
 
   const ILIAD_FEATURES = ["audio", "paraphrase", "modern", "translation", "scholia", "words"];
 
+  const PARAPHRASE_PERIOD = "classical";  // (as serve.py's)
+
   class LocalApi {
     constructor(lib, sizes) {
       this.db = lib;
@@ -226,7 +229,7 @@
     }
 
     static handles(path) {
-      return /^\/api\/(library|text\/[\w-]+\/\d+|notes\/[\w-]+\/\d+\/\d+-\d+|book\/\d+|lexword\/[\w-]+\/\d+\/\d+\/\d+|word\/\d+\/\d+\/\d+|scholia\/\d+\/\d+|words\/[\w-]+\/\d+|offline\/[\w-]+\/\d+)$/.test(path);
+      return /^\/api\/(library|text\/[\w-]+\/\d+|notes\/[\w-]+\/\d+\/\d+-\d+|book\/\d+|lexword\/[\w-]+\/\d+\/\d+\/\d+|paraword\/[\w-]+\/\d+\/[\w-]+\/\d+\/\d+|word\/\d+\/\d+\/\d+|scholia\/\d+\/\d+|words\/[\w-]+\/\d+|offline\/[\w-]+\/\d+)$/.test(path);
     }
 
     // A path's JSON (null: not found, as the server's 404).
@@ -238,6 +241,7 @@
       if ((m = /^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/.exec(path))) return this.notesJson(m[1], n(2), n(3), n(4));
       if ((m = /^\/api\/book\/(\d+)$/.exec(path))) return this.bookJson(n(1));
       if ((m = /^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(path))) return this.lexwordJson(m[1], n(2), n(3), n(4));
+      if ((m = /^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/.exec(path))) return this.parawordJson(m[1], n(2), m[3], n(4), n(5));
       if ((m = /^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/.exec(path))) return this.lexwordJson("iliad", n(1), n(2), n(3));
       if ((m = /^\/api\/scholia\/(\d+)\/(\d+)$/.exec(path))) return this.scholiaJson(n(1), n(2));
       if ((m = /^\/api\/words\/([\w-]+)\/(\d+)$/.exec(path))) return this.wordsJson(m[1], n(2));
@@ -545,9 +549,23 @@
     // Each token's lemma with its references in every text ({lemma, n}, as the server's
     // /api/references knows it), where the compact library has the lemma index's lemmas.
     async lexwordJson(slug, n, seq, index) {
-      const card = await this.parsingJson(slug, n, seq, index);
+      return this.completeCard(await this.parsingJson(slug, n, seq, index), slug);
+    }
+
+    // A paraphrase's word (the server's paraword_json): the lemmatiser's parsing, or null
+    // where it has none (then the server is asked: it looks the word up).
+    async parawordJson(slug, n, lang, seq, index) {
+      const auto = await this.automaticParsing(slug, n, seq, index, lang);
+      if (!auto) return null;
+      const row = (await this.db.rows("translations", slug, n)).find((r) => r.seq === seq && r.lang === lang)
+        ?? (await this.db.rows("translation_passages", slug, n)).find((r) => r.seq_from === seq && r.lang === lang);
+      const word = row && pySplit(row.content)[index];
+      return word ? this.completeCard({ word, tokens: [auto] }, slug, PARAPHRASE_PERIOD) : null;
+    }
+
+    async completeCard(card, slug, period = null) {
       const tables = this.db.file.tables;
-      const period = card?.tokens?.length && tables.text_periods ? (await this.db.byKey("text_periods", [slug]))?.period : null;
+      period ??= card?.tokens?.length && tables.text_periods ? (await this.db.byKey("text_periods", [slug]))?.period : null;
       for (const token of card?.tokens ?? []) {
         const form = token._lemma;
         delete token._lemma;
@@ -667,8 +685,9 @@
       return rows.map((r) => r.para_word);
     }
 
-    async automaticParsing(slug, n, seq, index) {
-      const r = (await this.db.word("auto_words", slug, n, seq, index))[0];
+    async automaticParsing(slug, n, seq, index, lang = null) {  // (lang: a paraphrase's word)
+      const r = lang ? (await this.db.word("para_words", slug, n, seq, index)).find((x) => x.lang === lang)
+        : (await this.db.word("auto_words", slug, n, seq, index))[0];
       if (!r) return null;
       let note = "Automatic parsing (may be wrong).";
       // The other readings the lemmatiser thinks worth showing, each in full (a compact file

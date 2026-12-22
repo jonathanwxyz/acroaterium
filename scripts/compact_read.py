@@ -39,6 +39,7 @@ CHUNK_COLUMNS = {
     "treebank": ["seq", "word_index", "part", "treebank.lemma_id", "treebank.postag_id", "treebank.relation_id",
                  "treebank.head_id", "form", "match"],
     "auto_words": ["seq", "word_index", "auto.lemma_id", "auto.morph_id", "confidence", "alternative", "also", "checked"],
+    "para_words": ["seq", "word_index", "lang", "auto.lemma_id", "auto.morph_id", "confidence", "alternative", "also", "checked"],
     "paraphrase_links": ["seq", "word_index", "para_seq", "para_index", "para_word"],
     "units": ["seq", "piece", "content?", "start", "speech_end", "end", "score", "cut"],
 }
@@ -63,6 +64,8 @@ FULL = {
     "treebank": ("library", "treebank", ["text", "div", "seq", "word_index", "part", "lemma", "postag", "relation",
                                          "head", "form", "match"]),
     "auto_words": ("library", "auto_words", ["text", "div", "seq", "word_index", "lemma", "headword", "definition",
+                                             "pos", "morph", "confidence", "alternative", "also", "checked"]),
+    "para_words": ("library", "para_words", ["text", "lang", "div", "seq", "word_index", "lemma", "headword", "definition",
                                              "pos", "morph", "confidence", "alternative", "also", "checked"]),
     "paraphrase_links": ("library", "paraphrase_links", ["text", "div", "seq", "word_index", "para_seq", "para_index",
                                                          "para_word"]),

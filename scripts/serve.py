@@ -31,6 +31,9 @@ Routes:
                        may be of, with its analyses, then those beginning so, accents and
                        capitals aside, or with words printed so, commonest first, each with
                        its count (and the word, where it's by one)
+  /api/paraword/<slug>/<n>/<lang>/<seq>/<i>  JSON: the same for a word of a paraphrase
+                       (lang: paraphrase, psellos, doukas, argument, ...; seq its line, or its
+                       passage's first): the lemmatiser's parsing (para_words), else looked up
   /api/lookup?w=…&text=  JSON: a card (as /api/lexword's) for a word read outside a parsed
                        text (a paraphrase, the scholia, the Suda), worked out live: Morpheus's
                        lemmas for it, the likeliest first, the rest as "also"; text: the
@@ -107,6 +110,7 @@ import homeric_forms
 import import_suda
 import lemma_definitions
 import morpheus
+import paraphrases
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -1282,15 +1286,16 @@ def morpheus_morph(pos, readings):
     return out
 
 
-def automatic_parsing(slug, n, seq, index, table="auto_words"):
+def automatic_parsing(slug, n, seq, index, table="auto_words", lang=None):
     """The lemmatiser's parsing of a word without gold parsing (auto_words; the hymns':
-    hymn_words), as a card's token."""
+    hymn_words; a paraphrase's: para_words, lang which), as a card's token."""
     con = sqlite3.connect(LIBRARY)
     try:
         columns = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         row = con.execute(f"SELECT lemma, headword, definition, pos, morph, confidence, alternative, "
                           f"{'also' if 'also' in columns else 'NULL'}, {'checked' if 'checked' in columns else 'NULL'} FROM {table} "
-                          "WHERE text = ? AND div = ? AND seq = ? AND word_index = ?", (slug, n, seq, index)).fetchone()
+                          "WHERE text = ? AND div = ? AND seq = ? AND word_index = ?" + (" AND lang = ?" if lang else ""),
+                          (slug, n, seq, index, *([lang] if lang else []))).fetchone()
     except sqlite3.OperationalError:  # a library built before automatic parsing
         return None
     finally:
@@ -1337,10 +1342,44 @@ def lexword_json(slug, n, seq, index):
     own lemmas and glosses) for the reader's card; each token's lemma with its references
     in every text ("references": {lemma, n}, for /api/references), where it has some."""
     card = hymn_parsing(n, seq, index) if slug == HYMNS else parsing_json(slug, n, seq, index)
+    return complete_card(card, slug)
+
+
+PARAPHRASE_PERIOD = "classical"  # (the paraphrases' Greek is Attic, not their text's: Gaza's, Psellos's, Doukas's)
+
+
+def paraword_json(slug, n, lang, seq, index):
+    """A paraphrase's word (its line's, or its passage's: seq the first line) as lexword_json
+    gives a text's: the lemmatiser's parsing in its context (para_words, scripts/paraphrases.py),
+    or, where it has none, looked up as any word (lookup_json)."""
+    if not LIBRARY.exists():
+        return None
+    con = sqlite3.connect(LIBRARY)
+    try:
+        row = con.execute("SELECT content FROM translations WHERE text = ? AND div = ? AND seq = ? AND lang = ?",
+                          (slug, n, seq, lang)).fetchone() \
+            or con.execute("SELECT content FROM translation_passages WHERE text = ? AND div = ? AND seq_from = ? AND lang = ?",
+                           (slug, n, seq, lang)).fetchone()
+    except sqlite3.OperationalError:  # a library built before there were translations
+        return None
+    finally:
+        con.close()
+    chunks = row[0].split() if row else []
+    if lang not in paraphrases.LINES + paraphrases.PASSAGES or not 0 <= index < len(chunks):
+        return None
+    auto = automatic_parsing(slug, n, seq, index, "para_words", lang)
+    if not auto:
+        return lookup_json(urllib.parse.urlencode({"w": chunks[index]}), PARAPHRASE_PERIOD)
+    return complete_card({"word": chunks[index], "tokens": [auto]}, slug, PARAPHRASE_PERIOD)
+
+
+def complete_card(card, slug, period=None):
+    """A card from its parsing (parsing_json), each token with its lemma's references, its
+    definition for the text's period (or the one given), and the Suda's entries."""
     if card and card.get("tokens"):
         con = sqlite3.connect(LIBRARY)
         try:
-            period = "church" if slug == HYMNS else text_period(con, slug)
+            period = period or ("church" if slug == HYMNS else text_period(con, slug))
             for token in card["tokens"]:
                 row = con.execute("SELECT l.lemma, l.n, l.id, l.definition FROM lemma_forms f JOIN lemmas l ON l.id = f.lemma "
                                   "WHERE f.form = ?", (token.pop("_lemma", None) or "",)).fetchone()
@@ -1556,7 +1595,7 @@ def shortdef(lemma):
     return found[0] if found else None
 
 
-def lookup_json(query):
+def lookup_json(query, period=None):
     """A word read anywhere but in a parsed text (a paraphrase, the scholia, the Suda): its card
     as lexword_json gives one, worked out as it's asked for (w: the word as printed; text: the
     text it's read beside, for its definitions' period). Out of context: Morpheus's lemmas for
@@ -1570,7 +1609,7 @@ def lookup_json(query):
         return None
     con = sqlite3.connect(LIBRARY)
     try:
-        period = "church" if slug == HYMNS else text_period(con, slug)
+        period = period or ("church" if slug == HYMNS else text_period(con, slug))
         typed = search_spelling(word)
         try:  # how often the library prints this form as each lemma
             printed = dict(con.execute("SELECT l.lemma, i.n FROM lemma_inflections i JOIN lemmas l ON l.id = i.lemma "
@@ -2551,6 +2590,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(lectionary_json(m[1]))
         elif m := re.fullmatch(r"/api/lemmas(?:\?(.*))?", self.path):
             self.send_json(lemmas_json(m[1] or ""))
+        elif m := re.fullmatch(r"/api/paraword/([\w-]+)/(\d+)/([\w-]+)/(\d+)/(\d+)", self.path):
+            self.send_json(paraword_json(m[1], int(m[2]), m[3], int(m[4]), int(m[5])))
         elif m := re.fullmatch(r"/api/lookup\?(.*)", self.path):
             self.send_json(lookup_json(m[1]))
         elif m := re.fullmatch(r"/api/references/([^/?]+)(?:\?(.*))?", self.path):

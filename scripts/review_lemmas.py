@@ -6,6 +6,7 @@ like the catalogue), and scripts/library.py takes them into the library: the car
 reading chosen (as automatic parsing, without the other readings).
 
     python3 scripts/review_lemmas.py [ion ...] [--port 8001]
+    (a paraphrase by its name: iliad.psellos; then scripts/paraphrases.py takes its choices in)
 
 then open http://localhost:8001/. It listens on 127.0.0.1 only and isn't part of the
 reader's server (scripts/serve.py), so it is never on the site.
@@ -22,6 +23,8 @@ import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import paraphrases
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "data" / "library.sqlite"
@@ -52,9 +55,12 @@ def items(slug):
     context and readings (the lemmatiser's first)."""
     lem = json.loads((LEMMATISED / f"{slug}.json").read_text(encoding="utf-8"))
     con = sqlite3.connect(LIBRARY)
-    title = (con.execute("SELECT title FROM texts WHERE slug = ?", (slug,)).fetchone() or [slug])[0]
+    text, _, lang = slug.partition(".")
+    title = (con.execute("SELECT title FROM texts WHERE slug = ?", (text,)).fetchone() or [slug])[0]
+    if lang:
+        title += f" ({lang})"
     words = []
-    for div, seq, ref, content in con.execute(
+    for div, seq, ref, content in [(d, s, str(s), c) for d, s, c in paraphrases.segments(con, slug)] if lang else con.execute(
             "SELECT div, seq, ref, content FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq", (slug,)):
         for i, w in enumerate(content.split()):
             words.append((div, seq, ref, i, w, content))

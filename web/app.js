@@ -406,6 +406,7 @@ function renderVerse(data, has) {
       para.className = "para";
       para.lang = "grc";
       para.textContent = v.paraphrase;
+      paraWords(para, "paraphrase", v.line, v.div);
       li.append(para);
     }
     if (v.psellos) {  // (the Iliad's second paraphrase, Psellos's: the first, Gaza's, is .para)
@@ -413,6 +414,7 @@ function renderVerse(data, has) {
       ps.className = "ps";
       ps.lang = "grc";
       ps.textContent = v.psellos;
+      paraWords(ps, "psellos", v.line, v.div);
       li.append(ps);
     }
     if (v.modern) {
@@ -458,13 +460,25 @@ function renderVerse(data, has) {
   addArgument(data);
 }
 
+// Where a paraphrase's words are, for their cards (lookupAt): the element holding a line's or
+// passage's text, the paraphrase (as the library names it), its line or its first, the book,
+// and how many of its words come before the element's (at).
+function paraWords(holder, lang, seq, div, at = 0) {
+  holder.dataset.words = `${div ?? BOOK}/${lang}/${seq}`;
+  if (at) holder.dataset.at = at;
+}
+// (paraphrasePassages: the text's paraphrase, or beside one line by line the Iliad's Doukas)
+const passagesLang = (data) => (data.features?.includes("doukas") ? "doukas" : "paraphrase");
+
 // A paraphrase's summary of the book (Doukas's ὑπόθεσις), before the first line, under the
 // title; shown with the paraphrase.
 function addArgument(data) {
   if (!data.paraphraseArgument) return;
   const li = el("li", "para-argument");
   li.lang = "grc";
-  li.append(el("div", "para-heading", "Ὑπόθεσις"), el("div", "para-body", data.paraphraseArgument));
+  const body = el("div", "para-body", data.paraphraseArgument);
+  paraWords(body, passagesLang(data) === "doukas" ? "doukas-argument" : "argument", 0);
+  li.append(el("div", "para-heading", "Ὑπόθεσις"), body);
   const title = [...list.children].findLast((x) => x.classList.contains("title"));
   title ? title.after(li) : list.prepend(li);
 }
@@ -484,6 +498,7 @@ function addPassages(data, after, numbered, kind) {
     // (the lines it covers, where several: one is plain, under it)
     if (numbered && p.from !== p.to) body.append(el("span", "lines", `${p.from}–${p.to}`));
     body.append(p.text);
+    if (paraphrase) paraWords(body, passagesLang(data), p.from);
     li.addEventListener("click", () => {
       const i = verses.findIndex((v) => v.line >= p.from);
       if (i >= 0) seekTo(i);
@@ -519,7 +534,7 @@ function addParagraphs(data, after) {
     li = null;
   };
   for (const p of ps) {
-    let opens = !li;
+    let opens = !li, at = 0;
     p.text.split("\n").forEach((part, k) => {
       part = part.trim();
       opens ||= k > 0;
@@ -533,6 +548,8 @@ function addParagraphs(data, after) {
         opens = false;
       } else body.append(" ");
       const sent = body.appendChild(el("span", "para-sent", part));
+      paraWords(sent, passagesLang(data), p.from, null, at);
+      at += part.split(/\s+/).length;
       sent.addEventListener("click", () => {
         const i = verses.findIndex((v) => v.line >= p.from);
         if (i >= 0) seekTo(i);
@@ -1876,7 +1893,7 @@ function openSuda(entries) {
 const wordCache = new Map();   // "book/line/index" -> response promise
 const wordLoaded = new Map();  // "book/line/index" -> response, once it has arrived
 // (the book: a selection's verse from another chapter carries its own)
-const wordId = (w) => (w.dataset.lookup != null ? `lookup/${w.dataset.lookup}`
+const wordId = (w) => (w.dataset.paraword ? `para/${w.dataset.paraword}` : w.dataset.lookup != null ? `lookup/${w.dataset.lookup}`
   : `${w.dataset.div ?? BOOK}/${w.dataset.line}/${w.dataset.index}`);
 // Offline (or the server out of reach), a downloaded book's cards: all of a chapter's, as
 // the download kept them (/api/words, answered from the cache by sw.js).
@@ -1894,7 +1911,9 @@ function savedWord(id) {
 function fetchWord(w) {
   const id = wordId(w);
   if (!wordCache.has(id)) {
-    wordCache.set(id, fetch(w.dataset.lookup != null
+    wordCache.set(id, fetch(w.dataset.paraword
+      ? `/api/paraword/${encodeURIComponent(TEXT)}/${w.dataset.paraword}`  // (a paraphrase's, parsed in its place: paraPlace)
+      : w.dataset.lookup != null
       ? `/api/lookup?${new URLSearchParams({ w: w.dataset.lookup, text: TEXT })}`  // (worked out live: lookupAt)
       : `/api/lexword/${encodeURIComponent(TEXT)}/${id}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
@@ -2111,7 +2130,8 @@ function closeCard(keepSuda = false) {
 // Words anywhere else: a paraphrase (Gaza's under a line, a paraphrase's paragraphs), the
 // σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
 // a span of its own (as the text's words are, "w"), and looked up (/api/lookup, fetchWord);
-// the span goes again as the card closes or another word's opens.
+// the span goes again as the card closes or another word's opens. A paraphrase's word is
+// parsed in its place, as the text's are (/api/paraword): its place goes with it.
 const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, .para-argument .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
 const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
 function lookupAt(x, y, zone) {
@@ -2133,8 +2153,24 @@ function lookupAt(x, y, zone) {
   if (![...range.getClientRects()].some((r) => x >= r.left - 3 && x <= r.right + 3 && y >= r.top - 3 && y <= r.bottom + 3)) return null;
   const span = el("span", "w lw");
   span.dataset.lookup = word;
+  const place = paraPlace(node, a, b);
+  if (place) span.dataset.paraword = place;
   range.surroundContents(span);
   return span;
+}
+// The place of a paraphrase's word (its text node's a to b), "book/paraphrase/line/word" (word:
+// the whitespace chunk of its line or passage, paraWords), or null: not a paraphrase's, or
+// not alone in its chunk (words a dash joins: only the first is parsed).
+function paraPlace(node, a, b) {
+  const holder = node.parentElement?.closest("[data-words]");
+  if (!holder) return null;
+  const before = document.createRange(), label = holder.querySelector(":scope > .lines");
+  label ? before.setStartAfter(label) : before.setStart(holder, 0);
+  before.setEnd(node, a);
+  const head = before.toString(), lead = /\S*$/.exec(head)[0], tail = /^\S*/.exec(node.data.slice(b))[0];
+  if (/\p{L}/u.test(lead + tail)) return null;
+  const n = head.slice(0, head.length - lead.length).split(/\s+/).filter(Boolean).length;
+  return `${holder.dataset.words}/${Number(holder.dataset.at ?? 0) + n}`;
 }
 function unwrapLookup(w) {
   if (!w?.classList.contains("lw") || !w.parentNode) return;

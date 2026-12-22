@@ -47,6 +47,8 @@ Format (scripts/compact_read.py reads it; an app's decoder follows that):
                               treebank.relation_id, treebank.head_id, form, match
         auto_words            seq, word_index, auto.lemma_id, auto.morph_id, confidence,
                               alternative, also, checked
+        para_words            seq, word_index, lang, auto.lemma_id, auto.morph_id, confidence,
+                              alternative, also, checked
         paraphrase_links      seq, word_index, para_seq, para_index, para_word
         units                 seq, piece, content?, start, speech_end, end, score, cut
       A column "<kind>_id" is the id of a value in dicts (below). "content?" (units): null
@@ -285,6 +287,9 @@ def check(out=OUT, samples=400, seed=1):
             rows = con.execute(f"SELECT DISTINCT text, div, seq, word_index FROM {table} WHERE {where} "
                                "ORDER BY random() LIMIT ?", (*params, samples)).fetchall()
             calls += [("lexword_json", r) for r in rows]
+        calls += [("paraword_json", r) for r in con.execute(
+            f"SELECT text, div, lang, seq, word_index FROM para_words WHERE {where} ORDER BY random() LIMIT ?",
+            (*params, samples)).fetchall()]
         for text, div, a_, b_ in con.execute(f"SELECT text, div, pos_from, pos_to FROM notes WHERE {where} "
                                              "ORDER BY random() LIMIT ?", (*params, samples // 2)).fetchall():
             calls.append(("notes_json", (text, div, a_, b_)))
