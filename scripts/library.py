@@ -468,7 +468,34 @@ def dodson():
         if r and r[0].strip('"').isdigit():
             lemma = beta_to_unicode(r[2]).split(",")[0].strip()  # "Ἀαρών, ὁ" -> the word itself
             rows.append((int(r[0]), lemma, r[3].strip(), r[4].strip()))
-    return rows
+    return rows + [r for r in NT_ENTRIES if r[0] not in {x[0] for x in rows}]
+
+
+# Words of the New Testament whose number Dodson's lexicon leaves out (0: a word Strong's hasn't)
+NT_ENTRIES = [
+    (0, "ἄμωμον", "amomum", "amomum, an aromatic plant, and the spice or balm made from it."),
+    (1302, "διατί", "why?", "why? for what reason? (διὰ τί)."),
+    (2444, "ἱνατί", "why?", "why? to what end? (ἵνα τί)."),
+    (3569, "τανῦν", "now, at present", "now, at present, as things are now (τὰ νῦν)."),
+    (3872, "παρακαταθήκη", "a deposit", "a deposit, a thing entrusted to one's keeping."),
+    (4530, "Σαλείμ", "Salim", "Salim, a place near Aenon, where John baptized."),
+    (5123, "τουτέστιν", "that is", "that is, that is to say (τοῦτ᾽ ἔστιν)."),
+    (5414, "φόρτος", "a load, cargo", "a load, a ship's cargo."),
+    (5516, "χξϛ", "six hundred and sixty-six", "666, as a Greek numeral: χ (600), ξ (60), ϛ (6)."),
+]
+# and those the text's parsing gives no number (0), with the one they have
+NT_NUMBERS = {"εὐπάρεδρον": 2145, "αὐτοφώρῳ": 1888, "Ἐσλίμ": 2069, "Σεμεΰ": 4584, "Ἰωαννάν": 2490, "Ἰωνᾶ": 2494,
+              "κόπρια": 2874, "ἐνενήκοντα": 1768, "ἔνθεν": 1782, "διαυγής": 1306}
+
+
+def nt_numbers(words, content):
+    """The words' rows, those without a Strong's number given theirs (NT_NUMBERS); content: {(text, div, seq): its segment}."""
+    def number(r):
+        if r[4] != 0:
+            return r
+        word = unicodedata.normalize("NFC", re.sub(r"[^\w]+$", "", content[r[:3]].split()[r[3]]))
+        return (*r[:4], NT_NUMBERS.get(word, 0), *r[5:])
+    return [number(tuple(r)) for r in words]
 
 
 # The Patriarchal text accented, as eBible.org has it ("1904 Patriarchal Greek New
@@ -2412,6 +2439,31 @@ def search_key(word):
 NOT_ONE_NAME = {"Ὀλυμπία", "Ὀλύμπια"}  # (names alike but for their accents: the place, the games)
 
 
+TREEBANK_FIXES = ROOT / "data" / "treebank_fixes.tsv"
+
+
+def fix_treebank(con):
+    """The treebanks' words without a lemma, or with a wrong one (TREEBANK_FIXES), put right, and
+    their lemmas' definitions added."""
+    from import_shortdefs import matcher
+    fixed, passed = set(), 0
+    for line in TREEBANK_FIXES.read_text(encoding="utf-8").splitlines()[1:]:
+        if not line.strip() or line.startswith("#"):
+            continue
+        text, div, seq, word, part, form, lemma, postag = line.split("\t")
+        place = (text, int(div), int(seq), int(word), int(part), form)
+        where = "WHERE text = ? AND div = ? AND seq = ? AND word_index = ? AND part = ? AND form = ?"
+        n = con.execute(f"DELETE FROM treebank {where}", place).rowcount if lemma == "-" else \
+            con.execute(f"UPDATE treebank SET lemma = ?, postag = ? {where}", (lemma, postag, *place)).rowcount
+        passed += not n
+        if n and lemma != "-":
+            fixed.add(lemma)
+    match = matcher()
+    con.executemany("INSERT OR IGNORE INTO lemma_defs VALUES (?, ?)", [(x, m[0]) for x in fixed if (m := match(x))])
+    if passed:
+        print(f"treebank_fixes.tsv: {passed} words not found as they were (their texts not here, or changed)")
+
+
 def lemma_index(con):
     """lemmas, lemma_forms, lemma_words: every parsed word of the texts listed (a hand-made
     treebank's, the New Testament's or the Septuagint's, the lemmatiser's) under one
@@ -2845,13 +2897,15 @@ def main():
     con.executemany("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows_n)
     con.executemany("INSERT INTO divisions VALUES (?, ?, ?)", rows_d)
     con.executemany("INSERT INTO segments VALUES (?, ?, ?, ?, ?, ?, ?)", rows_s)
-    con.executemany("INSERT OR IGNORE INTO words VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows_w)
+    con.executemany("INSERT OR IGNORE INTO words VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    nt_numbers(rows_w, {tuple(r[:3]): r[4] for r in rows_s}))
     if rows_w:
         con.executemany("INSERT OR IGNORE INTO lexicon VALUES (?, ?, ?, ?)", dodson())
     con.executescript(ILIAD_SCHEMA)
     for t in cat["texts"]:  # the Iliad: its contents, from data/iliad.sqlite
         if t.get("reader") == "iliad" and ILIAD_DB.exists():
             iliad_into_library(con, t["slug"], verbose=args.v)
+    fix_treebank(con)
     lemma_index(con)
     import lemma_definitions  # (the definitions, ours and the homonyms repaired, and how Homer and the Bible use each)
     lemma_definitions.apply(con, fresh=True)
