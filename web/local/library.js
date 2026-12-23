@@ -191,6 +191,28 @@
       return r ? { n, heading: r[0], slug: r[1], body: r[2], previous: r[3], next: r[4] } : null;
     }
 
+    // Every section's heading ("contents") or plain text ("text"), as serve.py's grammar_index_json.
+    async grammarIndex(what) {
+      const bsize = (await this.meta()).block.grammar;
+      if (!bsize) return null;
+      const text = (node) => {
+        if (typeof node === "string") return node;
+        const t = node.slice(2).map(text).join("");
+        return ["i", "b", "s", "v", "sup", "sub"].includes(node[0]) ? t : ` ${t} `;
+      };
+      const sections = [];
+      // (from § 1 of each grammar, Monro's from 1 and Benner's from 1001, on through its sections)
+      for (let n of [1, 1001]) {
+        while (n != null) {
+          const r = (await this.blockBlob(`G:${Math.floor(n / bsize)}`))?.[String(n)];
+          if (!r) break;
+          sections.push([n, what === "contents" ? r[0] : r[2].map(text).join("").replace(/[ \t\n\u00a0]+/g, " ").replace(/^ | $/g, "")]);
+          n = r[4];
+        }
+      }
+      return sections.length ? { sections } : null;
+    }
+
     async _lemmaByCanonical(name) {
       const buckets = (await this.meta()).block.lemmas;
       const blk = await this.blockBlob(`L:${fnv1a32(name) % buckets}`);
@@ -558,6 +580,7 @@
     [/^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/, (api, m) => api.notesJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
     [/^\/api\/book\/(\d+)$/, (api, m) => api.bookJson(Number(m[1]))],
     [/^\/api\/grammar\/(\d+)$/, (api, m) => api.db.grammar(Number(m[1]))],
+    [/^\/api\/grammar\/(contents|text)$/, (api, m) => api.db.grammarIndex(m[1])],
     [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
     [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5]))],
     [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3]))],

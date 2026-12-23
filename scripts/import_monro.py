@@ -264,10 +264,6 @@ def sections():
             print(f"no section on the page {slug}", file=sys.stderr)
     for n, blocks in json.loads(RETYPED.read_text()).items():
         found[int(n)] = (*found[int(n)][:3], blocks)
-    for n, blocks in json.loads(RETYPED.read_text()).items():
-        found[int(n)] = (*found[int(n)][:3], blocks)
-    for n, blocks in json.loads(RETYPED.read_text()).items():
-        found[int(n)] = (*found[int(n)][:3], blocks)
     return [found[n] for n in sorted(found)]
 
 

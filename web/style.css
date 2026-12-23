@@ -2221,6 +2221,22 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 .grammar-body td { padding: 0.15rem 0.6rem 0.15rem 0; vertical-align: top; }
 .grammar-body sup { font-size: 0.7em; line-height: 0; }
 .grammar-notes { border-top: 1px solid var(--rule); margin-top: 0.8rem; padding-top: 0.5rem; font-size: 0.88em; color: var(--muted); }
+.monro button.label { appearance: none; border: 0; background: none; padding: 0; margin: 0; text-align: left; cursor: pointer; }
+@media (hover: hover) { .monro button.label:hover { color: var(--current-bar); } }
+.grammar-contents input { width: 100%; box-sizing: border-box; font: 16px system-ui, sans-serif; padding: 0.45rem 0.7rem; border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: inherit; }
+.grammar-contents input:focus { outline: none; border-color: var(--current-bar); }
+.grammar-tabs { display: flex; gap: 1.2rem; margin: 0.7rem 0 0.4rem; }
+.grammar-tabs button { appearance: none; border: 0; border-bottom: 2px solid transparent; background: none; padding: 0.2rem 0; font: 14px system-ui, sans-serif; color: var(--muted); cursor: pointer; }
+.grammar-tabs button[aria-pressed=true] { color: inherit; border-color: var(--current-bar); }
+.grammar-tabs .count { margin-left: 0.4rem; font-size: 12px; color: var(--muted); }
+.grammar-contents summary { cursor: pointer; padding: 0.25rem 0; }
+.grammar-row { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; display: block; width: 100%; box-sizing: border-box; padding: 0.25rem 0.4rem 0.25rem 5.2rem; border-radius: 5px; }
+.grammar-row .n { display: inline-block; width: 4.2rem; margin-left: -4.2rem; font: 13px system-ui, sans-serif; color: var(--current-bar); }
+@media (hover: hover) { .grammar-row:hover { background: var(--current-bg); } }
+.grammar-found .grammar-row { padding-left: 3.2rem; }
+.grammar-found .grammar-row .n { width: 3rem; margin-left: -3rem; }
+.grammar-found .said { display: block; font-size: 0.88em; color: var(--muted); }
+.grammar-found mark { background: var(--current-bg); color: inherit; border-radius: 3px; }
 .grammar-nav { display: flex; flex-wrap: wrap; gap: 1.2rem; font: 13px system-ui, sans-serif; }
 
 /* The app's scrollbar (native.js): where the page scrolls, between the bars. */

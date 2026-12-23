@@ -897,6 +897,7 @@ def check(out=OUT, samples=400, seed=1):
     if table_exists(con, "grammar"):
         ns = {n + k for (n,) in con.execute("SELECT n FROM grammar") for k in (-1, 0, 1)}
         calls += [("grammar_json", (n,), f"/api/grammar/{n}") for n in sorted(ns)]  # (none 0, nor after the last)
+        calls += [("grammar_index_json", (w,), f"/api/grammar/{w}") for w in ("contents", "text")]
     con.close()
 
     def canonical_json(obj):

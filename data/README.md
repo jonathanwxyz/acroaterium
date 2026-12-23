@@ -204,6 +204,8 @@ another (link precision/recall, per-word agreement).
   Benner's *Short Homeric Grammar* is there with it, its 213 sections from `n` = 1001, by
   `scripts/import_benner.py` from Perseus's XML: his notes' "§ 41" open it. The word card's
   sections of Monro's are worked out from the word's parsing in the reader (`web/grammar.js`).
+  The panel's contents (from the card's "Grammar", or any section) list both by chapter and search
+  them (`/api/grammar/contents`, `/api/grammar/text`).
 - **translation_passages** `(translation, book, line_from)`: A. T. Murray's prose
   translation (Loeb, 1924; public domain) from Perseus (`perseus-eng3`, encoding CC BY-SA
   4.0). Perseus marks the Greek line numbers every 5 lines, so each row covers ~5 lines

@@ -25,6 +25,7 @@ Routes:
   /api/notes/<slug>/<n>/<a>-<b>  JSON: a library text's notes on its segments a..b (seq),
                        shaped like /api/scholia
   /api/grammar/<n>     JSON: section n of Monro's Homeric Grammar, which the notes refer to (1000 + n: Benner's)
+  /api/grammar/contents, /api/grammar/text  JSON: every section's heading; its plain text, to search
                        ("H. G. § 41"): its page's heading, its body a tree (import_monro.py),
                        the sections before and after it
   /api/lexword/<slug>/<n>/<seq>/<i>  JSON: the parsing of word i (whitespace chunk) of a
@@ -723,6 +724,31 @@ def grammar_json(n):
         con.close()
     return row and {"n": n, "heading": row[0], "slug": row[1], "body": json.loads(row[2]),
                     "previous": near[0], "next": near[1]}
+
+
+def grammar_text(node):
+    """The plain text of a node of a section's tree, its blocks and cells spaced apart."""
+    if isinstance(node, str):
+        return node
+    text = "".join(grammar_text(c) for c in node[2:])
+    return text if node[0] in ("i", "b", "s", "v", "sup", "sub") else f" {text} "
+
+
+def grammar_index_json(what):
+    """Every section of the grammars, for their contents and its search: {"sections": [[n, heading]]}
+    ("contents"), or [[n, its plain text]] ("text")."""
+    if not LIBRARY.exists():
+        return None
+    con = sqlite3.connect(LIBRARY)
+    try:
+        rows = con.execute(f"SELECT n, {'heading' if what == 'contents' else 'body'} FROM grammar ORDER BY n").fetchall()
+    except sqlite3.OperationalError:  # (a library without them)
+        return None
+    finally:
+        con.close()
+    if what == "text":
+        rows = [(n, re.sub("[ \t\n\u00a0]+", " ", "".join(map(grammar_text, json.loads(body)))).strip(" ")) for n, body in rows]
+    return {"sections": [list(r) for r in rows]}
 
 
 def text_json(slug, n):
@@ -1685,6 +1711,7 @@ class Handler(SimpleHTTPRequestHandler):
         (re.compile(r"/api/text/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(text_json, (m[1],), (m[2],))),
         (re.compile(r"/api/notes/([\w-]+)/(\d+)/(\d+)-(\d+)"), lambda h, m: h._send_int_json(notes_json, (m[1],), m.groups()[1:])),
         (re.compile(r"/api/grammar/(\d+)"), lambda h, m: h._send_int_json(grammar_json, (), (m[1],))),
+        (re.compile(r"/api/grammar/(contents|text)"), lambda h, m: h.send_json(grammar_index_json(m[1]), compress=True)),
         (re.compile(r"/api/book/(\d+)"), lambda h, m: h._send_int_json(book_json, (), (m[1],))),
         (re.compile(r"/api/lexword/([\w-]+)/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(lexword_json, (m[1],), m.groups()[1:])),
         (re.compile(r"/api/word/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(word_json, (), m.groups())),
