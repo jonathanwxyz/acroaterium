@@ -7,7 +7,11 @@ A section's body is a tree, in JSON: a text, or [tag, attributes, children…], 
 those of TAGS, and two of our own: "s" (a reference to another section, {"n": 42}) and "fn"
 (a footnote, where it's referred to). The OCR's lookalikes are put right where the word
 leaves no doubt (a Greek ο in "accοunt"); words still of two alphabets are listed by -v,
-to be looked at in the book and corrected in data/monro_corrections.tsv.
+to be looked at in the book and corrected in data/monro_corrections.tsv (as are lines miscited).
+
+And the sections by line (monro_lines.py): each line of Homer Monro cites, or a commentary
+refers to him on, has a note a section (`notes`, source "HG"), the last group of the σχόλια
+panel. So it's run again after library.py has rebuilt the notes or the Iliad's.
 
     python3 scripts/import_monro.py [-v]   (-v: the doubtful words, the sections missing)
 """
@@ -19,6 +23,9 @@ import unicodedata
 from html.parser import HTMLParser
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import monro_lines  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "monro"
 DB = ROOT / "data" / "library.sqlite"
@@ -26,6 +33,7 @@ CORRECTIONS = ROOT / "data" / "monro_corrections.tsv"  # section, as DCC has it,
 RETYPED = ROOT / "data" / "monro_sections.json"  # {section: blocks}: sections DCC has only as the OCR left them, from the scan
 RETYPED = ROOT / "data" / "monro_sections.json"  # {section: blocks}: sections DCC has only as the OCR left them, from the scan
 RETYPED = ROOT / "data" / "monro_sections.json"  # {section: blocks}: sections DCC has only as the OCR left them, from the scan
+CREDIT = "Monro: Dickinson College Commentaries, CC BY-SA 4.0"
 NOT_GRAMMAR = {"preface", "editors-note", "paradigm-charts"}
 
 TAGS = {"p": "p", "i": "i", "em": "i", "b": "b", "strong": "b", "br": "br", "ul": "ul", "ol": "ol", "li": "li",
@@ -232,6 +240,7 @@ def sections():
     for slug, title in json.loads((RAW / "order.json").read_text()):
         if slug in NOT_GRAMMAR:
             continue
+        title = title.replace("Comparitives", "Comparatives")
         page = Body()
         page.feed((RAW / f"{slug}.html").read_text())
         current, before, loose = None, [], None
@@ -276,6 +285,10 @@ def main():
             if not sum(replace_text(b, old, new) for b in by_n.get(int(n), [])):
                 print(f"correction not found: § {n} {old!r}", file=sys.stderr)
     con = sqlite3.connect(DB)
+    exists = {(t, d, int(ref)) for t, d, ref in con.execute(
+        "SELECT text, div, ref FROM segments WHERE text IN ('iliad', 'odyssey')") if ref.isdigit()}
+    found = [(n, h, s, monro_lines.mark(["root", {}, *b], exists)[0][2:]) for n, h, s, b in found]
+    notes = monro_lines.index(con, found)
     with con:
         con.execute("DROP TABLE IF EXISTS grammar")
         con.execute("""CREATE TABLE grammar (   -- Monro's Homeric Grammar (scripts/import_monro.py)
@@ -286,7 +299,20 @@ def main():
         """)
         con.executemany("INSERT INTO grammar VALUES (?, ?, ?, ?)",
                         [(n, h, s, json.dumps(b, ensure_ascii=False, separators=(",", ":"))) for n, h, s, b in found])
+        con.execute("DELETE FROM notes WHERE source = ?", (monro_lines.SOURCE,))
+        con.execute("DELETE FROM note_sources WHERE id = ?", (monro_lines.SOURCE,))
+        for text in ("iliad", "odyssey"):
+            last = con.execute("SELECT MAX(sort) FROM note_sources WHERE text = ?", (text,)).fetchone()[0]
+            con.execute("INSERT INTO note_sources VALUES (?, ?, ?, ?, ?, ?)",
+                        (text, monro_lines.SOURCE, "H.G.", "Monro, Homeric Grammar (1891)", "en", (last or 0) + 1))
+            credit = con.execute("SELECT notes_credit FROM texts WHERE slug = ?", (text,)).fetchone()[0] or ""
+            if CREDIT not in credit:
+                con.execute("UPDATE texts SET notes_credit = ? WHERE slug = ?", (" · ".join(x for x in (credit, CREDIT) if x), text))
+        con.executemany("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        [(t, d, a, z, monro_lines.SOURCE, i, " ".join(p[1] for p in parts), json.dumps(parts, ensure_ascii=False))
+                         for i, (t, d, a, z, parts) in enumerate(notes)])
     con.close()
+    print(f"notes: {len(notes)} on {len({(x[:3]) for x in notes})} lines or passages")
     missing = [n for n in range(1, found[-1][0] + 1) if n not in by_n]
     print(f"grammar: {len(found)} sections (§§ {found[0][0]}–{found[-1][0]}); missing: {missing or 'none'}")
     if verbose:

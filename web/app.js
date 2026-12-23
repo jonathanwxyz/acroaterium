@@ -1313,8 +1313,13 @@ function renderScholia(data) {
       const p = el("p", "sch");
       if (n.from != null) p.append(el("span", "range", `${n.from}–${n.to}`));
       if (n.parts) {  // a commentary note: styled runs (l = lemma, i = italic, t = text)
-        for (const [kind, text, section] of linked(n.parts)) {
-          p.append(section ? grammarLink(section, text) : kind === "l" ? el("span", "lemma", text) : kind === "i" ? el("i", null, text) : text);
+        // (the grammar's sections on the line, monro_lines.py: s = the section, h = its heading, q = what it says there)
+        const grammar = n.parts[0]?.[0] === "s";
+        if (grammar) p.classList.add("sch-grammar");
+        for (const [kind, text, section] of grammar ? n.parts : linked(n.parts)) {
+          if (kind === "s") p.append(grammarLink(Number(text.replace(/\D/g, "")), text, openGrammarHere), " ");
+          else if (kind === "h" || kind === "q") p.append(el("span", kind === "h" ? "heading" : "quote", text));
+          else p.append(section ? grammarLink(section, text) : kind === "l" ? el("span", "lemma", text) : kind === "i" ? el("i", null, text) : text);
         }
       } else {
         if (n.lemma) p.append(el("span", "lemma", `${n.lemma}]`), " ");
@@ -1910,6 +1915,11 @@ function grammarLink(n, text, open = openGrammar) {
 // place (← back to the one it was opened from).
 let grammarDialog = null;
 let grammarTrail = [];  // the sections opened, the one shown last
+let grammarPlace = null;  // the line it was opened from, {w, b, from, to}: marked where the section cites it
+function openGrammarHere(n) {
+  const [from, to] = scholiaShown.split("-").map(Number);
+  openGrammar(n, { w: TEXT, b: BOOK, from, to });
+}
 const grammarCache = new Map();  // section -> response promise
 function fetchGrammar(n) {
   if (!grammarCache.has(n)) {
@@ -1919,7 +1929,7 @@ function fetchGrammar(n) {
   }
   return grammarCache.get(n);
 }
-function openGrammar(n) {
+function openGrammar(n, place = null) {
   if (!grammarDialog) {
     grammarDialog = el("dialog", "suda-dialog grammar-dialog");
     grammarDialog.setAttribute("aria-label", tr("Monro’s Homeric Grammar"));
@@ -1935,6 +1945,7 @@ function openGrammar(n) {
   }
   if (!heldBy && !audio.paused) audio.pause();  // (it takes a while to read)
   grammarTrail = [n];
+  grammarPlace = place;
   showGrammar();
   if (!grammarDialog.open) grammarDialog.showModal();
 }
@@ -1993,6 +2004,7 @@ async function showGrammar() {
   grammarDialog.replaceChildren(close, head, body, nav, credit);
   grammarDialog.scrollTop = 0;
   if (grammarDialog.open) grammarDialog.focus();
+  body.querySelector(".grammar-here")?.scrollIntoView({ block: "center" });
 }
 // A node of a section's tree (import_monro.py) as an element: only the tags it's made of.
 const GRAMMAR_TAGS = new Set(["p", "i", "b", "br", "ul", "ol", "li", "table", "tr", "td", "sup", "sub"]);
@@ -2005,6 +2017,11 @@ function grammarNode(node, notes) {
   }
   if (tag === "s") {
     return grammarLink(attrs.n, children.join(""), (n) => { grammarTrail.push(n); showGrammar(); });
+  }
+  if (tag === "v") {  // (a line of Homer)
+    const here = grammarPlace && attrs.w === grammarPlace.w && attrs.b === grammarPlace.b
+      && attrs.l <= grammarPlace.to && (attrs.to ?? attrs.l) >= grammarPlace.from;
+    return here ? el("mark", "grammar-here", children.join("")) : document.createTextNode(children.join(""));
   }
   const e = GRAMMAR_TAGS.has(tag) ? el(tag) : el("span");
   if (attrs.indent) e.style.marginLeft = `${attrs.indent * 1.1}rem`;

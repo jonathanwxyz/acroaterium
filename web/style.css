@@ -2202,6 +2202,10 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 .grammar-link { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--current-bar); cursor: pointer; }
 @media (hover: hover) { .grammar-link:hover { text-decoration: underline; } }
 .grammar-dialog { width: 40rem; max-width: min(40rem, calc(100vw - 2rem)); box-sizing: border-box; }
+.grammar-here { background: var(--current-bg); color: inherit; border-radius: 3px; padding: 0 0.15em; }
+.sch-grammar .grammar-link { font-weight: 700; }
+.sch-grammar .heading { color: var(--muted); }
+.sch-grammar .quote { display: block; }
 .grammar-dialog:focus { outline: none; }
 .grammar-body { overflow-x: auto; }
 .grammar-body p, .grammar-body ul, .grammar-body ol { margin-top: 0; margin-bottom: 0.6rem; }

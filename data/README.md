@@ -194,7 +194,10 @@ another (link precision/recall, per-word agreement).
   *Homeric Grammar*, a row a section: its page's heading and name there, and its `body`, a tree
   in JSON (`[tag, {attributes}, children…]`; `s` a reference to another section, `fn` a
   footnote). The notes' references to it ("H. G. § 41", found as they're shown: app.js's
-  `withGrammarLinks`) open its section in a dialog. What the OCR left wrong is corrected in
+  `withGrammarLinks`) open its section in a dialog. Each line of Homer it cites, or a
+  commentary refers to it on, has its sections listed as the last group of its notes (`notes`,
+  source `HG`, by `scripts/monro_lines.py`; in the tree, `v` is such a line): rerun
+  `import_monro.py` after `library.py` has rebuilt the notes or the Iliad. What the OCR left wrong is corrected in
   `monro_corrections.tsv`; `-v` lists the words still doubtful. In the compact library too.
 - **translation_passages** `(translation, book, line_from)`: A. T. Murray's prose
   translation (Loeb, 1924; public domain) from Perseus (`perseus-eng3`, encoding CC BY-SA
