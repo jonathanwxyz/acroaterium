@@ -125,6 +125,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # import_commentaries
+from scholia_lines import relocate  # noqa: E402
 DB = ROOT / "data" / "library.sqlite"
 ILIAD_DB = ROOT / "data" / "iliad.sqlite"
 AUDIO_DB = ROOT / "data" / "library_audio.sqlite"
@@ -2383,7 +2384,12 @@ def build_notes(slug, specs, segments, form):
             items = ((b, a, z, json.dumps(parts, ensure_ascii=False), "".join(t for _, t in parts))
                      for b, a, z, parts in perseus_notes(spec))
         elif spec["type"] == "scholia":
-            items = ((b, a, z, None, text) for b, a, z, text in scholia_notes(spec))
+            items = [[b, a, z, None, text] for b, a, z, text in scholia_notes(spec)]
+            if form == "verse":  # (those numbered a line or two off, to the line they quote)
+                placed = [[b, int(a), int(z), spec["id"], text] for b, a, z, _, text in items]
+                moved = relocate(placed, {(s[0], int(s[2])): s[3] for s in segments if str(s[2]).isdigit()})
+                items = [(b, str(a), str(z), None, text) for b, a, z, _, text in placed]
+                print(f"  notes: {spec['id']}: {len(moved)} moved to the line they quote")
         elif spec["type"] == "thayer":
             items = ((b, a, z, json.dumps(parts, ensure_ascii=False), "".join(t for _, t in parts))
                      for b, a, z, parts in thayer_notes(spec))

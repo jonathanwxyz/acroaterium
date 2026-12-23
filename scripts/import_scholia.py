@@ -9,7 +9,8 @@ are kept apart by manuscript (SOURCES). Dropped: the editors' Latin footnotes an
 marginal sigla (A=, B+ …: how far another manuscript agrees). Lemmas that the encoding
 marks as <del status="error"> lost their closing bracket and get it back. Where a
 section runs on into the scholia of a later line ("5. οἰωνοῖσι] … 8. σφῶε] …"), it is
-split there, so each line gets its own notes.
+split there, so each line gets its own notes. Those the edition numbers a line or two off go
+to the line whose words they quote (scholia_lines.py), so this runs after parse_iliad.py.
 
     python3 scripts/import_scholia.py [-v]   (-v: entries per book and source)
 """
@@ -21,6 +22,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from net import fetch_cached
+from scholia_lines import last_line, relocate
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "tlg5026.tlg001.1st1K-grc1.xml"
@@ -112,15 +114,19 @@ def main():
             if sec.get("subtype") != "section" or not m:
                 continue
             book, line = int(m[1]), int(m[2])
-            line_to = int(m[4]) if m[3] and int(m[3]) == book else line
+            # ("15.610-15.614"; its last number often as short as it's printed, and then taken for
+            # a book's: "9.314-9.6", 314 to 316)
+            line_to = last_line(line, int(m[4])) if m[3] and int(m[3]) == book else line
             out = []
             for child in sec:
                 flatten(child, out)
             for ln, p in split_run_ons(book, line, clean((sec.text or "") + "".join(out))):
                 last = line_to if ln == line else ln
-                rows.append((book, ln, last, source, lead_number(ln, p)))
+                rows.append([book, ln, last, source, lead_number(ln, p)])
 
     con = sqlite3.connect(DB)
+    moves = relocate(rows, {(b, n): homer for b, n, homer in con.execute("SELECT book, line, homer FROM verses")})
+    print(f"{len(moves)} scholia moved to the line they quote")
     con.executescript("""
         DROP TABLE IF EXISTS scholia;
         CREATE TABLE scholia (
@@ -137,6 +143,8 @@ def main():
     lines = con.execute("SELECT COUNT(*) FROM (SELECT DISTINCT book, line FROM scholia)").fetchone()[0]
     print(f"{len(rows)} scholia on {lines} lines -> {DB.relative_to(ROOT)} (scholia)")
     if verbose:
+        for b, a, z, source, text in moves:
+            print(f"  {b}.{a} -> {z} {source}: {text[:60]}")
         for source in SOURCE_ORDER:
             per = dict(con.execute("SELECT book, COUNT(*) FROM scholia WHERE source = ? GROUP BY book", (source,)))
             print(f"{source:6}", " ".join(f"{per.get(b, 0):4}" for b in range(1, 25)))

@@ -79,7 +79,9 @@ them `recordings/Iliad/iliadNN.m4a` by the book number in each title (the playli
 Books 16–20 out of order; `recordings/Iliad/playlist.txt` lists it).
 
 8. `scripts/import_scholia.py` → `scholia`, from First1KGreek (`-v` counts per book and
-   manuscript)
+   manuscript, and lists the scholia moved: those the edition numbers a line or two off go to
+   the line whose words they quote, `scripts/scholia_lines.py`; the Odyssey's too, in
+   `library.py`)
 9. `scripts/import_commentaries.py` → `commentaries`, from Perseus's XML (downloads a
    125 MB archive once and keeps the four files needed in `raw/perseus/`)
 
