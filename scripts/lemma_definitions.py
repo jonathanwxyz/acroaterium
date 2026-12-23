@@ -173,7 +173,7 @@ def stepbible():
     return out
 
 
-def cunliffe():
+def cunliffe(follow=True):
     """{headword: [entry text]}: an entry from its headword at the left margin to the row of asterisks."""
     out, cur = {}, None
     for line in fetch("cunliffe.txt").splitlines():
@@ -188,7 +188,8 @@ def cunliffe():
             out[cur][-1].append(line.strip())
     out = {k: [" ".join(e) for e in v] for k, v in out.items()}
     # (an entry that only sends to another, "πολύς. See πολλός.", "οἶδα, pf. εἴδω (C).", is that one's)
-    for k, entries in list(out.items()):
+    # (follow: not for the forms, scripts/homeric_forms.py: πάσσων isn't declined as παχύς)
+    for k, entries in list(out.items()) if follow else ():
         if len(entries) == 1 and (m := re.fullmatch(rf"[†*]*[{GREEK}̀-ͯ]+(?:\.\s+See|,[^:]{{0,40}}?\s(?:pf|aor|comp|superl)\.)\s+([{GREEK}̀-ͯ]+)"
                                                     r"(?:\s*\([^)]*\))*\.?\s*", entries[0])) and plain(m[1]) != k and plain(m[1]) in out:
             out[k] = out[plain(m[1])]

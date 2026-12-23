@@ -88,7 +88,7 @@ def cunliffe_head(lemma):
         with _cache_lock:
             if _cunliffe is None:
                 path = lemma_definitions.RAW / "cunliffe.txt"
-                _cunliffe = lemma_definitions.cunliffe() if path.exists() else {}
+                _cunliffe = lemma_definitions.cunliffe(follow=False) if path.exists() else {}
     entries = lemma_definitions.lookup(_cunliffe, lemma)
     if not entries:
         return None

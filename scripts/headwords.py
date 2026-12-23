@@ -125,9 +125,7 @@ def generate(lemmas, dialects=False):
     stdbuf = os.environ.get("PATH") and __import__("shutil").which("stdbuf")
     cmd = [stdbuf, "-oL", str(GENER)] if stdbuf else [str(GENER)]
     env = {"MORPHLIB": str(morpheus.HOME / "stemlib"), "PATH": os.environ.get("PATH", "")}
-    for _ in range(20):  # (the generator dies on the odd entry: on from the one after it; bounded)
-        if not todo:
-            break
+    while todo:  # (the generator dies on the odd entry, 22 of the Odyssey's: on from the one after it, so it ends)
         text = "".join(f":le:{beta}\n" + "\n".join(asked[beta][1]) + "\n\n" for beta in todo)
         try:
             proc = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=120, env=env)
