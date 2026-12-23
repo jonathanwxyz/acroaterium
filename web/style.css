@@ -8,22 +8,22 @@
   --current-bar: #b07a1e;
   --pause-bg: #f7efdb;
   --player-bg: rgba(253, 246, 227, 0.94);
-  --greek: "Gentium Book Plus", "GFS Didot", "Noto Serif", "Times New Roman", serif;
+  --greek: "Gentium Book Plus", "GFS Didot", "Metrical", "Noto Serif", "Times New Roman", serif;
   --font-scale: 0.91;
   color-scheme: light;  /* native controls (the book list, scrollbars) follow the theme */
 }
 /* The font for the Greek (the Aa menu): Gentium unless another was chosen. Garamond runs
    small, so the text is set about 10% larger for it; the others take that back with
    --font-scale. */
-:root[data-font="garamond"] { --greek: "EB Garamond", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 1; }
-:root[data-font="didot"] { --greek: "GFS Didot", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 0.91; }
-:root[data-font="neohellenic"] { --greek: "GFS Neohellenic", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
+:root[data-font="garamond"] { --greek: "EB Garamond", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 1; }
+:root[data-font="didot"] { --greek: "GFS Didot", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.91; }
+:root[data-font="neohellenic"] { --greek: "GFS Neohellenic", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
 /* (Porson is Greek only, in one weight: the Latin, figures aside, is Gentium's.) */
-:root[data-font="alegreya"] { --greek: "Alegreya", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 0.92; }
-:root[data-font="complutum"] { --greek: "GFS Complutum", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 0.89; }  /* (Greek only) */
-:root[data-font="decker"] { --greek: "GFS Decker", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 0.98; }  /* (uncial: its small letters are small capitals; Greek only) */
-:root[data-font="system"] { --greek: system-ui, "Noto Sans", Roboto, sans-serif; --font-scale: 0.82; }  /* (the device's own sans-serif, the interface's: nothing to download) */
-:root[data-font="porson"] { --greek: "GFS Porson", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
+:root[data-font="alegreya"] { --greek: "Alegreya", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.92; }
+:root[data-font="complutum"] { --greek: "GFS Complutum", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.89; }  /* (Greek only) */
+:root[data-font="decker"] { --greek: "GFS Decker", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.98; }  /* (uncial: its small letters are small capitals; Greek only) */
+:root[data-font="system"] { --greek: system-ui, "Metrical", "Noto Sans", Roboto, sans-serif; --font-scale: 0.82; }  /* (the device's own sans-serif, the interface's: nothing to download) */
+:root[data-font="porson"] { --greek: "GFS Porson", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
 :root.dark {
   color-scheme: dark;
   --bg: #1d1a16;
@@ -2197,6 +2197,31 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 /* (One height, whatever's in it: it doesn't jump as a section or a search's results come. The grey
    lines only if they take a moment.) */
 .grammar-dialog { width: 40rem; max-width: min(40rem, calc(100vw - 2rem)); height: 80vh; box-sizing: border-box; }
+.grammar-dialog[open] { display: flex; flex-direction: column; }
+.grammar-dialog > * { flex: none; }
+/* (Clear of the foot when tabbed to. Not the dialog's scroll-padding: the foot's own box would be
+   within it, and each key typed there scroll the section.) */
+.grammar-body .grammar-link { scroll-margin-bottom: 7rem; }
+/* The ways on and the credit: always at its foot, the section scrolling behind them. */
+.grammar-dialog:has(.grammar-foot) { padding-bottom: 0; }
+.grammar-foot { position: sticky; bottom: 0; margin: auto -1.3rem 0; padding: 0.6rem 1.3rem 0.7rem; background: var(--bg); border-top: 1px solid var(--rule); }
+.grammar-foot .grammar-nav { margin: 0; }
+.grammar-foot .grammar-nav { align-items: center; row-gap: 0.4rem; }
+.grammar-step { display: inline-flex; align-items: center; gap: 1rem; margin-left: auto; }
+.grammar-goto { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); }
+.grammar-goto input { width: 2.9rem; box-sizing: border-box; padding: 0.15rem 0.2rem; font: inherit; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); background: transparent; border: 1px solid var(--rule); border-radius: 6px; }
+.grammar-goto input:focus { outline: none; border-color: var(--current-bar); }
+.grammar-goto input.invalid { border-color: #c0392b; }
+/* A section's title, and its bookmark (filled when it's marked). */
+.grammar-head { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0 1.5rem 0.5rem 0; }
+.grammar-head h3 { margin: 0; }
+.grammar-mark { flex: none; display: grid; place-items: center; font: inherit; height: 1.77em; padding: 0 0.3rem; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.grammar-mark[aria-pressed="true"] { color: var(--current-bar); }
+.grammar-mark[aria-pressed="true"] path { fill: currentColor; }
+@media (hover: hover) { .grammar-mark:hover { color: var(--current-bar); } }
+.grammar-marked { display: flex; align-items: center; }
+.grammar-marked .grammar-row { flex: 1; min-width: 0; }
+.grammar-foot .credit { margin: 0.35rem 0 0; }
 .grammar-dialog .sch-skel { animation: grammar-wait 0.2s 0.25s both; }
 @keyframes grammar-wait { from { opacity: 0; } }
 .grammar-here { background: var(--current-bg); color: inherit; border-radius: 3px; padding: 0 0.15em; }

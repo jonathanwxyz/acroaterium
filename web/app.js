@@ -1984,6 +1984,7 @@ function grammarLink(n, text, open = openGrammar) {
 // Its dialog: a section, with those before and after it, the ones it refers to opening in its
 // place (← back to the one it was opened from).
 let grammarDialog = null;
+let grammarWait = 0;  // (a timer: the grey lines, if a section is slow to come)
 let grammarTrail = [];  // the sections opened, the one shown last
 let grammarPlace = null;  // the line it was opened from, {w, b, from, to}: marked where the section cites it
 function openGrammarHere(n) {
@@ -2019,6 +2020,83 @@ function openGrammar(n, place = null) {
   showGrammar();
   if (!grammarDialog.open) grammarDialog.showModal();
 }
+// The ways on from a section, at the panel's foot (data null: it couldn't be had, only the ways back).
+function grammarNav(n, data) {
+  const go = (label, title, to) => {
+    const b = el("button", "grammar-link", label);
+    b.type = "button";
+    b.title = title;
+    b.addEventListener("click", to);
+    return b;
+  };
+  const nav = el("p", "grammar-nav");
+  if (grammarTrail.at(-2) !== CONTENTS) nav.append(go(tr("Contents"), tr("The grammars’ contents"), () => {
+    grammarTrail.push(CONTENTS);
+    contentsAt(n);
+    showGrammar();
+  }));
+  const open = (to) => () => { grammarTrail.push(to); showGrammar(); };
+  if (grammarTrail.length > 1) nav.append(go(`← ${grammarNumber(grammarTrail.at(-2))}`, tr("Back"), () => { grammarTrail.pop(); showGrammar(); }));
+  // (one after another, or to any by its number)
+  const step = el("span", "grammar-step");
+  if (data?.previous) step.append(go(`‹ ${grammarNumber(data.previous)}`, tr("The section before"), open(data.previous)));
+  step.append(grammarGoTo(n));
+  if (data?.next) step.append(go(`${grammarNumber(data.next)} ›`, tr("The section after"), open(data.next)));
+  nav.append(step);
+  return nav;
+}
+// The section's number, in a box: another typed over it, and Enter, goes there. (A form, as the
+// dialog keeps its keys from the page's listeners.)
+function grammarGoTo(n) {
+  const base = n > BENNER ? BENNER : 0, last = base ? BENNER_LAST : GRAMMAR_LAST;
+  const form = el("form", "grammar-goto", "§ "), input = el("input");
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.value = n - base;
+  input.title = tr("Go to a section: its number, 1–{last}", { last });
+  input.setAttribute("aria-label", input.title);
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("input", () => input.classList.remove("invalid"));
+  input.addEventListener("blur", () => { input.classList.remove("invalid"); if (grammarTrail.at(-1) === n) input.value = n - base; });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const typed = input.value.replace(/[§\s]/g, ""), to = /^\d+$/.test(typed) ? Number(typed) : 0;
+    if (to < 1 || to > last) return input.classList.add("invalid");
+    if (to + base === n) return grammarDialog.focus();
+    grammarTrail.push(to + base);
+    showGrammar();
+  });
+  form.append(input);
+  return form;
+}
+// The bookmark beside a section's title (kept in the browser: shared.js's grammarMarks).
+function grammarMarkButton(n) {
+  const b = el("button", "grammar-mark");
+  b.type = "button";
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>';
+  const show = () => {
+    const on = grammarMarks.has(n);
+    b.setAttribute("aria-pressed", String(on));
+    b.title = on ? tr("Remove the bookmark on this section") : tr("Bookmark this section");
+    b.setAttribute("aria-label", tr("Bookmark this section"));
+  };
+  b.addEventListener("click", () => {
+    try {
+      grammarMarks.set(n, !grammarMarks.has(n));
+      show();
+    } catch {
+      b.title = tr("Couldn't save the bookmark");
+    }
+  });
+  show();
+  return b;
+}
+function grammarFoot(...inside) {
+  const foot = el("div", "grammar-foot");
+  foot.append(...inside);
+  return foot;
+}
 async function showGrammar() {
   const n = grammarTrail.at(-1);
   if (n === CONTENTS) return showContents();
@@ -2027,25 +2105,35 @@ async function showGrammar() {
   close.addEventListener("click", () => grammarDialog.close());
   const skel = el("div", "sch-skel");
   for (let i = 0; i < 4; i++) skel.append(el("span"));
-  grammarDialog.setAttribute("aria-label", grammarTitle(n));
-  grammarDialog.replaceChildren(close, el("h3", null, grammarNumber(n)), skel);
+  const foot = grammarDialog.querySelector(".grammar-foot");  // (the last section's, kept in its place till this one's comes)
+  if (foot) foot.inert = true;
+  // The page before stays till this one comes, so the text doesn't blink; if that takes a moment
+  // (or the panel is just opening), grey lines.
+  const loading = () => {
+    clearTimeout(grammarWait);
+    if (grammarTrail.at(-1) !== n || skel.isConnected) return;
+    grammarDialog.setAttribute("aria-label", grammarTitle(n));
+    grammarDialog.replaceChildren(close, el("h3", null, grammarNumber(n)), skel, ...(foot ? [foot] : []));
+  };
+  clearTimeout(grammarWait);
+  if (grammarDialog.open) grammarWait = setTimeout(loading, 300);
+  else loading();
   let data;
   try {
     data = await fetchGrammar(n);
   } catch (err) {
-    if (grammarTrail.at(-1) === n) skel.replaceWith(el("p", "note", tr("Could not load: {error}", { error: err.message })));
+    if (grammarTrail.at(-1) !== n) return;
+    loading();
+    foot?.remove();
+    skel.replaceWith(el("p", "note", tr("Could not load: {error}", { error: err.message })), grammarFoot(grammarNav(n, null)));
     return;
   }
   if (grammarTrail.at(-1) !== n) return;
-  const go = (label, title, to) => {
-    const b = el("button", "grammar-link", label);
-    b.type = "button";
-    b.title = title;
-    b.addEventListener("click", to);
-    return b;
-  };
-  const head = el("h3", null, data.heading);
-  head.lang = "en";
+  clearTimeout(grammarWait);
+  grammarDialog.setAttribute("aria-label", grammarTitle(n));
+  const title = el("h3", null, data.heading), head = el("div", "grammar-head");
+  title.lang = "en";
+  head.append(title, grammarMarkButton(n));
   const body = el("div", "grammar-body"), notes = [];
   body.lang = "en";
   for (const block of data.body) body.append(grammarNode(block, notes));
@@ -2058,16 +2146,6 @@ async function showGrammar() {
     });
     body.append(list);
   }
-  const nav = el("p", "grammar-nav");
-  if (grammarTrail.at(-2) !== CONTENTS) nav.append(go(tr("Contents"), tr("The grammars’ contents"), () => {
-    grammarTrail.push(CONTENTS);
-    contentsAt(n);
-    showGrammar();
-  }));
-  const open = (to) => () => { grammarTrail.push(to); showGrammar(); };
-  if (grammarTrail.length > 1) nav.append(go(`← ${grammarNumber(grammarTrail.at(-2))}`, tr("Back"), () => { grammarTrail.pop(); showGrammar(); }));
-  if (data.previous) nav.append(go(`‹ ${grammarNumber(data.previous)}`, tr("The section before"), open(data.previous)));
-  if (data.next) nav.append(go(`${grammarNumber(data.next)} ›`, tr("The section after"), open(data.next)));
   const benner = n > BENNER;
   const credit = el("p", "credit", benner ? tr("A. R. Benner, “A Short Homeric Grammar,” in Selections from Homer’s Iliad (1903); the text from ") : tr("D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from "));
   const out = (text, href) => {
@@ -2080,10 +2158,13 @@ async function showGrammar() {
   if (benner) credit.append(out("Perseus", "https://www.perseus.tufts.edu/hopper/"), " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/us/"), ").");
   else credit.append(out("Dickinson College Commentaries", `https://dcc.dickinson.edu/grammar/monro/${encodeURIComponent(data.slug)}`),
     " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/4.0/"), ").");
-  grammarDialog.replaceChildren(close, head, body, nav, credit);
+  grammarDialog.replaceChildren(close, head, body, grammarFoot(grammarNav(n, data), credit));
   grammarDialog.scrollTop = 0;
   if (grammarDialog.open) grammarDialog.focus();
   body.querySelector(".grammar-here")?.scrollIntoView({ block: "center" });
+  // (Where one is likely to go next, had already.)
+  for (const m of [data.next, data.previous]) if (m) fetchGrammar(m).catch(() => {});
+  fetchContents("contents").catch(() => {});
 }
 
 // The grammars' contents: Monro's chapters and Benner's parts (each from its first section), folded,
@@ -2114,11 +2195,12 @@ function contentsAt(n) {
   contents?.at(n);
 }
 async function showContents() {
+  clearTimeout(grammarWait);
   const close = el("button", "close", "×");
   close.setAttribute("aria-label", tr("Close"));
   close.addEventListener("click", () => grammarDialog.close());
   const head = el("h3", null, tr("Grammar"));
-  const nav = el("p", "grammar-nav");
+  const nav = el("p", "grammar-nav"), foot = grammarTrail.length > 1 ? [grammarFoot(nav)] : [];
   if (grammarTrail.length > 1) {
     const b = el("button", "grammar-link", `← ${grammarNumber(grammarTrail.at(-2))}`);
     b.type = "button";
@@ -2130,7 +2212,7 @@ async function showContents() {
   if (!contents) {
     const skel = el("div", "sch-skel");
     for (let i = 0; i < 4; i++) skel.append(el("span"));
-    grammarDialog.replaceChildren(close, head, skel, nav);
+    grammarDialog.replaceChildren(close, head, skel, ...foot);
     try {
       const { sections } = await fetchContents("contents");
       contents ??= makeContents(sections);
@@ -2141,7 +2223,8 @@ async function showContents() {
     if (grammarTrail.at(-1) !== CONTENTS) return;
     contents.at(contentsFrom);
   }
-  grammarDialog.replaceChildren(close, head, contents.box, nav);
+  contents.refresh();  // (bookmarks made or removed since)
+  grammarDialog.replaceChildren(close, head, contents.box, ...foot);
   grammarDialog.scrollTop = contents.top;
   if (!grammarDialog.open) return;
   // (not on a phone, whose keyboard would cover them)
@@ -2158,10 +2241,11 @@ function makeContents(sections) {
   const tabs = el("div", "grammar-tabs"), lists = el("div"), found = el("div", "grammar-found");
   found.setAttribute("aria-live", "polite");
   lists.lang = found.lang = "en";
-  let shown = 0, results = null;  // the grammar shown; a search's sections, by grammar
+  const MARKS = GRAMMAR_PARTS.length;  // (the bookmarks' tab, after the grammars')
+  let shown = 0, grammar = 0, results = null;  // the tab shown; the last grammar shown; a search's sections, by grammar
   const self = { box, top: 0 };
   const open = (n) => { self.top = grammarDialog.scrollTop; grammarTrail.push(n); showGrammar(); };
-  const buttons = GRAMMAR_PARTS.map(([name], g) => {
+  const buttons = [...GRAMMAR_PARTS.map(([name]) => name), tr("Bookmarks")].map((name, g) => {
     const b = el("button", null, name);
     b.type = "button";
     b.addEventListener("click", () => { shown = g; draw(); });
@@ -2198,14 +2282,37 @@ function makeContents(sections) {
     lists.append(list);
     return list;
   });
+  function drawMarks() {
+    const marks = grammarMarks.list().filter((n) => headings.has(n));
+    if (!marks.length) found.append(el("p", "note", tr("No bookmarks yet.")));
+    GRAMMAR_PARTS.forEach(([name], g) => {
+      const own = marks.filter((n) => ofGrammar(n) === g);
+      if (own.length) found.append(el("h4", null, name));
+      for (const n of own) {
+        const line = el("div", "grammar-marked"), del = el("button", "mark-delete", "×");
+        del.type = "button";
+        del.title = tr("Delete this bookmark");
+        del.setAttribute("aria-label", tr("Delete the bookmark {name}", { name: grammarTitle(n) }));
+        del.addEventListener("click", () => {
+          try { grammarMarks.set(n, false); } catch { return; }
+          draw();
+          grammarDialog.focus();
+        });
+        line.append(row(n, `${n - g * BENNER}`, headings.get(n)), del);
+        found.append(line);
+      }
+    });
+  }
   function draw() {
+    if (shown !== MARKS) grammar = shown;
     buttons.forEach((b, g) => {
       b.setAttribute("aria-pressed", g === shown);
-      b.replaceChildren(GRAMMAR_PARTS[g][0], ...(results ? [el("span", "count", results[g].length)] : []));
+      if (g !== MARKS) b.replaceChildren(GRAMMAR_PARTS[g][0], ...(results ? [el("span", "count", results[g].length)] : []));
     });
-    title.hidden = lists.hidden = !!results;
+    title.hidden = lists.hidden = !!results || shown === MARKS;
     trees.forEach((t, g) => { t.hidden = g !== shown; });
     found.replaceChildren();
+    if (shown === MARKS) return drawMarks();
     if (!results) return;
     if (!results[shown].length) found.append(el("p", "note", tr("No section has this.")));
     for (const r of results[shown].slice(0, FOUND_MOST)) {
@@ -2264,10 +2371,22 @@ function makeContents(sections) {
       ranked[g][is ? 0 : named ? 1 : 2].push({ ...s, at: hit ? hit.index : -1, length: hit ? hit[0].length : 0 });
     }
     results = ranked.map((r) => r.flat());
+    shown = grammar;  // (from the bookmarks: a search is of the grammars)
     if (!results[shown].length && results[1 - shown].length) shown = 1 - shown;
     draw();
   }
   input.addEventListener("input", search);
+  // Enter on a section's number opens it: the grammar's shown, else the other's.
+  const form = el("form");
+  form.append(input);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const typed = input.value.replace(/[§\s]/g, "");
+    if (!/^\d+$/.test(typed)) return;
+    const g = [grammar, 1 - grammar].find((k) => Number(typed) < BENNER && headings.has(Number(typed) + k * BENNER));
+    if (g != null) open(Number(typed) + g * BENNER);
+  });
+  self.refresh = () => { if (shown === MARKS) draw(); };
   // The contents afresh, the part with section n open.
   self.at = (n) => {
     input.value = "";
@@ -2278,7 +2397,7 @@ function makeContents(sections) {
     for (const t of trees[shown].children) t.open = Number(t.dataset.first) === here;
     draw();
   };
-  box.append(input, tabs, title, lists, found);
+  box.append(form, tabs, title, lists, found);
   return self;
 }
 // A node of a section's tree (import_monro.py) as an element: only the tags it's made of.

@@ -396,6 +396,16 @@ const bookmarksApi = {
   },
 };
 
+// The grammars' sections bookmarked (app.js's openGrammar), by number, Benner's from 1001.
+const grammarMarks = {
+  list: () => deviceStore.get("grammarMarks").filter(Number.isInteger).sort((a, b) => a - b),
+  has: (n) => grammarMarks.list().includes(n),
+  set(n, on) {  // (throws where the browser won't store)
+    const others = grammarMarks.list().filter((m) => m !== n);
+    deviceStore.set("grammarMarks", on ? [...others, n] : others);
+  },
+};
+
 // Reading plans: a text (or a Testament) in so many days, a reading a day ({portions:
 // [{label, parts: [{text, book, v, label}]}], start, days, done}). The server works out
 // the days (/api/plans/preview); the plan is kept here.

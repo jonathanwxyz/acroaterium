@@ -370,6 +370,10 @@ Object.assign(I18N.el, {
   "Monro’s Homeric Grammar, § {n}": "Ομηρική γραμματική του Monro, § {n}",
   "The section before": "Η προηγούμενη παράγραφος",
   "The section after": "Η επόμενη παράγραφος",
+  "Bookmark this section": "Σελιδοδείκτης σε αυτήν την παράγραφο",
+  "Remove the bookmark on this section": "Αφαίρεση του σελιδοδείκτη από αυτήν την παράγραφο",
+  "No bookmarks yet.": "Δεν υπάρχουν ακόμα σελιδοδείκτες.",
+  "Go to a section: its number, 1–{last}": "Μετάβαση σε παράγραφο: ο αριθμός της, 1–{last}",
   "D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from ": "D. B. Monro, A Grammar of the Homeric Dialect (2η έκδ., 1891)· το κείμενο από το ",
   // grammar
   "noun": "ουσιαστικό",
@@ -809,6 +813,10 @@ Object.assign(I18N.grc, {
   "Monro’s Homeric Grammar, § {n}": "Ἡ τοῦ Monro ὁμηρικὴ γραμματική, § {n}",
   "The section before": "Ἡ πρότερον παράγραφος",
   "The section after": "Ἡ ἑξῆς παράγραφος",
+  "Bookmark this section": "Σημείωσαι τήνδε τὴν παράγραφον",
+  "Remove the bookmark on this section": "Ἄφελε τὸ σημεῖον ἀπὸ τῆσδε τῆς παραγράφου",
+  "No bookmarks yet.": "Οὔπω σημεῖα.",
+  "Go to a section: its number, 1–{last}": "Ἴθι πρὸς παράγραφον· ὁ ἀριθμὸς αὐτῆς, 1–{last}",
   "D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from ": "D. B. Monro, A Grammar of the Homeric Dialect (βʹ ἔκδ., 1891)· τὸ κείμενον ἐκ τοῦ ",
   // grammar
   "noun": "ὄνομα",

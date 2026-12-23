@@ -28,5 +28,8 @@ service worker and the app keep them for good): a corrected one gets a new name.
 GFS Complutum draws ) ] > to the left of their place: its files leave out the brackets and
 < >, for Gentium's.
 
+`metrical-400.woff2` is this site's own: one sign, ⏑ (U+23D1, a short syllable), which none of
+the fonts has, drawn as wide as Gentium's en dash (the long one) and level with it.
+
 All eight are under the SIL Open Font License 1.1, which allows them to be bundled and
 redistributed with software.
