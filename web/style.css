@@ -1399,6 +1399,9 @@ body.library { padding-top: env(safe-area-inset-top); }
 .lemma-result-period { display: block; font: 12px system-ui, sans-serif; color: var(--muted); margin-top: 0.1rem; }
 .lemma-result-label, .refs-label { font: 600 10.5px system-ui, sans-serif; letter-spacing: 0.06em; margin-right: 0.35rem; color: var(--muted); }
 .lemma-result-label.register, .refs-label.register { color: var(--current-bar); }
+/* A definition's label that tells its dictionary, hovered or tapped (shared.js's sourceLabel). */
+button.source { appearance: none; border: 0; background: none; padding: 0; line-height: inherit; cursor: help;
+                text-decoration: underline dotted 1px; text-underline-offset: 0.25em; }
 .refs-period { display: block; font-size: 13px; color: var(--muted); margin-top: 0.15rem; }
 .lemma-result-def { display: block; font: 13px system-ui, sans-serif; color: var(--muted);
                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2107,17 +2110,18 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
 /* (i) by Leave out (drawn, so it's centred whatever the fonts), and what it does in a little
    box above it, a pointer at the (i); x as in mathematics. */
 .anki-info { width: 1.2rem; height: 1.2rem; vertical-align: -0.1em; cursor: help; }  /* (level with the small letters) */
-.anki-pop {
+.anki-pop, .source-pop {
   position: fixed; z-index: 10; width: max-content; max-width: min(17rem, calc(100vw - 16px)); box-sizing: border-box;
   padding: 0.5rem 0.65rem; font: 12.5px/1.4 system-ui, sans-serif; color: var(--text);
   background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
 }
-.anki-pop[hidden] { display: none; }
-.anki-pop::after {  /* the pointer, at the (i) */
+.anki-pop[hidden], .source-pop[hidden] { display: none; }
+.source-pop { inset: auto; margin: 0; overflow: visible; pointer-events: none; }  /* (over a popover's own; shared.js) */
+.anki-pop::after, .source-pop::after {  /* the pointer, at the (i) */
   content: ""; position: absolute; left: calc(var(--arrow, 50%) - 6px); top: 100%;
   border: 6px solid transparent; border-top-color: var(--rule);
 }
-.anki-pop.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--rule); }
+.anki-pop.below::after, .source-pop.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--rule); }
 .anki-pop .math { font: italic 1.15em "Times New Roman", "STIX Two Text", Cambria, Georgia, serif; padding: 0 0.05em; }
 #anki-dialog .plan-field { grid-template-columns: 5.4rem 1fr; }  /* (room for "Stephanus") */
 .anki-hint { padding: 0 0.9rem 0 calc(0.9rem + 5.9rem); margin: -0.2rem 0 0; font-size: 12px; }
