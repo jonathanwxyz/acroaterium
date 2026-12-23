@@ -144,7 +144,7 @@ def main():
     found = sections()
     con = sqlite3.connect(DB)
     with con:
-        con.execute("DELETE FROM grammar WHERE n > ?", (BASE,))
+        con.execute("DELETE FROM grammar WHERE n > ? AND n < 10000", (BASE,))  # (from 10001, Smyth's: import_smyth.py)
         con.executemany("INSERT INTO grammar VALUES (?, ?, '', ?)",
                         [(BASE + n, h, json.dumps(b, ensure_ascii=False, separators=(",", ":"))) for n, h, b in found])
     con.close()

@@ -150,7 +150,6 @@ function render(data) {
     }));
   } catch {}
   document.body.classList.remove("features-unknown");
-  document.getElementById("grammar-button").hidden = !HOMER.has(TEXT);
   const has = new Set(data.features ?? []);
   for (const f of FEATURES) document.body.classList.toggle(`no-${f}`, !has.has(f));
   document.body.classList.toggle("has-para-view", hasParagraphs(data));
@@ -1919,9 +1918,14 @@ const GRAMMAR_LAST = 405;  // its last section
 // Its sections are numbered from BENNER up (import_benner.py), after Monro's.
 const BENNER_REF = /§+\s?\d{1,3}(?!\d)(?:(?:\.\d+|\s?\(\w+\))*(?:,|;|\sand|,\sand|\s?[-–])\s?(?:§+\s?)?\d{1,3}(?!\d))*/g;
 const BENNER = 1000, BENNER_LAST = 213;
+// Smyth's from SMYTH up (import_smyth.py): the grammar of the texts that aren't Homer's.
+const SMYTH = 10000, SMYTH_LAST = 3048;
+const GRAMMAR_BASES = [0, BENNER, SMYTH], GRAMMAR_LASTS = [GRAMMAR_LAST, BENNER_LAST, SMYTH_LAST];
+const ofGrammar = (n) => (n > SMYTH ? 2 : n > BENNER ? 1 : 0);  // (which: as GRAMMAR_PARTS has them)
+const ownNumber = (n) => n - GRAMMAR_BASES[ofGrammar(n)];  // (its number in its grammar)
 const CONTENTS = 0;  // (in the dialog's trail: the grammars' contents)
-const grammarNumber = (n) => (n === CONTENTS ? tr("Contents") : `§ ${n > BENNER ? n - BENNER : n}`);
-const grammarTitle = (n) => (n > BENNER ? tr("Benner’s Short Homeric Grammar, § {n}", { n: n - BENNER }) : tr("Monro’s Homeric Grammar, § {n}", { n }));
+const grammarNumber = (n) => (n === CONTENTS ? tr("Contents") : `§ ${ownNumber(n)}`);
+const grammarTitle = (n) => tr(["Monro’s Homeric Grammar, § {n}", "Benner’s Short Homeric Grammar, § {n}", "Smyth’s Greek Grammar, § {n}"][ofGrammar(n)], { n: ownNumber(n) });
 
 // A note's runs ([kind, text]), cut so that each such reference is a run of its own: [kind, text, section].
 // (Looked for in the whole note: its "H. G." and "§ 41" are often runs apart, one italic.)
@@ -2003,7 +2007,6 @@ function fetchGrammar(n) {
 function openGrammar(n, place = null) {
   if (!grammarDialog) {
     grammarDialog = el("dialog", "suda-dialog grammar-dialog");
-    grammarDialog.setAttribute("aria-label", tr("Monro’s Homeric Grammar"));
     grammarDialog.addEventListener("click", (ev) => {
       if (ev.target !== grammarDialog) return;
       const r = grammarDialog.getBoundingClientRect();
@@ -2048,7 +2051,7 @@ function grammarNav(n, data) {
 // The section's number, in a box: another typed over it, and Enter, goes there. (A form, as the
 // dialog keeps its keys from the page's listeners.)
 function grammarGoTo(n) {
-  const base = n > BENNER ? BENNER : 0, last = base ? BENNER_LAST : GRAMMAR_LAST;
+  const base = GRAMMAR_BASES[ofGrammar(n)], last = GRAMMAR_LASTS[ofGrammar(n)];
   const form = el("form", "grammar-goto", "§ "), input = el("input");
   input.type = "text";
   input.inputMode = "numeric";
@@ -2146,8 +2149,10 @@ async function showGrammar() {
     });
     body.append(list);
   }
-  const benner = n > BENNER;
-  const credit = el("p", "credit", benner ? tr("A. R. Benner, “A Short Homeric Grammar,” in Selections from Homer’s Iliad (1903); the text from ") : tr("D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from "));
+  const credit = el("p", "credit", tr([
+    "D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from ",
+    "A. R. Benner, “A Short Homeric Grammar,” in Selections from Homer’s Iliad (1903); the text from ",
+    "H. W. Smyth, A Greek Grammar for Colleges (1920); the text from "][ofGrammar(n)]));
   const out = (text, href) => {
     const a = el("a", null, text);
     a.href = href;
@@ -2155,7 +2160,7 @@ async function showGrammar() {
     a.rel = "noopener noreferrer";
     return a;
   };
-  if (benner) credit.append(out("Perseus", "https://www.perseus.tufts.edu/hopper/"), " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/us/"), ").");
+  if (ofGrammar(n)) credit.append(out("Perseus", "https://www.perseus.tufts.edu/hopper/"), " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/us/"), ").");
   else credit.append(out("Dickinson College Commentaries", `https://dcc.dickinson.edu/grammar/monro/${encodeURIComponent(data.slug)}`),
     " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/4.0/"), ").");
   grammarDialog.replaceChildren(close, head, body, grammarFoot(grammarNav(n, data), credit));
@@ -2167,8 +2172,8 @@ async function showGrammar() {
   fetchContents("contents").catch(() => {});
 }
 
-// The grammars' contents: Monro's chapters and Benner's parts (each from its first section), folded,
-// their headings opening the sections; and a search of both, by a section's number or by words
+// The grammars' contents: Monro's chapters, Benner's parts and Smyth's chapters under his parts' names
+// (each from its first section), folded, their headings opening the sections; and a search of them all, by a section's number or by words
 // anywhere in it, accents aside. Kept as left, for ← from a section.
 const GRAMMAR_PARTS = [
   ["Monro", [[1, "The Person-Endings"], [9, "The Tenses"], [79, "The Moods"], [87, "Accentuation of the Verb"],
@@ -2177,10 +2182,30 @@ const GRAMMAR_PARTS = [
     [329, "The Particles"], [366, "Metre and Quantity"]]],
   ["Benner", [[1001, "The Dactylic Hexameter"], [1040, "Sounds and Orthography"], [1065, "Inflections and Word Formation"],
     [1162, "Prepositions and Adverbs"], [1169, "Syntax"]]],
+  ["Smyth", [  // (null: a part's name, over its chapters)
+    [null, "Letters, Sounds, Accent"], [10001, "The Letters"], [10046, "Euphony of Vowels"],
+    [10077, "Euphony of Consonants"], [10138, "Syllables and Their Quantity"], [10149, "Accent"],
+    [10188, "Punctuation"],
+    [null, "Inflection"], [10189, "Declension"], [10211, "Substantives"], [10286, "Adjectives"],
+    [10313, "Comparison of Adjectives"], [10325, "Pronouns"], [10341, "Adverbs"], [10347, "Numerals"],
+    [10355, "Conjugation of the Verb"], [10423, "Accent, Augment, Reduplication, Endings"],
+    [10474, "Formation of the Tense-Systems"], [10602, "ω-Verbs"], [10717, "μι-Verbs"],
+    [null, "Formation of Words"], [10822, "Roots, Stems, and Suffixes"], [10838, "Substantives and Adjectives"],
+    [10866, "Denominative Verbs"], [10869, "Compound Words"],
+    [null, "Syntax of the Simple Sentence"], [10900, "The Sentence and Its Parts"], [10925, "Agreement"],
+    [10996, "Number, Gender, and Person"], [11018, "Adjectives and Adverbs"], [11099, "The Article"],
+    [11190, "Pronouns"], [11279, "The Cases; Vocative"], [11289, "Genitive"], [11450, "Dative"],
+    [11551, "Accusative"], [11636, "Prepositions"], [11703, "Voices"], [11759, "Moods"], [11850, "Tenses"],
+    [11966, "Infinitive"], [12039, "Participle"], [12149, "Verbal Adjectives; Summary of Forms"],
+    [null, "Compound and Complex Sentences"], [12159, "Coördination and Subordination"],
+    [12191, "Purpose and Object Clauses"], [12240, "Causal and Result Clauses"], [12280, "Conditional Clauses"],
+    [12369, "Concessive Clauses"], [12383, "Temporal Clauses"], [12462, "Clauses of Comparison"],
+    [12488, "Relative Clauses"], [12574, "Dependent Statements and Indirect Discourse"],
+    [12636, "Questions and Exclamations"], [12688, "Negatives"], [12769, "Particles"],
+    [13004, "Figures of Speech"]]],
 ];
 const FOUND_MOST = 100;  // sections listed for a search
 const grammarFold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/ς/g, "σ").replace(/[’ʼ᾽]/g, "'");
-const ofGrammar = (n) => (n > BENNER ? 1 : 0);
 let contents = null;  // {box, at(n), top}
 const contentsData = {};  // "contents" / "text" -> response promise
 function fetchContents(what) {
@@ -2189,13 +2214,17 @@ function fetchContents(what) {
     .catch((err) => { delete contentsData[what]; throw err; });
   return contentsData[what];
 }
-let contentsFrom = 1;  // the section they were last opened from
+// The section they were last opened from; at first, and from Homer to another text or back, the text's own grammar.
+const ownGrammar = () => (HOMER.has(TEXT) ? 1 : SMYTH + 1);
+let contentsFrom = null, contentsOwn = null;
 function contentsAt(n) {
   contentsFrom = n;
+  contentsOwn = ownGrammar();
   contents?.at(n);
 }
 async function showContents() {
   clearTimeout(grammarWait);
+  if (contentsOwn !== ownGrammar()) contentsAt(ownGrammar());
   const close = el("button", "close", "×");
   close.setAttribute("aria-label", tr("Close"));
   close.addEventListener("click", () => grammarDialog.close());
@@ -2242,8 +2271,9 @@ function makeContents(sections) {
   found.setAttribute("aria-live", "polite");
   lists.lang = found.lang = "en";
   const MARKS = GRAMMAR_PARTS.length;  // (the bookmarks' tab, after the grammars')
-  let shown = 0, grammar = 0, results = null;  // the tab shown; the last grammar shown; a search's sections, by grammar
+  let shown = ofGrammar(ownGrammar()), grammar = shown, results = null;  // the tab shown; the last grammar shown; a search's sections, by grammar
   const self = { box, top: 0 };
+  const order = () => (HOMER.has(TEXT) ? [0, 1, 2] : [2, 0, 1]);  // (the text's own first)
   const open = (n) => { self.top = grammarDialog.scrollTop; grammarTrail.push(n); showGrammar(); };
   const buttons = [...GRAMMAR_PARTS.map(([name]) => name), tr("Bookmarks")].map((name, g) => {
     const b = el("button", null, name);
@@ -2263,18 +2293,18 @@ function makeContents(sections) {
   const trees = GRAMMAR_PARTS.map(([, parts], g) => {
     const list = el("div");
     const own = sections.filter(([n]) => ofGrammar(n) === g);
-    const number = (n) => n - g * BENNER;
     parts.forEach(([first, title], i) => {
+      if (first == null) return list.append(el("h5", null, title));
       const tree = el("details");
       tree.dataset.first = first;
       tree.append(el("summary", null, title));
-      const end = parts[i + 1]?.[0] ?? Infinity;
+      const end = parts.slice(i + 1).find(([n]) => n != null)?.[0] ?? Infinity;
       const inside = own.filter(([n]) => n >= first && n < end);
       for (let k = 0; k < inside.length;) {  // (the sections under one heading together)
         let last = k;
         while (inside[last + 1]?.[1] === inside[k][1]) last++;
         const [n, heading] = inside[k];
-        tree.append(row(n, last > k ? `${number(n)}–${number(inside[last][0])}` : `${number(n)}`, heading));
+        tree.append(row(n, last > k ? `${ownNumber(n)}–${ownNumber(inside[last][0])}` : `${ownNumber(n)}`, heading));
         k = last + 1;
       }
       list.append(tree);
@@ -2298,7 +2328,7 @@ function makeContents(sections) {
           draw();
           grammarDialog.focus();
         });
-        line.append(row(n, `${n - g * BENNER}`, headings.get(n)), del);
+        line.append(row(n, `${ownNumber(n)}`, headings.get(n)), del);
         found.append(line);
       }
     });
@@ -2316,7 +2346,7 @@ function makeContents(sections) {
     if (!results) return;
     if (!results[shown].length) found.append(el("p", "note", tr("No section has this.")));
     for (const r of results[shown].slice(0, FOUND_MOST)) {
-      const b = row(r.n, `${r.n - shown * BENNER}`, r.heading);
+      const b = row(r.n, `${ownNumber(r.n)}`, r.heading);
       const at = r.at < 0 ? null : unfolded(r.text, r.at, r.length);
       if (at) {
         const [a, z] = at, from = a < 50 ? 0 : r.text.indexOf(" ", a - 50) + 1 || a;
@@ -2360,11 +2390,11 @@ function makeContents(sections) {
     const number = words.length === 1 && /^\d+$/.test(words[0]) ? Number(words[0]) : null;
     // (a word's beginning: "dat" finds "dative", "οιο" "-οιο")
     const tests = words.map((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "u"));
-    const ranked = [[[], [], []], [[], [], []]];
+    const ranked = GRAMMAR_PARTS.map(() => [[], [], []]);
     for (const s of folded) {
       const hits = tests.map((t) => t.exec(s.plain));
       const named = tests.every((t) => t.test(s.head)), g = ofGrammar(s.n);
-      const is = s.n - g * BENNER === number;
+      const is = ownNumber(s.n) === number;
       // (a number is a section's, not the lines cited by the hundred)
       if (number != null ? !is : !tests.every((t, i) => hits[i] || t.test(s.head))) continue;
       const hit = hits.find(Boolean);
@@ -2372,19 +2402,19 @@ function makeContents(sections) {
     }
     results = ranked.map((r) => r.flat());
     shown = grammar;  // (from the bookmarks: a search is of the grammars)
-    if (!results[shown].length && results[1 - shown].length) shown = 1 - shown;
+    if (!results[shown].length) shown = order().find((g) => results[g].length) ?? shown;
     draw();
   }
   input.addEventListener("input", search);
-  // Enter on a section's number opens it: the grammar's shown, else the other's.
+  // Enter on a section's number opens it: the grammar's shown, else another's.
   const form = el("form");
   form.append(input);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const typed = input.value.replace(/[§\s]/g, "");
     if (!/^\d+$/.test(typed)) return;
-    const g = [grammar, 1 - grammar].find((k) => Number(typed) < BENNER && headings.has(Number(typed) + k * BENNER));
-    if (g != null) open(Number(typed) + g * BENNER);
+    const g = [grammar, ...order()].find((k) => Number(typed) <= GRAMMAR_LASTS[k] && headings.has(Number(typed) + GRAMMAR_BASES[k]));
+    if (g != null) open(Number(typed) + GRAMMAR_BASES[g]);
   });
   self.refresh = () => { if (shown === MARKS) draw(); };
   // The contents afresh, the part with section n open.
@@ -2393,8 +2423,9 @@ function makeContents(sections) {
     results = null;
     self.top = 0;
     shown = ofGrammar(n);
-    const here = GRAMMAR_PARTS[shown][1].findLast(([first]) => first <= n)?.[0];
-    for (const t of trees[shown].children) t.open = Number(t.dataset.first) === here;
+    tabs.prepend(...order().map((g) => buttons[g]));
+    const here = GRAMMAR_PARTS[shown][1].findLast(([first]) => first != null && first <= n)?.[0];
+    for (const t of trees[shown].querySelectorAll("details")) t.open = Number(t.dataset.first) === here;
     draw();
   };
   box.append(form, tabs, title, lists, found);
@@ -3015,7 +3046,7 @@ for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #size-
   b.addEventListener("mousedown", (e) => e.preventDefault());
 }
 
-// Homer's: the grammars' contents (shown or not in render, as the text may change in place).
+// The grammars' contents.
 document.getElementById("grammar-button").addEventListener("click", () => openGrammar(CONTENTS));
 
 // The top bar's title and book, each in the longest form that fits: "Ὁμήρου Ἰλιάς", then

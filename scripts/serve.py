@@ -24,7 +24,7 @@ Routes:
                        "groups" id)
   /api/notes/<slug>/<n>/<a>-<b>  JSON: a library text's notes on its segments a..b (seq),
                        shaped like /api/scholia
-  /api/grammar/<n>     JSON: section n of Monro's Homeric Grammar, which the notes refer to (1000 + n: Benner's)
+  /api/grammar/<n>     JSON: section n of Monro's Homeric Grammar, which the notes refer to (1000 + n: Benner's, 10000 + n: Smyth's)
   /api/grammar/contents, /api/grammar/text  JSON: every section's heading; its plain text, to search
                        ("H. G. § 41"): its page's heading, its body a tree (import_monro.py),
                        the sections before and after it
@@ -708,16 +708,22 @@ def notes_json(slug, n, a, b):
                         for sid, siglum, name, lang in sources if sid in notes]}
 
 
+def grammar_of(n):
+    """The first and last row a section's grammar can have in `grammar`."""
+    return (1, 999) if n < 1000 else (1000, 9999) if n < 10000 else (10000, 19999)
+
+
 def grammar_json(n):
-    """A section of Monro's Homeric Grammar (scripts/import_monro.py), or of Benner's, 1000 more
-    than its number (scripts/import_benner.py), or None."""
+    """A section of Monro's Homeric Grammar (scripts/import_monro.py); of Benner's, 1000 more than
+    its number (scripts/import_benner.py); of Smyth's, 10000 more (scripts/import_smyth.py); or None."""
     if not LIBRARY.exists():
         return None
     con = sqlite3.connect(LIBRARY)
+    first, last = grammar_of(n)
     try:
         row = con.execute("SELECT heading, slug, body FROM grammar WHERE n = ?", (n,)).fetchone()
-        near = con.execute("SELECT (SELECT MAX(n) FROM grammar WHERE n < ? AND n / 1000 = ? / 1000), "
-                           "(SELECT MIN(n) FROM grammar WHERE n > ? AND n / 1000 = ? / 1000)", (n, n, n, n)).fetchone()
+        near = con.execute("SELECT (SELECT MAX(n) FROM grammar WHERE n < ? AND n >= ?), "
+                           "(SELECT MIN(n) FROM grammar WHERE n > ? AND n <= ?)", (n, first, n, last)).fetchone()
     except sqlite3.OperationalError:  # (a library without it)
         return None
     finally:

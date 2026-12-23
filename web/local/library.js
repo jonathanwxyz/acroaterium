@@ -201,8 +201,8 @@
         return ["i", "b", "s", "v", "sup", "sub"].includes(node[0]) ? t : ` ${t} `;
       };
       const sections = [];
-      // (from § 1 of each grammar, Monro's from 1 and Benner's from 1001, on through its sections)
-      for (let n of [1, 1001]) {
+      // (from § 1 of each grammar, Monro's from 1, Benner's from 1001 and Smyth's from 10001, on through its sections)
+      for (let n of [1, 1001, 10001]) {
         while (n != null) {
           const r = (await this.blockBlob(`G:${Math.floor(n / bsize)}`))?.[String(n)];
           if (!r) break;

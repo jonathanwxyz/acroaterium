@@ -204,8 +204,13 @@ another (link precision/recall, per-word agreement).
   Benner's *Short Homeric Grammar* is there with it, its 213 sections from `n` = 1001, by
   `scripts/import_benner.py` from Perseus's XML: his notes' "§ 41" open it. The word card's
   sections of Monro's are worked out from the word's parsing in the reader (`web/grammar.js`).
-  The panel's contents (from the card's "Grammar", or any section) list both by chapter and search
-  them (`/api/grammar/contents`, `/api/grammar/text`).
+  H. W. Smyth's *Greek Grammar for Colleges* has its 3,048 sections from `n` = 10001, by
+  `scripts/import_smyth.py` from Perseus's XML (saved in `raw/smyth/`), each with what he says of the
+  dialects under it ("61 D."); not his list of verbs. Where that XML has a letter or two unread, they're
+  in `smyth_corrections.tsv`, or shown as […]; `-v` lists the Greek still doubtful.
+  The panel's contents (§ in the top bar, the card's "Grammar", or any section) list the three by
+  chapter, Homer's opening on Monro and other texts on Smyth, and search them
+  (`/api/grammar/contents`, `/api/grammar/text`).
 - **translation_passages** `(translation, book, line_from)`: A. T. Murray's prose
   translation (Loeb, 1924; public domain) from Perseus (`perseus-eng3`, encoding CC BY-SA
   4.0). Perseus marks the Greek line numbers every 5 lines, so each row covers ~5 lines
@@ -312,6 +317,7 @@ licence. Share-alike reaches the data, not the code that displays it.
 | `scholia` | Dindorf & Maass, *Scholia Graeca in Homeri Iliadem* (1875–88), [First1KGreek](https://github.com/OpenGreekAndLatin/First1KGreek) tlg5026.tlg001 | CC BY-SA 4.0 |
 | `suda`, `suda_keys` (in `library.sqlite`) | The Suda, ed. Ada Adler (Teubner, 1928–38), its Greek as the [Suda On Line](https://www.cs.uky.edu/~raphael/sol/sol-html/) has it, and SOL's English translations (`scripts/fetch_suda.py`) | SOL's translations: CC BY-NC-SA, credit the Suda On Line and each translator: credited in the card's Suda dialog (each entry's translator by it); keep uses non-commercial |
 | `grammar` (in `library.sqlite`) | D. B. Monro, *A Grammar of the Homeric Dialect* (2nd ed., Oxford, 1891), the text of [Dickinson College Commentaries](https://dcc.dickinson.edu/grammar/monro/preface), ed. Meagan Ayer (`scripts/fetch_monro.py`) | public domain; DCC's text CC BY-SA 4.0: credited in its dialog |
+| `grammar`, from `n` = 10001 | H. W. Smyth, *A Greek Grammar for Colleges* (American Book Company, 1920), Perseus's XML ([1999.04.0007](https://www.perseus.tufts.edu/hopper/dltext?doc=Perseus%3Atext%3A1999.04.0007)) | public domain; the file states no licence, Perseus's texts are CC BY-SA 3.0 US: credited in its dialog |
 | `verse_timings` | made here with Meta's MMS forced aligner ([MahmoudAshraf/mms-300m-1130-forced-aligner](https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner)) | the model is CC BY-NC 4.0: keep uses non-commercial |
 | recordings (not in git) | Project Eustathios readings on YouTube | the readers' copyright; hosted on the site with Project Eustathios's permission, credited "Recording: Project Eustathios"; kept out of git |
 

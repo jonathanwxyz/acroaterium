@@ -357,13 +357,14 @@ def _build_into(dst, tmp, out, prev_dicts):
             suda_keys[k] = [id_to_dense[int(x)] for x in entries.split(",") if int(x) in id_to_dense]
         put_blob("suda_keys", suda_keys)
 
-    # 4b. The grammars (Monro's; Benner's from 1001) -> blocks of 8 sections "G:<n // 8>", each section with those before and after it.
+    # 4b. The grammars (Monro's; Benner's from 1001, Smyth's from 10001) -> blocks of 8 sections "G:<n // 8>", each section with those before and after it.
     if table_exists(lib_con, "grammar"):
+        from serve import grammar_of
         bsize = BLOCK_SIZES["grammar"]
         rows = lib_con.execute("SELECT n, heading, slug, body FROM grammar ORDER BY n").fetchall()
         blocks = defaultdict(dict)
         for i, (n, heading, slug, body) in enumerate(rows):
-            near = [rows[k][0] if 0 <= k < len(rows) and rows[k][0] // 1000 == n // 1000 else None for k in (i - 1, i + 1)]
+            near = [rows[k][0] if 0 <= k < len(rows) and grammar_of(rows[k][0]) == grammar_of(n) else None for k in (i - 1, i + 1)]
             blocks[n // bsize][str(n)] = [heading, slug, json.loads(body), *near]
         for bi, blk in sorted(blocks.items()):
             put_blob(f"G:{bi}", blk)

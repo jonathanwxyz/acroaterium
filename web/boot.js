@@ -6,8 +6,6 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
   if (page === "read-body") {
-    // (Homer's: the grammars, as app.js's HOMER)
-    if (["iliad", "odyssey"].includes(window.readerAt?.text)) document.getElementById("grammar-button").hidden = false;
     // The text's features as last seen (app.js keeps them): the player shows only its own
     // toggles, and the top bar keeps the download button's place, from the first paint.
     try {

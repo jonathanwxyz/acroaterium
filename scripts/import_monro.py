@@ -285,7 +285,7 @@ def main():
     notes = monro_lines.index(con, found)
     with con:
         con.execute("""CREATE TABLE IF NOT EXISTS grammar (   -- Monro's Homeric Grammar (scripts/import_monro.py)
-            n       INTEGER PRIMARY KEY,         -- the section (Benner's from 1001: import_benner.py)
+            n       INTEGER PRIMARY KEY,         -- the section (Benner's from 1001, Smyth's from 10001)
             heading TEXT NOT NULL,               -- of DCC's page it's on, and the page's name there
             slug    TEXT NOT NULL,
             body    TEXT NOT NULL)               -- JSON: [block, …], a block [tag, {attributes}, children…]

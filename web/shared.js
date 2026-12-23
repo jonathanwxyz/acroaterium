@@ -396,7 +396,7 @@ const bookmarksApi = {
   },
 };
 
-// The grammars' sections bookmarked (app.js's openGrammar), by number, Benner's from 1001.
+// The grammars' sections bookmarked (app.js's openGrammar), by number, Benner's from 1001, Smyth's from 10001.
 const grammarMarks = {
   list: () => deviceStore.get("grammarMarks").filter(Number.isInteger).sort((a, b) => a - b),
   has: (n) => grammarMarks.list().includes(n),

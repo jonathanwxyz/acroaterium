@@ -275,9 +275,9 @@ main {
 #size-button[aria-expanded="true"], #search-button[aria-expanded="true"] { color: var(--text); border-color: var(--current-bar); }
 @media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button):hover { color: var(--text); border-color: var(--current-bar); } }
 #search-button, #anki-button { display: flex; align-items: center; }
-/* Homer's grammars: round, as the bookmark, and before it, so the others keep their places. */
+/* The grammars: round, as the bookmark, and before it, so the others keep their places. */
 #grammar-button { flex: none; margin-left: auto; width: 1.85rem; padding: 0; font-size: 18px; line-height: 1; }
-#grammar-button:not([hidden]) + #bookmark { margin-left: 0; }
+#grammar-button + #bookmark { margin-left: 0; }
 #size-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -2240,6 +2240,7 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 .grammar-contents input { width: 100%; box-sizing: border-box; font: 16px system-ui, sans-serif; padding: 0.45rem 0.7rem; border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: inherit; }
 .grammar-contents input:focus { outline: none; border-color: var(--current-bar); }
 .grammar-contents h4 { margin: 0.8rem 0 0.2rem; font-size: 1em; font-weight: 600; color: var(--muted); }
+.grammar-contents h5 { margin: 0.7rem 0 0.1rem; font-size: 0.88em; font-weight: 600; color: var(--muted); }
 .grammar-tabs { display: flex; gap: 1.2rem; margin: 0.7rem 0 0.4rem; }
 .grammar-tabs button { appearance: none; border: 0; border-bottom: 2px solid transparent; background: none; padding: 0.2rem 0; font: 14px system-ui, sans-serif; color: var(--muted); cursor: pointer; }
 .grammar-tabs button[aria-pressed=true] { color: inherit; border-color: var(--current-bar); }
