@@ -7,136 +7,456 @@
 // plans, the lectionary, the recordings. The server says which recordings it has, and their
 // sizes (/api/compact/sizes); they're given here (sizes: {file: bytes}).
 (function (root) {
-  // Each chunk kind's columns as stored, and what a dict's value stands for (compact_read.py).
-  const CHUNK_COLUMNS = {
-    segments: ["seq", "ref", "content", "speaker", "para"],
-    translations: ["seq", "lang", "content"],
-    translation_passages: ["seq_from", "seq_to", "lang", "content", "word_to"],
-    notes: ["pos_from", "pos_to", "source", "seq", "body?", "parts"],
-    words: ["seq", "word_index", "strongs", "words.morph_id", "words.lemma_id"],
-    treebank: ["seq", "word_index", "part", "treebank.lemma_id", "treebank.postag_id", "treebank.relation_id",
-               "treebank.head_id", "form", "match"],
-    auto_words: ["seq", "word_index", "auto.lemma_id", "auto.morph_id", "confidence", "alternative", "also", "checked"],
-    para_words: ["seq", "word_index", "lang", "auto.lemma_id", "auto.morph_id", "confidence", "alternative", "also", "checked"],
-    paraphrase_links: ["seq", "word_index", "para_seq", "para_index", "para_word"],
-    units: ["seq", "piece", "content?", "start", "speech_end", "end", "score", "cut"],
-  };
-  const DICT_COLUMNS = {
-    "words.morph": ["morph"],
-    "words.lemma": ["lemma", "gloss"],
-    "treebank.lemma": ["lemma"],
-    "treebank.postag": ["postag"],
-    "treebank.relation": ["relation"],
-    "treebank.head": ["head"],
-    "auto.lemma": ["lemma", "headword", "definition"],
-    "auto.morph": ["pos", "morph"],
-  };
-  const KEEP = 48;  // books' chunks kept decoded (a book is read a while, and its neighbours)
+  const KEEP_BUCKETS = 48;  // bucket chunks kept decoded (a book is read a while, and its neighbours)
+  const KEEP_BLOCKS = 128;  // lookup blocks (L:, S:, D:, X:) kept decoded
+  const SUDA_SHOWN = 3;
+  const utf8Enc = new TextEncoder();
 
   async function inflate(bytes) {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
     return JSON.parse(await new Response(stream).text());
   }
 
-  // The compact file: its small tables, a book's chunks, the dicts' values.
-  class CompactLibrary {
+  // 32-bit FNV-1a of UTF-8 bytes (matches compact_read.py's fnv1a_32 for L:<bucket>).
+  function fnv1a32(s) {
+    let h = 0x811c9dc5;
+    for (const b of utf8Enc.encode(s)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    return h;
+  }
+
+  // Compare two strings by Unicode code point (matching Python's str order).
+  function compareCodePoints(a, b) {
+    for (let i = 0, j = 0; i < a.length && j < b.length;) {
+      const ca = a.codePointAt(i), cb = b.codePointAt(j);
+      if (ca !== cb) return ca - cb;
+      i += ca > 0xffff ? 2 : 1;
+      j += cb > 0xffff ? 2 : 1;
+    }
+    return a.length - b.length;
+  }
+
+  function undelta(arr) {
+    const out = new Array(arr.length);
+    let acc = 0;
+    for (let i = 0; i < arr.length; i++) { acc += arr[i]; out[i] = acc; }
+    return out;
+  }
+
+  function unsparse(pairs) {
+    if (!pairs) return null;
+    const m = new Map();
+    let idx = 0;
+    for (let i = 0; i < pairs.length; i++) { idx += pairs[i][0]; m.set(idx, pairs[i][1]); }
+    return m;
+  }
+
+  function unsparseFlags(deltas) {
+    if (!deltas) return null;
+    const s = new Set();
+    let idx = 0;
+    for (let i = 0; i < deltas.length; i++) { idx += deltas[i]; s.add(idx); }
+    return s;
+  }
+
+  // Backend reading directly from an SQLite file (used by Node verification).
+  class SqliteBackend {
     constructor(file) {
+      if (!file.tables.blobs) throw new Error("compact library is an older format");
       this.file = file;
-      this.small = new Map();  // table -> Promise of its rows
-      this.chunks = new Map();  // "kind/text/div" -> Promise of rows (ids as stored)
-      this.dicts = new Map();  // "kind/id" -> value
+    }
+
+    async readBlob(key) {
+      const f = this.file;
+      const e = await f.find(f.tables.sqlite_autoindex_blobs_1.root, [key]);
+      if (!e) return null;
+      const row = await f.row(f.tables.blobs.root, e[e.length - 1]);
+      return row[row.length - 1];  // (data is the last column: [key, hash, data])
+    }
+
+    async seekChunk(kind, text, div) {
+      const f = this.file;
+      const e = await f.seek(f.tables.sqlite_autoindex_chunks_1.root, [kind, text, div]);
+      if (!e || e[0] !== kind || e[1] !== text) return null;
+      const row = await f.row(f.tables.chunks.root, e[e.length - 1]);
+      return { divEnd: e[2], rows: row[row.length - 1] };  // (rows is the last column)
+    }
+
+    async hasChunk(kind, text) {
+      const f = this.file;
+      const e = await f.seek(f.tables.sqlite_autoindex_chunks_1.root, [kind, text]);
+      return !!e && e[0] === kind && e[1] === text;
+    }
+  }
+
+  // Backend reading from IndexedDB (LocalStore in web/local/idb.js, used by web/sw.js).
+  class IdbBackend {
+    constructor(store) {
+      this.store = store;
+    }
+
+    readBlob(key) { return this.store.getBlob(key); }
+    seekChunk(kind, text, div) { return this.store.seekChunk(kind, text, div); }
+    hasChunk(kind, text) { return this.store.hasChunk(kind, text); }
+  }
+
+  // The compact library (v2): metadata & block-compressed lookup tables in blobs, and
+  // size-bucketed columnar chunks in chunks. Accepts either a backend ({readBlob, seekChunk,
+  // hasChunk}) or a SqliteFile directly.
+  class CompactLibrary {
+    constructor(source) {
+      this.backend = typeof source.readBlob === "function" ? source : new SqliteBackend(source);
+      this.small = new Map();    // table name -> Promise of rows
+      this.pinned = new Map();   // small whole blobs (meta, aliases, defs_diff, suda_keys) -> Promise
+      this.blocks = new Map();   // LRU of block blobs (L:, S:, D:, X:) -> Promise
+      this.buckets = new Map();  // LRU of chunk buckets ("kind/text/div_end") -> Promise
       this.present = new Map();  // "kind/text" -> whether the text has chunks of that kind
     }
 
-    table(name) {
-      if (!this.small.has(name)) this.small.set(name, this.file.all(name));
-      return this.small.get(name);
+    async _readBlob(key) {
+      const bytes = await this.backend.readBlob(key);
+      return bytes ? inflate(bytes) : null;
     }
 
-    byKey(table, key) { return this.file.byKey(table, key); }
-
-    // A book's rows of a kind, as stored (null: none).
-    raw(kind, text, div) {
-      const key = `${kind}\u0000${text}\u0000${div}`;
-      let p = this.chunks.get(key);
-      if (p) {
-        this.chunks.delete(key);
-      } else {
-        p = (async () => {
-          const f = this.file;
-          const e = await f.find(f.tables.sqlite_autoindex_chunks_1.root, [kind, text, div]);
-          if (!e) return null;
-          const row = await f.row(f.tables.chunks.root, e[e.length - 1]);
-          return inflate(row[3]);
-        })();
-        p.catch(() => this.chunks.delete(key));
+    pinnedBlob(key) {
+      let p = this.pinned.get(key);
+      if (!p) {
+        p = this._readBlob(key);
+        p.catch(() => this.pinned.delete(key));
+        this.pinned.set(key, p);
       }
-      this.chunks.set(key, p);
-      if (this.chunks.size > KEEP) this.chunks.delete(this.chunks.keys().next().value);
       return p;
     }
 
-    async dict(kind, id) {
-      const key = `${kind}\u0000${id}`;
-      if (!this.dicts.has(key)) {
-        const e = await this.file.find(this.file.tables.dicts.root, [kind, id]);
-        this.dicts.set(key, e && e[2] != null ? JSON.parse(e[2]) : null);
+    blockBlob(key) {
+      let p = this.blocks.get(key);
+      if (p) {
+        this.blocks.delete(key);
+      } else {
+        p = this._readBlob(key);
+        p.catch(() => this.blocks.delete(key));
       }
-      return this.dicts.get(key);
+      this.blocks.set(key, p);
+      if (this.blocks.size > KEEP_BLOCKS) this.blocks.delete(this.blocks.keys().next().value);
+      return p;
     }
 
-    // A stored row as the full table's (ids resolved, what was left out filled in).
-    async full(kind, text, div, r) {
-      const cols = CHUNK_COLUMNS[kind], d = {};
-      for (let i = 0; i < cols.length; i++) {
-        const name = cols[i], value = r[i];
-        if (name.endsWith("_id")) {
-          const dk = name.slice(0, -3), names = DICT_COLUMNS[dk], v = await this.dict(dk, value);
-          if (names.length === 1) d[names[0]] = v;
-          else names.forEach((n, k) => { d[n] = v[k]; });
-        } else {
-          d[name.endsWith("?") ? name.slice(0, -1) : name] = value;
+    async meta() {
+      const m = await this.pinnedBlob("meta");
+      if (!m || m.format !== 2) throw new Error("unsupported compact library format");
+      return m;
+    }
+
+    table(name) {
+      if (!this.small.has(name)) {
+        const p = (async () => {
+          const raw = await this.pinnedBlob(`t:${name}`);
+          if (!raw) return [];
+          if (name === "recordings") {
+            const [files, credits, rows] = raw;
+            return rows.map(([text, div, fi, ci]) => ({
+              text, div, file: files[fi], credit: ci == null ? null : credits[ci],
+            }));
+          }
+          const [cols, rows] = raw;
+          return rows.map((r) => {
+            const o = {};
+            for (let i = 0; i < cols.length; i++) o[cols[i]] = r[i];
+            return o;
+          });
+        })();
+        p.catch(() => this.small.delete(name));
+        this.small.set(name, p);
+      }
+      return this.small.get(name);
+    }
+
+    async dict(kind, id) {
+      const bsize = (await this.meta()).block.dicts;
+      const blk = await this.blockBlob(`D:${kind}:${Math.floor(id / bsize)}`);
+      return blk ? blk[id % bsize] : null;
+    }
+
+    async lexicon(strongs) {
+      if (strongs == null) return null;
+      const bsize = (await this.meta()).block.lexicon;
+      const blk = await this.blockBlob(`X:${Math.floor(strongs / bsize)}`);
+      const v = blk?.[String(strongs)];
+      return v ? { strongs, lemma: v[0], gloss: v[1], definition: v[2] } : null;
+    }
+
+    async _lemmaByCanonical(name) {
+      const buckets = (await this.meta()).block.lemmas;
+      const blk = await this.blockBlob(`L:${fnv1a32(name) % buckets}`);
+      if (!blk) return null;
+      let lo = 0, hi = blk.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const c = compareCodePoints(blk[mid][0], name);
+        if (c === 0) {
+          const r = blk[mid], flags = r[3];
+          const notes = r.length > 4 || (flags & 6) ? {
+            homer: r.length > 4 ? r[4] : null,
+            bible: r.length > 4 ? r[5] : null,
+            homer_n: r.length > 4 ? r[6] : 0,
+            bible_n: r.length > 4 ? r[7] : 0,
+            ours: (flags >> 1) & 1,
+            epic: (flags >> 2) & 1,
+          } : null;
+          return { lemma: r[0], n: r[1], definition: r[2], inForms: !!(flags & 1), notes };
+        }
+        if (c < 0) lo = mid + 1; else hi = mid - 1;
+      }
+      return null;
+    }
+
+    async lemma(form) {
+      if (form == null) return null;
+      const aliases = (await this.pinnedBlob("lemma_aliases")) ?? {};
+      if (Object.hasOwn(aliases, form)) return this._lemmaByCanonical(aliases[form]);
+      const rec = await this._lemmaByCanonical(form);
+      return rec && rec.inForms ? rec : null;
+    }
+
+    async lemmaDef(lemma) {
+      if (lemma == null) return null;
+      const diff = (await this.pinnedBlob("lemma_defs_diff")) ?? {};
+      if (Object.hasOwn(diff, lemma)) return diff[lemma];
+      return (await this.lemma(lemma))?.definition ?? null;
+    }
+
+    async sudaEntries(word, lemma) {
+      const keys = await this.pinnedBlob("suda_keys");
+      if (!keys) return [];
+      const m = await this.meta();
+      const bsize = m.block.suda, translators = m.suda_translators;
+      const found = [], seen = new Set();
+      for (const [k, form] of [[word && sudaKey(word), true], [lemma && sudaKey(lemma), false]]) {
+        if (!k || !Object.hasOwn(keys, k)) continue;
+        for (const idx of keys[k]) {
+          if (seen.has(idx)) continue;
+          seen.add(idx);
+          const blk = await this.blockBlob(`S:${Math.floor(idx / bsize)}`);
+          const [adler, headword, greek, english, ti] = blk[idx % bsize];
+          found.push({
+            adler, headword, greek, english: english ?? null,
+            translator: ti == null ? null : translators[ti],
+            ...(form ? { form: true } : {}),
+          });
         }
       }
-      if (kind === "units" && d.content == null) d.content = (await this.segment(text, div, d.seq))?.content;
-      if (kind === "notes" && d.body == null) d.body = JSON.parse(d.parts).map((p) => p[1]).join("");
-      return d;
+      return found.slice(0, SUDA_SHOWN);
     }
 
-    // A book's rows of a kind, as the full table's.
-    async rows(kind, text, div) {
-      const raw = await this.raw(kind, text, div);
-      if (!raw) return [];
-      if (!CHUNK_COLUMNS[kind].some((c) => c.endsWith("_id") || c.endsWith("?"))) {
-        return raw.map((r) => Object.fromEntries(CHUNK_COLUMNS[kind].map((c, i) => [c, r[i]])));
+    // A book's raw columnar payload for a kind (null: none).
+    async raw(kind, text, div) {
+      const found = await this.backend.seekChunk(kind, text, div);
+      if (!found) return null;
+      const { divEnd, rows } = found;
+      const key = `${kind}\u0000${text}\u0000${divEnd}`;
+      let p = this.buckets.get(key);
+      if (p) {
+        this.buckets.delete(key);
+      } else {
+        p = inflate(rows);
+        p.catch(() => this.buckets.delete(key));
       }
-      const out = [];
-      for (const r of raw) out.push(await this.full(kind, text, div, r));
-      return out;
+      this.buckets.set(key, p);
+      if (this.buckets.size > KEEP_BUCKETS) this.buckets.delete(this.buckets.keys().next().value);
+      const bucket = await p;
+      return Object.hasOwn(bucket, String(div)) ? bucket[String(div)] : null;
+    }
+
+    // A book's rows of a kind, decoded into objects.
+    async rows(kind, text, div) {
+      if (kind === "translations") {
+        const langs = (await this.meta()).text_langs[text] ?? [];
+        const out = [];
+        for (const lang of langs) out.push(...await this.rows(`tr:${lang}`, text, div));
+        return out;
+      }
+      const p = await this.raw(kind, text, div);
+      if (!p) return [];
+      if (kind === "segments") {
+        const [dseq, refs, contents, speakers, paras] = p;
+        const seqs = undelta(dseq);
+        return seqs.map((seq, i) => ({
+          seq, ref: refs[i], content: contents[i],
+          speaker: speakers ? speakers[i] : null,
+          para: paras ? paras[i] : 0,
+        }));
+      }
+      if (kind.startsWith("tr:")) {
+        const lang = kind.slice(3);
+        const [dseq, contents] = p;
+        const seqs = undelta(dseq);
+        return seqs.map((seq, i) => ({ seq, lang, content: contents[i] }));
+      }
+      if (kind === "translation_passages") {
+        const [dsf, spans, langs, contents, wts] = p;
+        const sfs = undelta(dsf);
+        return sfs.map((sf, i) => ({
+          seq_from: sf, seq_to: sf + spans[i], lang: langs[i], content: contents[i],
+          word_to: wts ? wts[i] : null,
+        }));
+      }
+      if (kind === "notes") {
+        const out = [];
+        for (const [source, dpf, spans, seqs, bodies] of p) {
+          const pfs = undelta(dpf);
+          for (let i = 0; i < pfs.length; i++) {
+            const bp = bodies[i], isParts = Array.isArray(bp);
+            out.push({
+              pos_from: pfs[i], pos_to: pfs[i] + spans[i], source, seq: seqs[i],
+              body: isParts ? null : bp, parts: isParts ? bp : null,
+            });
+          }
+        }
+        return out;
+      }
+      if (kind === "paraphrase_links") {
+        const [dseq, wis, dpseq, pis, ovSp] = p;
+        const seqs = undelta(dseq), ovs = unsparse(ovSp);
+        const paraToks = new Map();
+        for (const r of await this.rows("tr:paraphrase", text, div)) paraToks.set(r.seq, pySplit(r.content));
+        return seqs.map((seq, i) => {
+          const pseq = seq + dpseq[i], pi = pis[i];
+          const pw = ovs?.has(i) ? ovs.get(i) : (paraToks.get(pseq)?.[pi] ?? "");
+          return { seq, word_index: wis[i], para_seq: pseq, para_index: pi, para_word: pw };
+        });
+      }
+      if (kind === "units") {
+        const [dseq, pieces, ds, dse, de, cutSp, contSp] = p;
+        const seqs = undelta(dseq), cuts = unsparseFlags(cutSp), conts = unsparse(contSp);
+        let segMap = null;
+        const out = [];
+        let pe = 0;
+        for (let i = 0; i < seqs.length; i++) {
+          const s0 = pe + ds[i], s1 = s0 + dse[i], s2 = s1 + de[i];
+          pe = s2;
+          let content = conts?.has(i) ? conts.get(i) : null;
+          if (content === null) {
+            segMap ??= new Map((await this.rows("segments", text, div)).map((s) => [s.seq, s.content]));
+            content = segMap.get(seqs[i]) ?? null;
+          }
+          out.push({
+            seq: seqs[i], piece: pieces ? pieces[i] : 0, content,
+            start: s0 / 100, speech_end: s1 / 100, end: s2 / 100,
+            cut: cuts?.has(i) ? 1 : 0,
+          });
+        }
+        return out;
+      }
+      throw new Error(`rows() not implemented for ${kind}`);
     }
 
     // One word's rows of a kind (by seq and word_index), resolved; a card looks up one word.
     async word(kind, text, div, seq, index) {
-      const raw = await this.raw(kind, text, div);
-      if (!raw) return [];
-      const out = [];
-      for (const r of raw) if (r[0] === seq && r[1] === index) out.push(await this.full(kind, text, div, r));
-      return out;
+      const p = await this.raw(kind, text, div);
+      if (!p) return [];
+      const dseq = p[0], wis = p[1];
+      const hits = [];
+      let cur = 0;
+      for (let i = 0; i < dseq.length; i++) {
+        cur += dseq[i];
+        if (cur === seq && wis[i] === index) hits.push(i);
+      }
+      if (!hits.length) return [];
+      if (kind === "words") {
+        const [, , strongs, mids, lids] = p;
+        const out = [];
+        for (const i of hits) {
+          const [lemma, gloss] = await this.dict("words.lemma", lids[i]);
+          out.push({
+            seq, word_index: index, strongs: strongs[i],
+            morph: await this.dict("words.morph", mids[i]),
+            lemma, gloss,
+          });
+        }
+        return out;
+      }
+      if (kind === "treebank") {
+        const [, , partsSp, lids, pids, rids, hids, matches, formsSp] = p;
+        const parts = unsparse(partsSp), forms = unsparse(formsSp);
+        const mnames = (await this.meta()).match_names;
+        let segWord = undefined;
+        const out = [];
+        for (const i of hits) {
+          let form = forms?.has(i) ? forms.get(i) : null;
+          if (form === null) {
+            if (segWord === undefined) {
+              const seg = await this.segment(text, div, seq);
+              segWord = seg ? pySplit(seg.content)[index] ?? null : null;
+            }
+            form = segWord;
+          }
+          out.push({
+            seq, word_index: index,
+            part: parts?.get(i) ?? 0,
+            lemma: await this.dict("treebank.lemma", lids[i]),
+            postag: await this.dict("treebank.postag", pids[i]),
+            relation: await this.dict("treebank.relation", rids[i]),
+            head: await this.dict("treebank.head", hids[i]),
+            form,
+            match: matches ? mnames[matches[i]] : null,
+          });
+        }
+        return out;
+      }
+      if (kind === "auto_words" || kind.startsWith("pw:")) {
+        const [, , lids, mids, alsoIds, altsSp] = p;
+        const alts = unsparse(altsSp);
+        const out = [];
+        for (const i of hits) {
+          const [lem, hwRaw, defRaw] = await this.dict("auto.lemma", lids[i]);
+          const hw = hwRaw === 0 ? lem : hwRaw;
+          const defn = defRaw === 0 ? (await this.lemma(lem))?.definition ?? null : defRaw;
+          const [pos, morph] = await this.dict("auto.morph", mids[i]);
+          const aid = alsoIds ? alsoIds[i] : 0;
+          const also = aid ? await this.dict("para.also", aid - 1) : null;
+          out.push({
+            seq, word_index: index, lemma: lem, headword: hw, definition: defn,
+            pos, morph, also, alt: alts?.get(i) ?? null,
+          });
+        }
+        return out;
+      }
+      if (kind === "paraphrase_links") {
+        const [, , dpseq, pis, ovSp] = p;
+        const ovs = unsparse(ovSp);
+        const paraToks = new Map();
+        for (const r of await this.rows("tr:paraphrase", text, div)) paraToks.set(r.seq, pySplit(r.content));
+        return hits.map((i) => {
+          const pseq = seq + dpseq[i], pi = pis[i];
+          const pw = ovs?.has(i) ? ovs.get(i) : (paraToks.get(pseq)?.[pi] ?? "");
+          return { seq, word_index: index, para_seq: pseq, para_index: pi, para_word: pw };
+        });
+      }
+      throw new Error(`word() not implemented for ${kind}`);
     }
 
     async segment(text, div, seq) {
-      const raw = await this.raw("segments", text, div);
-      const r = raw?.find((x) => x[0] === seq);
-      return r ? Object.fromEntries(CHUNK_COLUMNS.segments.map((c, i) => [c, r[i]])) : null;
+      const p = await this.raw("segments", text, div);
+      if (!p) return null;
+      const [dseq, refs, contents, speakers, paras] = p;
+      let cur = 0;
+      for (let i = 0; i < dseq.length; i++) {
+        cur += dseq[i];
+        if (cur === seq) {
+          return {
+            seq, ref: refs[i], content: contents[i],
+            speaker: speakers ? speakers[i] : null,
+            para: paras ? paras[i] : 0,
+          };
+        }
+      }
+      return null;
     }
 
     // Whether a text has chunks of a kind (any book).
     async has(kind, text) {
       const key = `${kind}\u0000${text}`;
       if (!this.present.has(key)) {
-        const f = this.file;
-        const e = await f.seek(f.tables.sqlite_autoindex_chunks_1.root, [kind, text]);
-        this.present.set(key, !!e && e[0] === kind && e[1] === text);
+        this.present.set(key, await this.backend.hasChunk(kind, text));
       }
       return this.present.get(key);
     }
@@ -178,7 +498,6 @@
   const PERIOD_LABELS = { classical: "Classical", bible: "Biblical", homer: "Homeric" };
   // A word as the Suda's headwords are looked up (import_suda.py's suda_key): small letters,
   // grave as acute, σ for ς, only letters and their marks.
-  const SUDA_SHOWN = 3;
   function sudaKey(word) {
     const s = word.toLowerCase().normalize("NFD").replace(/\u0300/g, "\u0301");
     return [...s].filter((c) => /[\p{L}\p{M}]/u.test(c)).join("").replace(/ς/g, "σ").normalize("NFC");
@@ -372,7 +691,7 @@
         const span = fa !== fb ? { from: fa, to: fb } : {};
         const list = (notes[r.source] ??= []);
         if (r.parts) {
-          list.push({ parts: JSON.parse(r.parts), ...span });
+          list.push({ parts: r.parts, ...span });
         } else {
           const m = LEMMA.exec(r.body);
           list.push({ lemma: m ? m[1].trim() : null, text: m ? m[2] : r.body, ...span });
@@ -557,51 +876,26 @@
     async parawordJson(slug, n, lang, seq, index) {
       const auto = await this.automaticParsing(slug, n, seq, index, lang);
       if (!auto) return null;
-      const row = (await this.db.rows("translations", slug, n)).find((r) => r.seq === seq && r.lang === lang)
+      const row = (await this.db.rows(`tr:${lang}`, slug, n)).find((r) => r.seq === seq)
         ?? (await this.db.rows("translation_passages", slug, n)).find((r) => r.seq_from === seq && r.lang === lang);
       const word = row && pySplit(row.content)[index];
       return word ? this.completeCard({ word, tokens: [auto] }, slug, PARAPHRASE_PERIOD) : null;
     }
 
     async completeCard(card, slug, period = null) {
-      const tables = this.db.file.tables;
-      period ??= card?.tokens?.length && tables.text_periods ? (await this.db.byKey("text_periods", [slug]))?.period : null;
+      period ??= card?.tokens?.length ? (await this.db.meta()).text_periods?.[slug] ?? null : null;
       for (const token of card?.tokens ?? []) {
         const form = token._lemma;
         delete token._lemma;
-        const ref = tables.lemma_forms && form != null ? await this.db.byKey("lemma_forms", [form]) : null;
-        const lemma = ref && await this.db.byKey("lemmas", [ref.lemma]);
+        const lemma = form != null ? await this.db.lemma(form) : null;
         if (lemma) {
           token.references = { lemma: lemma.lemma, n: lemma.n };
-          if (period) {
-            const notes = tables.lemma_notes ? await this.db.byKey("lemma_notes", [lemma.id]) : null;
-            composeDefinition(token, period, lemma.definition, notes);
-          }
+          if (period) composeDefinition(token, period, lemma.definition, lemma.notes);
         }
-        if (tables.suda_keys) {
-          const suda = await this.sudaEntries(card.tokens.length === 1 ? card.word : null, lemma?.lemma);
-          if (suda.length) token.suda = suda;
-        }
+        const suda = await this.db.sudaEntries(card.tokens.length === 1 ? card.word : null, lemma?.lemma);
+        if (suda.length) token.suda = suda;
       }
       return card;
-    }
-
-    // The Suda's entries on a word, as the server's suda_entries: on the word as printed
-    // first, then on its lemma.
-    async sudaEntries(word, lemma) {
-      const found = [], seen = new Set();
-      for (const [key, form] of [[word && sudaKey(word), true], [lemma && sudaKey(lemma), false]]) {
-        if (!key) continue;
-        const row = await this.db.byKey("suda_keys", [key]);
-        for (const id of row ? row.entries.split(",").map(Number) : []) {
-          if (seen.has(id)) continue;
-          seen.add(id);
-          const e = await this.db.byKey("suda", [id]);
-          found.push({ adler: e.adler, headword: e.headword, greek: e.greek, english: e.english ?? null,
-                       translator: e.translator ?? null, ...(form ? { form: true } : {}) });
-        }
-      }
-      return found.slice(0, SUDA_SHOWN);
     }
 
     // A word's card, but each token's lemma as its parsing table spells it (_lemma), not
@@ -647,7 +941,7 @@
       }
       let strongs = row.strongs;
       const morph = row.morph;
-      const lex = strongs == null ? null : await this.db.byKey("lexicon", [strongs]);
+      const lex = strongs == null ? null : await this.db.lexicon(strongs);
       let lemma = lex?.lemma ?? null, glossW = lex?.gloss ?? null, definition = lex?.definition ?? null;
       const ownLemma = row.lemma, ownGloss = row.gloss;
       const indexed = truthy(ownLemma) ? ownLemma : lemma;  // (as the lemma index has it)
@@ -674,8 +968,7 @@
     }
 
     async lemmaDef(lemma) {
-      if (lemma == null) return null;
-      return (await this.db.byKey("lemma_defs", [lemma]))?.definition ?? null;
+      return this.db.lemmaDef(lemma);
     }
 
     async paraphraseWord(slug, n, seq, index) {
@@ -686,25 +979,16 @@
     }
 
     async automaticParsing(slug, n, seq, index, lang = null) {  // (lang: a paraphrase's word)
-      const r = lang ? (await this.db.word("para_words", slug, n, seq, index)).find((x) => x.lang === lang)
-        : (await this.db.word("auto_words", slug, n, seq, index))[0];
+      const r = (await this.db.word(lang ? `pw:${lang}` : "auto_words", slug, n, seq, index))[0];
       if (!r) return null;
-      let note = "Automatic parsing (may be wrong).";
-      // The other readings the lemmatiser thinks worth showing, each in full (a compact file
-      // made before them hasn't the column).
-      const others = (truthy(r.also) ? JSON.parse(r.also) : []).map((a) => ({
-        lemma: truthy(a.headword) ? a.headword : rstripDigits(a.lemma ?? ""),
-        definition: a.definition ?? null,
-        morph: morpheusMorph(null, a.morph ?? []),
+      const others = (r.also ?? []).map(([lemma, definition, morph]) => ({
+        lemma,
+        definition: definition ?? null,
+        morph: morpheusMorph(null, morph ?? []),
       }));
-      const other = rstripDigits(r.alternative ?? "");
-      if (r.checked) {
-        // (the reading chosen by hand)
-      } else if (others.length) {
-        note = "Automatic parsing, uncertain.";
-      } else if (r.confidence != null && r.confidence < 0.6 && other && other !== rstripDigits(r.lemma)) {
-        note = `Automatic parsing, uncertain: perhaps ${other}.`;
-      }
+      let note = "Automatic parsing (may be wrong).";
+      if (others.length) note = "Automatic parsing, uncertain.";
+      else if (r.alt) note = `Automatic parsing, uncertain: perhaps ${r.alt}.`;
       return {
         form: null,
         lemma: truthy(r.headword) ? r.headword : rstripDigits(r.lemma),
@@ -940,7 +1224,9 @@
     return out;
   }
 
+  root.SqliteBackend = SqliteBackend;
+  root.IdbBackend = IdbBackend;
   root.CompactLibrary = CompactLibrary;
   root.LocalApi = LocalApi;
-  if (typeof module !== "undefined") module.exports = { CompactLibrary, LocalApi };
+  if (typeof module !== "undefined") module.exports = { SqliteBackend, IdbBackend, CompactLibrary, LocalApi };
 })(typeof self !== "undefined" ? self : globalThis);

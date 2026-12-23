@@ -26,17 +26,19 @@ and when each line (verse) or sentence (prose) is spoken, built by
 `library.py`. It is kept apart so that rebuilding `library.sqlite` leaves the other
 texts' timings alone (realign after a rebuild that changes a text). It stays out of git.
 
-`library_compact.sqlite` is both of them in one file, a fifth of the size, for an app to
-keep on the device (the server reads the full ones): the same rows, a book's rows of each
-kind in one compressed chunk, and what repeats from word to word (lemmas, morphology codes)
-stored once. `scripts/compact_library.py` writes it from the full databases and checks it
-(it restores them from it and compares every row, and the API's JSON for a sample);
-`scripts/compact_read.py` reads it, or writes the full databases back from it. Its
-docstring describes the format. It stays out of git. The server hands it out at
-`/api/compact` (its version in `X-Version`: the start of the SHA-256 of what it holds,
-so the same library built anywhere has the same); the reader keeps it, where asked, as
-the whole library on the device (`web/local/`: the service worker then makes the API's
-books, cards and notes from it), and the Android app comes with it (`mobile/README.md`).
+`library_compact.sqlite` is both of them in one file, under a tenth of the size, for an
+app to keep on the device (the server reads the full ones): size-bucketed columnar chunks
+(with translations and paraphrase parsing split by language, delta-encoded indices and
+timings, and redundant/server-only fields omitted), plus block-compressed lookup tables for
+the dictionaries, lemmas, lexicon and Suda. `scripts/compact_library.py` writes it from the
+full databases and checks it (running the actual JS reader via Node and comparing its API
+JSON against `scripts/serve.py` across every route); `scripts/compact_read.py` is the
+Python reading side of its format. Its docstring describes the format. It stays out of git.
+The server hands it out at `/api/compact` (its version in `X-Version`: the start of the
+SHA-256 of what it holds, so the same library built anywhere has the same); the reader keeps
+it, where asked, as the whole library on the device (`web/local/`: the service worker then
+makes the API's books, cards and notes from it), and the Android app comes with it
+(`mobile/README.md`).
 
 ## Rebuilding
 

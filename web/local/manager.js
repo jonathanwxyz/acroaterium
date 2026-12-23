@@ -1,32 +1,33 @@
-// The whole library kept on this device, to read offline: the compact library's file
-// (data/library_compact.sqlite, served at /api/compact), from which the service worker
-// makes the API's books, word cards and notes (sw.js, local/library.js). On a website it's
-// kept when asked for (the library's "Keep the whole library on this device"); in the app,
-// always, from the copy the app comes with (/__app/…, served by the app itself) where it's
-// the server's version or the server is out of reach.
+// The whole library kept on this device, to read offline: unpacked from the compact
+// library (data/library_compact.sqlite, served at /api/compact, or bundled in the Android
+// app at /__app/library-compact.sqlite) into IndexedDB (local/idb.js), from which the
+// service worker makes the API's books, word cards and notes (sw.js, local/library.js).
 //
-// It's kept in the cache "local-library", as the service worker reads it: the file in 8 MB
-// pieces at /__local/<version>/<k> (fetched by byte range, so a download cut short goes on
-// where it stopped), its record at /__local/meta once it's whole, and the sizes of the
-// server's recordings (/api/compact/sizes) at /__local/sizes. Its version is the server's
-// X-Version (compact_library.py: the same library built anywhere has the same, though its
-// bytes and size may differ): when the server's changes, it's fetched anew.
+// Subsequent updates are incremental: /api/compact/manifest (~20 KB gzipped) lists the
+// content hash of every blob and chunk; only changed/added items are fetched in batched
+// binary streams from /api/compact/items and committed atomically into IndexedDB. When
+// more than 65% of the library changed (e.g. a major repack), a full download is used.
+//
+// Cache Storage "local-library" keeps only tiny metadata (/__local/meta for offline.js,
+// /__local/sizes for recording sizes) plus temporary 8 MB pieces during a resumable
+// first-time download (deleted once unpacked into IndexedDB).
 //
 // Loaded by the library page only where it's in use (home.js).
 window.localLibrary = (() => {
   const CACHE = "local-library", PIECE = 8 << 20, FLAG = "localLibrary";
   const META = "/__local/meta", PENDING = "/__local/pending", SIZES = "/__local/sizes";
   const pieceKey = (version, k) => `/__local/${version}/${k}`;
+  const BATCH_BYTES = 4 << 20;  // max bytes requested per /api/compact/items batch
+  const FULL_THRESHOLD = 0.65;  // fall back to full download if delta exceeds 65% of DB
   const inApp = !!window.nativeApp;
   const listeners = new Set();
+  const utf8 = new TextDecoder();
   let status = { state: "none" };  // none | checking | running {have, size} | ready {size} | failed {error}
   const tell = (s) => { status = s; listeners.forEach((f) => f(s)); };
 
-  const open = () => caches.open(CACHE);
-  // (Looked up without opening the cache: opening it would make it, empty, once let go of.)
-  const read = async (key) => (await caches.match(key, { cacheName: CACHE }))?.json() ?? null;
-  const write = async (key, value) => (await open()).put(key, Response.json(value));
-  // The service worker opens the file anew (or lets it go).
+  const openCache = () => caches.open(CACHE);
+  const readCache = async (key) => (await caches.match(key, { cacheName: CACHE }))?.json() ?? null;
+  const writeCache = async (key, value) => (await openCache()).put(key, Response.json(value));
   const notify = () => navigator.serviceWorker?.ready.then((r) => r.active?.postMessage({ type: "local-library" })).catch(() => {});
 
   const enabled = () => {
@@ -34,6 +35,26 @@ window.localLibrary = (() => {
     try { return localStorage.getItem(FLAG) === "1"; } catch { return false; }
   };
   const setEnabled = (on) => { try { on ? localStorage.setItem(FLAG, "1") : localStorage.removeItem(FLAG); } catch {} };
+
+  // Dynamically load a sibling script (local/idb.js, local/sqlite.js) once.
+  const loaded = new Map();
+  function loadScript(src) {
+    if (!loaded.has(src)) {
+      loaded.set(src, new Promise((ok, fail) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.onload = ok;
+        s.onerror = () => { loaded.delete(src); fail(new Error(`failed to load ${src}`)); };
+        document.head.append(s);
+      }));
+    }
+    return loaded.get(src);
+  }
+
+  async function openStore() {
+    if (!window.LocalStore) await loadScript("local/idb.js");
+    return window.LocalStore.open();
+  }
 
   // The server's version and size (null: out of reach).
   async function serverVersion() {
@@ -43,6 +64,7 @@ window.localLibrary = (() => {
       return { version: r.headers.get("X-Version"), size: Number(r.headers.get("Content-Length")) };
     } catch { return null; }
   }
+
   // The app's own copy ({version, size}; null: none, or not the app).
   async function bundled() {
     if (!inApp) return null;
@@ -55,16 +77,95 @@ window.localLibrary = (() => {
   async function refreshSizes() {
     try {
       const r = await fetch("/api/compact/sizes", { cache: "no-store", signal: AbortSignal.timeout(15000) });
-      if (r.ok) await write(SIZES, await r.json());
+      if (r.ok) await writeCache(SIZES, await r.json());
     } catch {}
   }
 
-  // Fetch a version of the file into its pieces, from the server by byte range (resuming
-  // where a download stopped), or all at once from the app's copy.
-  async function fetchFile({ version, size }, source) {
-    const cache = await open();
+  // Delete all temporary / legacy SQLite pieces in Cache Storage (keeping /__local/meta & sizes).
+  async function purgePieces() {
+    if (!(await caches.has(CACHE))) return;
+    const cache = await openCache();
+    await cache.delete(PENDING);
+    for (const req of await cache.keys()) {
+      if (/\/__local\/[0-9a-f]+\/\d+$/.test(req.url)) await cache.delete(req);
+    }
+  }
+
+  // Unpack a v2 SQLite compact file (given readAt(at, len) and size) into IndexedDB.
+  async function unpackSqliteIntoStore(store, readAt, size, version) {
+    if (!window.SqliteFile) await loadScript("local/sqlite.js");
+    const file = await window.SqliteFile.open(readAt, size);
+    if (!file.tables.blobs || !file.tables.chunks) throw new Error("unexpected compact library format");
+    await store.clearAll();
+    const manifestBlobs = {};
+    const manifestChunks = {};
+    let bBatch = [], cBatch = [];
+    const flush = async () => {
+      if (!bBatch.length && !cBatch.length) return;
+      await store.putItems(bBatch, cBatch);
+      bBatch = [];
+      cBatch = [];
+    };
+    for await (const [, r] of file.scan(file.tables.blobs.root)) {
+      const [key, hash, data] = r;
+      manifestBlobs[key] = hash;
+      bBatch.push({ key, data: data.slice() });
+      if (bBatch.length >= 150) await flush();
+    }
+    for await (const [, r] of file.scan(file.tables.chunks.root)) {
+      const [kind, text, div_end, hash, rows] = r;
+      manifestChunks[`${kind}\u0000${text}\u0000${div_end}`] = hash;
+      cBatch.push({ kind, text, div_end, rows: rows.slice() });
+      if (cBatch.length >= 150) await flush();
+    }
+    await flush();
+    const state = { version, size, store: "idb", done: true };
+    await store.commitUpdate({ manifest: { blobs: manifestBlobs, chunks: manifestChunks }, state });
+    await writeCache(META, state);
+    await purgePieces();
+    notify();
+  }
+
+  // Full download (from the app's bundled file, or resumable 8 MB byte-ranges from server)
+  // followed by unpacking into IndexedDB.
+  async function fullInstall(store, { version, size }, source) {
+    if (source === "app") {
+      tell({ state: "running", have: 0, size });
+      const r = await fetch("/__app/library-compact.sqlite", { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const pieces = Math.ceil(size / PIECE);
+      const bufs = [];
+      const reader = r.body.getReader();
+      let k = 0, buf = new Uint8Array(Math.min(PIECE, size)), at = 0, have = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        for (let off = 0; off < value.length;) {
+          const n = Math.min(value.length - off, buf.length - at);
+          buf.set(value.subarray(off, off + n), at);
+          at += n; off += n; have += n;
+          if (at === buf.length) {
+            bufs.push(buf);
+            tell({ state: "running", have: Math.min(size, have), size });
+            k++; at = 0;
+            if (k < pieces) buf = new Uint8Array(Math.min(PIECE, size - k * PIECE));
+            else if (off < value.length) throw new Error("the app's copy of the library is longer than it says");
+          }
+        }
+      }
+      if (k !== pieces) throw new Error("the app's copy of the library is incomplete");
+      const readAt = async (pos, len) => {
+        const idx = Math.floor(pos / PIECE), from = pos - idx * PIECE;
+        return bufs[idx].subarray(from, from + len);
+      };
+      await unpackSqliteIntoStore(store, readAt, size, version);
+      return;
+    }
+
+    // Resumable 8 MB byte-range download from /api/compact into temporary Cache Storage pieces.
+    const cache = await openCache();
     const pieces = Math.ceil(size / PIECE);
-    await write(PENDING, { version, size, piece: PIECE, pieces });
+    await writeCache(PENDING, { version, size, piece: PIECE, pieces });
     let have = 0;
     const missing = [];
     for (let k = 0; k < pieces; k++) {
@@ -72,56 +173,138 @@ window.localLibrary = (() => {
       else missing.push(k);
     }
     tell({ state: "running", have, size });
-    if (source === "app") {
-      // (Its copy, streamed, cut into pieces as it comes.)
-      const r = await fetch("/__app/library-compact.sqlite", { cache: "no-store" });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const reader = r.body.getReader();
-      let k = 0, buf = new Uint8Array(Math.min(PIECE, size)), at = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        for (let off = 0; off < value.length;) {
-          const n = Math.min(value.length - off, buf.length - at);
-          buf.set(value.subarray(off, off + n), at);
-          at += n; off += n;
-          if (at === buf.length) {
-            await cache.put(pieceKey(version, k), new Response(buf));
-            have = Math.min(size, (k + 1) * PIECE);
-            tell({ state: "running", have, size });
-            k++;
-            at = 0;
-            if (k < pieces) buf = new Uint8Array(Math.min(PIECE, size - k * PIECE));
-            else if (off < value.length) throw new Error("the app's copy of the library is longer than it says");
-          }
-        }
-      }
-      if (k !== pieces) throw new Error("the app's copy of the library is incomplete");
-      return;
-    }
     for (const k of missing) {
       const from = k * PIECE, to = Math.min(size, from + PIECE) - 1;
       const r = await fetch("/api/compact", { headers: { Range: `bytes=${from}-${to}` }, cache: "no-store" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      if (r.headers.get("X-Version") !== version) throw new Error("changed");  // (the server's changed meanwhile)
+      if (r.headers.get("X-Version") !== version) throw new Error("changed");
       const blob = await r.blob();
       if (blob.size !== to - from + 1) throw new Error("the server sent the wrong part of the library");
       await cache.put(pieceKey(version, k), new Response(blob));
       have += blob.size;
       tell({ state: "running", have, size });
     }
+    const saved = await Promise.all(Array.from({ length: pieces },
+      async (_, k) => (await cache.match(pieceKey(version, k)))?.blob()));
+    if (saved.some((b) => !b)) throw new Error("a downloaded piece is missing");
+    const readAt = async (pos, len) => {
+      const idx = Math.floor(pos / PIECE), from = pos - idx * PIECE;
+      return new Uint8Array(await saved[idx].slice(from, from + len).arrayBuffer());
+    };
+    await unpackSqliteIntoStore(store, readAt, size, version);
   }
 
-  // The new version whole: recorded, the old one's pieces let go, the service worker told.
-  async function finish({ version, size }) {
-    const cache = await open();
-    await write(META, { version, size, piece: PIECE, pieces: Math.ceil(size / PIECE), done: true });
-    await cache.delete(PENDING);
-    for (const req of await cache.keys()) {
-      const m = new URL(req.url).pathname.match(/^\/__local\/([0-9a-f]+)\/\d+$/);
-      if (m && m[1] !== version) await cache.delete(req);
+  // Parse the length-prefixed binary stream from POST /api/compact/items.
+  function parseItemsBuffer(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const blobs = [], chunks = [];
+    let p = 0;
+    while (p < bytes.length) {
+      const hlen = view.getUint32(p); p += 4;
+      const hdr = JSON.parse(utf8.decode(bytes.subarray(p, p + hlen))); p += hlen;
+      const dlen = view.getUint32(p); p += 4;
+      const data = bytes.slice(p, p + dlen); p += dlen;
+      if (hdr[0] === "b") blobs.push({ key: hdr[1], hash: hdr[2], data });
+      else chunks.push({ kind: hdr[1], text: hdr[2], div_end: hdr[3], hash: hdr[4], rows: data });
     }
+    return { blobs, chunks };
+  }
+
+  // Incremental update: diff /api/compact/manifest against IndexedDB manifest, fetch only
+  // changed blobs/chunks in ~4 MB batches, and commit atomically. Returns false if a full
+  // download should be used instead.
+  async function incrementalUpdate(store, localManifest) {
+    const mr = await fetch("/api/compact/manifest", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (!mr.ok) return false;
+    const srv = await mr.json();
+    const curBlobs = localManifest.blobs ?? {};
+    const curChunks = localManifest.chunks ?? {};
+
+    const srvBlobKeys = new Set();
+    const needBlobs = [];
+    let deltaBytes = 0;
+    for (const [k, h, sz] of srv.blobs) {
+      srvBlobKeys.add(k);
+      if (curBlobs[k] !== h) { needBlobs.push([k, sz]); deltaBytes += sz; }
+    }
+    const delBlobs = Object.keys(curBlobs).filter((k) => !srvBlobKeys.has(k));
+
+    const srvChunkKeys = new Set();
+    const needChunks = [];
+    for (const [kind, text, divEnd, h, sz] of srv.chunks) {
+      const ck = `${kind}\u0000${text}\u0000${divEnd}`;
+      srvChunkKeys.add(ck);
+      if (curChunks[ck] !== h) { needChunks.push([kind, text, divEnd, sz]); deltaBytes += sz; }
+    }
+    const delChunks = [];
+    for (const ck of Object.keys(curChunks)) {
+      if (!srvChunkKeys.has(ck)) {
+        const [kind, text, divEnd] = ck.split("\u0000");
+        delChunks.push([kind, text, Number(divEnd)]);
+      }
+    }
+
+    if (deltaBytes > srv.size * FULL_THRESHOLD) return false;
+
+    const newBlobs = [], newChunks = [];
+    if (deltaBytes > 0) {
+      // Group requests into ~4 MB batches.
+      const batches = [];
+      let cur = { blobs: [], chunks: [], bytes: 0 };
+      const pushBatch = () => { if (cur.blobs.length || cur.chunks.length) batches.push(cur); cur = { blobs: [], chunks: [], bytes: 0 }; };
+      for (const [k, sz] of needBlobs) {
+        if (cur.bytes && cur.bytes + sz > BATCH_BYTES) pushBatch();
+        cur.blobs.push(k); cur.bytes += sz;
+      }
+      for (const [kind, text, divEnd, sz] of needChunks) {
+        if (cur.bytes && cur.bytes + sz > BATCH_BYTES) pushBatch();
+        cur.chunks.push([kind, text, divEnd]); cur.bytes += sz;
+      }
+      pushBatch();
+
+      let have = 0;
+      tell({ state: "running", have: 0, size: deltaBytes });
+      for (const batch of batches) {
+        const r = await fetch("/api/compact/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ version: srv.version, blobs: batch.blobs, chunks: batch.chunks }),
+          cache: "no-store",
+        });
+        if (r.status === 409) throw new Error("changed");
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const total = Number(r.headers.get("Content-Length")) || batch.bytes;
+        const reader = r.body.getReader();
+        const parts = [];
+        let got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value);
+          got += value.length;
+          tell({ state: "running", have: Math.min(deltaBytes, have + got), size: deltaBytes });
+        }
+        const joined = new Uint8Array(got);
+        let at = 0;
+        for (const p of parts) { joined.set(p, at); at += p.length; }
+        const parsed = parseItemsBuffer(joined);
+        for (const b of parsed.blobs) newBlobs.push({ key: b.key, data: b.data });
+        for (const c of parsed.chunks) newChunks.push({ kind: c.kind, text: c.text, div_end: c.div_end, rows: c.rows });
+        have += batch.bytes;
+        tell({ state: "running", have: Math.min(deltaBytes, have), size: deltaBytes });
+      }
+    }
+
+    const nextManifest = {
+      blobs: Object.fromEntries(srv.blobs.map(([k, h]) => [k, h])),
+      chunks: Object.fromEntries(srv.chunks.map(([kind, text, divEnd, h]) => [`${kind}\u0000${text}\u0000${divEnd}`, h])),
+    };
+    const state = { version: srv.version, size: srv.size, store: "idb", done: true };
+    await store.commitUpdate({ blobs: newBlobs, chunks: newChunks, delBlobs, delChunks, manifest: nextManifest, state });
+    await writeCache(META, state);
+    await purgePieces();
     notify();
+    return state;
   }
 
   // Bring the library on this device up to the server's (or, out of reach, to the app's own
@@ -130,73 +313,99 @@ window.localLibrary = (() => {
   function check() {
     if (!enabled()) return Promise.resolve();
     running ??= (async () => {
+      let store = null;
       const work = async () => {
-        let meta = await read(META);
-        tell(meta?.done ? { state: "ready", size: meta.size } : { state: "checking" });
+        store = await openStore();
+        let state = await store.getMeta("state");
+        tell(state?.done ? { state: "ready", size: state.size } : { state: "checking" });
         const [server, app] = await Promise.all([serverVersion(), bundled()]);
-        // (The app's own copy first, where there's none yet: readable at once, and offline.)
-        if (!meta?.done && app) {
-          await fetchFile(app, "app");
-          await finish(app);
-          meta = { ...app, done: true };
-          tell({ state: "ready", size: app.size });
+
+        // The app's bundled copy first, where there's nothing in IndexedDB yet.
+        if (!state?.done && app) {
+          await fullInstall(store, app, "app");
+          state = await store.getMeta("state");
+          tell({ state: "ready", size: state.size });
         }
         if (server) {
           await refreshSizes();
           notify();
         }
-        if (!server || meta?.version === server.version) {
-          tell(meta?.done ? { state: "ready", size: meta.size } : { state: "none" });
+        if (!server || state?.version === server.version) {
+          tell(state?.done ? { state: "ready", size: state.size } : { state: "none" });
           return;
         }
-        // (The app's copy where it's that version: by its own size, maybe not the server's.)
-        const source = app && app.version === server.version ? "app" : "server";
-        const want = { ...(source === "app" ? app : server) };
+
+        // If the app's bundled copy already matches the server's version, install from app.
+        if (app && app.version === server.version) {
+          await fullInstall(store, app, "app");
+          state = await store.getMeta("state");
+          tell({ state: "ready", size: state.size });
+          return;
+        }
+
+        // Update from server: incremental if we already have a complete IndexedDB store.
+        let want = { ...server };
         for (let tries = 0; ; tries++) {
           try {
-            await fetchFile(want, source);
+            const localManifest = state?.done ? await store.getMeta("manifest") : null;
+            if (localManifest) {
+              const updated = await incrementalUpdate(store, localManifest);
+              if (updated) {
+                state = updated;
+                break;
+              }
+            }
+            await fullInstall(store, want, "server");
+            state = await store.getMeta("state");
             break;
           } catch (err) {
-            if (err.message === "changed" && tries < 2) {  // (a new version came: that one)
+            if (err.message === "changed" && tries < 2) {
               const now = await serverVersion();
-              if (now) { Object.assign(want, now); continue; }
+              if (now) { want = now; continue; }
             }
             throw err;
           }
         }
-        await finish(want);
-        tell({ state: "ready", size: want.size });
+        tell({ state: "ready", size: state.size });
       };
       try {
         await (navigator.locks ? navigator.locks.request("local-library", work) : work());
       } catch (err) {
-        const meta = await read(META).catch(() => null);
-        tell(meta?.done ? { state: "ready", size: meta.size } : { state: "failed", error: String(err.message ?? err) });
+        const s = store ? await store.getMeta("state").catch(() => null) : null;
+        tell(s?.done ? { state: "ready", size: s.size } : { state: "failed", error: String(err.message ?? err) });
       } finally {
+        store?.close();
         running = null;
       }
     })();
     return running;
   }
 
-  // Asked for (the website): kept from now on.
   function start() {
     setEnabled(true);
     return check();
   }
 
-  // Let go of: the file and its record (not in the app, whose library comes with it).
   async function remove() {
     if (inApp) return;
     setEnabled(false);
+    try {
+      const store = await openStore();
+      await store.clearAll();
+      store.close();
+    } catch {}
     await caches.delete(CACHE);
     notify();
+    if (window.LocalStore) await window.LocalStore.drop().catch(() => {});
     tell({ state: "none" });
   }
 
-  // Whether the library on this device is whole (offline.js: a book's pages then needn't
-  // be saved with its recording).
-  const ready = async () => !!(await read(META).catch(() => null))?.done;
+  const ready = async () => {
+    try {
+      const meta = await readCache(META);
+      return !!meta?.done;
+    } catch { return false; }
+  };
 
   return { check, start, remove, ready, enabled, inApp, status: () => status, onChange: (f) => listeners.add(f) };
 })();

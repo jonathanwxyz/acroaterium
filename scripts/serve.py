@@ -94,6 +94,7 @@ import xml.etree.ElementTree as ElementTree
 import json
 import mimetypes
 import re
+import struct
 import urllib.parse
 import urllib.request
 import sqlite3
@@ -191,6 +192,7 @@ def recording_sizes():
 
 
 _compact_version = {}  # (size, mtime) -> the compact library's version
+_compact_manifest = {}  # (size, mtime) -> manifest dict
 
 
 def compact_version():
@@ -214,6 +216,83 @@ def compact_version():
         _compact_version.clear()
         _compact_version[key] = digest.hexdigest()[:16]
     return _compact_version[key]
+
+
+def compact_manifest():
+    """The compact library's item hashes and compressed sizes, for incremental updates."""
+    if not LIBRARY_COMPACT.is_file():
+        return None
+    st = LIBRARY_COMPACT.stat()
+    key = (st.st_size, st.st_mtime_ns)
+    if key not in _compact_manifest:
+        con = sqlite3.connect(f"file:{LIBRARY_COMPACT}?mode=ro", uri=True)
+        try:
+            blobs = [list(r) for r in con.execute("SELECT key, hash, length(data) FROM blobs ORDER BY key")]
+            chunks = [
+                list(r)
+                for r in con.execute(
+                    "SELECT kind, text, div_end, hash, length(rows) FROM chunks ORDER BY kind, text, div_end"
+                )
+            ]
+        except sqlite3.OperationalError:
+            return None
+        finally:
+            con.close()
+        _compact_manifest.clear()
+        _compact_manifest[key] = {"version": compact_version(), "size": st.st_size, "blobs": blobs, "chunks": chunks}
+    return _compact_manifest[key]
+
+
+def compact_items_body(req_bytes):
+    """Build a length-prefixed binary batch of requested blobs and chunks from the compact
+    library. Returns (status, version, body_bytes_or_none)."""
+    if not LIBRARY_COMPACT.is_file():
+        return HTTPStatus.NOT_FOUND, None, None
+    try:
+        req = json.loads(req_bytes.decode("utf-8"))
+        want_ver = req.get("version")
+        want_blobs = req.get("blobs") or []
+        want_chunks = req.get("chunks") or []
+        if not isinstance(want_blobs, list) or not isinstance(want_chunks, list):
+            return HTTPStatus.BAD_REQUEST, None, None
+    except Exception:
+        return HTTPStatus.BAD_REQUEST, None, None
+    version = compact_version()
+    if want_ver and want_ver != version:
+        return HTTPStatus.CONFLICT, version, None
+    con = sqlite3.connect(f"file:{LIBRARY_COMPACT}?mode=ro", uri=True)
+    out = bytearray()
+    try:
+        for k in want_blobs:
+            row = con.execute("SELECT hash, data FROM blobs WHERE key = ?", (k,)).fetchone()
+            if not row:
+                return HTTPStatus.CONFLICT, version, None
+            hdr = json.dumps(["b", k, row[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            out.extend(struct.pack(">I", len(hdr)))
+            out.extend(hdr)
+            out.extend(struct.pack(">I", len(row[1])))
+            out.extend(row[1])
+        for item in want_chunks:
+            kind, text, div_end = item
+            row = con.execute(
+                "SELECT hash, rows FROM chunks WHERE kind = ? AND text = ? AND div_end = ?",
+                (kind, text, int(div_end)),
+            ).fetchone()
+            if not row:
+                return HTTPStatus.CONFLICT, version, None
+            hdr = json.dumps(["c", kind, text, int(div_end), row[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            out.extend(struct.pack(">I", len(hdr)))
+            out.extend(hdr)
+            out.extend(struct.pack(">I", len(row[1])))
+            out.extend(row[1])
+    except Exception:
+        return HTTPStatus.BAD_REQUEST, version, None
+    finally:
+        con.close()
+    # Re-check version after reading so a concurrent rebuild never yields a mixed batch.
+    if compact_version() != version:
+        return HTTPStatus.CONFLICT, compact_version(), None
+    return HTTPStatus.OK, version, bytes(out)
 
 
 def library_json():
@@ -2558,6 +2637,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/compact":
             self.send_compact()
+        elif self.path == "/api/compact/manifest":
+            m = compact_manifest()
+            self.send_json(m, compress=True, extra={"Cache-Control": "no-cache", **({"X-Version": m["version"]} if m else {})})
         elif self.path == "/api/compact/sizes":
             self.send_json(recording_sizes())
         elif self.path == "/api/library":
@@ -2613,6 +2695,28 @@ class Handler(SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/compact/items":
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                return self.send_error(HTTPStatus.LENGTH_REQUIRED)
+            if not 0 < length <= 524288:
+                return self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            status, version, body = compact_items_body(self.rfile.read(length))
+            if status != HTTPStatus.OK:
+                self.send_response(status)
+                if version:
+                    self.send_header("X-Version", version)
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("X-Version", version)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         if self.path != "/api/usage":
             return self.send_error(HTTPStatus.NOT_FOUND)
         try:
@@ -2627,7 +2731,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(HTTPStatus.NO_CONTENT)
         self.end_headers()
 
-    def send_json(self, data, compress=False):
+    def send_json(self, data, compress=False, extra=None):
         if data is None:
             return self.send_error(HTTPStatus.NOT_FOUND)
         body = json.dumps(data, ensure_ascii=False, separators=(",", ":") if compress else None).encode()
@@ -2639,6 +2743,8 @@ class Handler(SimpleHTTPRequestHandler):
         if compress:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

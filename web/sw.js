@@ -17,16 +17,16 @@
 // pieces in a cache of its own. The API's books, word cards and notes are then made here,
 // from the file (local/library.js, reading only the pages it needs: local/sqlite.js),
 // before the network is asked; anything not made here, or failing, goes to the server.
-const VERSION = "v225";
+const VERSION = "v227";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
-importScripts(`local/sqlite.js?${VERSION}`, `local/library.js?${VERSION}`);
+importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
 const DATA = `data-${VERSION}`;
 const FONTS = "fonts";  // kept across versions
 const OFFLINE = "offline";  // downloaded texts' books (and their records), kept across versions
 const AUDIO = "audio";  // downloaded recordings, in pieces, kept across versions
-const LOCAL = "local-library";  // the whole library kept on this device (local/manager.js), kept across versions
-const SHELL_FILES = ["./", "index.html", "home.js", "read.html", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js",
+const LOCAL = "local-library";  // the whole library's metadata/sizes (local/manager.js), kept across versions
+const SHELL_FILES = ["./", "index.html", "home.js", "read.html", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/idb.js", "local/sqlite.js",
                      "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png", "icons/icon-32.png"];
 
 self.addEventListener("install", (e) => {
@@ -130,35 +130,33 @@ async function savedAudio(request) {
   return new Response(body, { status: partial ? 206 : 200, headers });
 }
 
-// The whole library on this device, as local/manager.js keeps it: its record at
-// /__local/meta ({version, size, piece, pieces, done}), the file's pieces at
-// /__local/<version>/<k>, and the sizes of the server's recordings at /__local/sizes.
-// Opened once (a page says when it changes), and read a block at a time from the pieces.
-let local = null;  // Promise of {version, api}, or of null: none kept
+// The whole library on this device, unpacked into IndexedDB by local/manager.js (local/idb.js),
+// with the server's recording sizes at /__local/sizes in Cache Storage. Opened once (a page
+// messages when it changes) and closed on reload/removal so IndexedDB updates never block.
+let local = null;  // Promise of {version, sizesKnown, store, api}, or of null: none kept
 function localLibrary() {
   local ??= (async () => {
-    if (!(await caches.has(LOCAL))) return null;
-    const cache = await caches.open(LOCAL);
-    const meta = await (await cache.match("/__local/meta"))?.json();
-    if (!meta?.done) return null;
-    const pieces = await Promise.all(Array.from({ length: meta.pieces },
-      async (_, k) => (await cache.match(`/__local/${meta.version}/${k}`))?.blob()));
-    if (pieces.some((b) => !b)) return null;
-    const readAt = async (at, length) => {  // (never across pieces: blocks divide a piece)
-      const k = Math.floor(at / meta.piece), from = at - k * meta.piece;
-      return new Uint8Array(await pieces[k].slice(from, from + length).arrayBuffer());
+    const store = await LocalStore.open();
+    const state = await store.getMeta("state");
+    if (!state?.done) { store.close(); return null; }
+    const sizes = (await caches.has(LOCAL))
+      ? await (await (await caches.open(LOCAL)).match("/__local/sizes"))?.json()
+      : null;
+    return {
+      version: state.version,
+      sizesKnown: !!sizes,
+      store,
+      api: new LocalApi(new CompactLibrary(new IdbBackend(store)), sizes),
     };
-    // (Not known yet, as when the app has just put its own copy here offline: which
-    // recordings the server has decides whether a book has audio, so then the server is
-    // asked first.)
-    const sizes = await (await cache.match("/__local/sizes"))?.json();
-    const file = await SqliteFile.open(readAt, meta.size);
-    return { version: meta.version, sizesKnown: !!sizes, api: new LocalApi(new CompactLibrary(file), sizes) };
   })().catch(() => null);
   return local;
 }
 self.addEventListener("message", (e) => {
-  if (e.data?.type === "local-library") local = null;  // (kept anew, or removed)
+  if (e.data?.type === "local-library") {
+    const prev = local;
+    local = null;
+    prev?.then((lib) => lib?.store?.close()).catch(() => {});
+  }
 });
 
 // The API: made here from the library on this device where it can be, else as before.
