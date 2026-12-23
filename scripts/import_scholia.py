@@ -46,6 +46,10 @@ SOURCE_ORDER = ["A", "A-int", "B", "B-rec", "T", "T-rec"]
 # "8. σφῶε]" (or "7a. …") inside a section: a scholion on a later line run into this one.
 RUN_ON = re.compile(r"(?:^|(?<=[\s\]·.,;]))(\d{1,3})[ab]?\. (?=[*∗⌈〈⟨(]*\s*[^\W\d])")
 
+# Initials the scan read twice (Π as ΙΠ, a rough breathing's capital doubled).
+MISREAD = {"ΙΠριάμου": "Πριάμου", "ΙΠρίαμος": "Πρίαμος", "ΙΠάριδος": "Πάριδος", "ΙΠραξαγόρας": "Πραξαγόρας",
+           "ΤΤυραννίων": "Τυραννίων", "ἝΕκτορος": "Ἕκτορος", "ὍΙμηρος": "Ὅμηρος"}
+
 
 def fetch():
     return ET.parse(fetch_cached(URL, RAW)).getroot()
@@ -75,6 +79,8 @@ def clean(text):
     text = unicodedata.normalize("NFC", text)
     text = re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", text)   # words hyphenated across lines
     text = re.sub(r"(?<=\S)-[ \t]+(?=[^\W\d])", "", text)  # … and where the break was a tag
+    for wrong, right in MISREAD.items():
+        text = text.replace(wrong, right)
     paras = (re.sub(r"\s+", " ", p).strip() for p in text.split(PARA))
     return [p.replace(" ]", "]") for p in paras if p]
 
