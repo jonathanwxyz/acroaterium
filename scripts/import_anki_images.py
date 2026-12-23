@@ -50,6 +50,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from greek import acute  # noqa: E402
 from import_shortdefs import matcher  # noqa: E402
 from library import lemma_key, search_key  # noqa: E402
 
@@ -143,10 +144,6 @@ def greek_word(text):
     if len(words) == 1:
         return words[0], None
     return None, "phrase" if words else "no Greek"
-
-
-def acute(s):
-    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", s).replace("̀", "́"))
 
 
 def no_accents(s):

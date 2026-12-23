@@ -65,48 +65,7 @@ def fetch():
 
 # ---------------------------------------------------------------- Beta Code
 
-BETA_LETTERS = dict(zip("abgdezhqiklmncoprstufxyw", "αβγδεζηθικλμνξοπρστυφχψω"))
-BETA_MARKS = {")": "̓", "(": "̔", "+": "̈", "/": "́", "\\": "̀",
-              "=": "͂", "|": "ͅ"}
-MARK_ORDER = ")(+/\\=|"  # breathing, diaeresis, accent, iota subscript (Unicode's order)
-BETA_PUNCT = {":": "·", "'": "’", "#": "ʹ"}
-
-
-def beta_to_unicode(text):
-    """Perseus Beta Code (mh=nin, *)axilleu/s) -> NFC polytonic Greek."""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == "*":  # capital: marks come between * and the letter
-            j = i + 1
-            while j < n and text[j] in BETA_MARKS:
-                j += 1
-            if j < n and text[j].lower() in BETA_LETTERS:
-                marks = sorted(text[i + 1:j], key=MARK_ORDER.index)
-                out.append(BETA_LETTERS[text[j].lower()].upper() + "".join(BETA_MARKS[m] for m in marks))
-                i = j + 1
-                continue
-            i += 1
-            continue
-        low = c.lower()
-        if low in BETA_LETTERS:
-            j = i + 1
-            while j < n and text[j] in BETA_MARKS:
-                j += 1
-            marks = sorted(text[i + 1:j], key=MARK_ORDER.index)
-            letter = BETA_LETTERS[low]
-            if low == "s":  # final sigma at a word's end; s1/s2 force medial/final
-                if j < n and text[j] in "123":
-                    letter = "ς" if text[j] == "2" else "σ"
-                    j += 1
-                elif j >= n or not text[j].isalpha():
-                    letter = "ς"
-            out.append(letter + "".join(BETA_MARKS[m] for m in marks))
-            i = j
-            continue
-        out.append(BETA_PUNCT.get(c, c))
-        i += 1
-    return unicodedata.normalize("NFC", "".join(out))
+from greek import BETA_LETTERS, BETA_MARKS, BETA_PUNCT, MARK_ORDER, beta_to_unicode  # noqa: E402, F401
 
 
 # ---------------------------------------------------------------- XML

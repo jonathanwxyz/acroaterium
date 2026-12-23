@@ -90,7 +90,6 @@ import contextlib
 import datetime
 import gzip
 import hashlib
-import html
 import json
 import mimetypes
 import re
@@ -104,8 +103,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import anki
-import headwords
-import homeric_forms
+import greek
 import import_suda
 import lectionary
 import lemma_definitions
@@ -113,6 +111,24 @@ import morph
 import morpheus
 import paraphrases
 import plans
+from anki import (
+    ANKI_LOCK,
+    HOMERIC_LABEL,
+    SENTENCE_REACH,
+    SENTENCE_STOP,
+    VERSE_PIECE,
+    anki_parts,
+    anki_query,
+    lemma_rows,
+    picture_of,
+    pictures_of,
+    place_label,
+    ref_key,
+    same_definition,
+    sentence_of,
+    verse_ranges,
+)
+from greek import search_key as search_spelling
 from lectionary import (
     HYMNS,
     HYMNS_TITLE,
@@ -1161,12 +1177,6 @@ def references_json(lemma, query):
             "within": within, "hits": hits, "offset": offset, "more": len(verses) > limit}
 
 
-def search_spelling(word):
-    """A word as the search has it: in small letters, without accents, breathings or other
-    marks, σ for ς (library.py's search_key)."""
-    return "".join(c for c in unicodedata.normalize("NFD", word.lower()) if not unicodedata.combining(c)).replace("ς", "σ")
-
-
 def lemma_periods(con, lemmas):
     """{lemma: {"periods": [[label, text], …], "register": "Homeric"}}: how the Bible and Homer use
     each lemma, as its flashcard has it (lemma_notes), and whether it's a Homeric word; for the
@@ -1456,501 +1466,22 @@ def plan_preview(query):
     return split and {**split, "days": len(split["portions"])}
 
 
-# Flashcards: the lemmas of part of the library as an Anki deck (scripts/anki.py), a note
-# per lemma, in the order first met, whose ids are the lemma's own, so that decks made from
-# one text after another add only the lemmas not had before.
-VERSE_PIECE = re.compile(r"(?:(\d+)[:.])?(\d+[a-z]*)(?:[ \t]*[-–][ \t]*(?:(\d+)[:.])?(\d+[a-z]*))?")
-SENTENCE_STOP = ".;\u037e·\u0387!?"
-SENTENCE_REACH = 30  # (words either side of a word, at most, of its sentence on a card)
-
-
-def ref_key(ref):
-    """(number, letters) of a ref ("12a": (12, "a")), or None for one that isn't numbered."""
-    m = re.fullmatch(r"(\d+)([a-z]*)", ref or "")
-    return (int(m[1]), m[2]) if m else None
-
-
-def verse_ranges(verses, first_div):
-    """[(low, high)] of (div, number, letters), for the verses asked for: "1-50, 60" (in the
-    first book chosen), "3:5-4:12" (book:verse), each piece's book the one before's unless
-    named. None if they don't read."""
-    if "\r" in verses or "\n" in verses:
-        return None
-    ranges, div = [], first_div
-    for piece in re.split(r"[ \t]*[,;][ \t]*", verses.strip()):
-        m = VERSE_PIECE.fullmatch(piece)
-        if not m:
-            return None
-        div = int(m[1]) if m[1] else div
-        a = ref_key(m[2])
-        if m[4]:
-            end_div = int(m[3]) if m[3] else div
-            b = ref_key(m[4])
-        else:
-            end_div, b = div, a
-        ranges.append(((div, *a), (end_div, b[0], b[1] or "~")))  # ("~": 12 takes in 12a, 12b)
-        div = end_div
-    return ranges
-
-
-def anki_selection(con, target, verses):
-    """(title, [(slug, title, cite, form, labels, [(div, seq, ref)])]): the segments of part of
-    the library (a reading plan's target), or of a text's verses there (verses, as
-    verse_ranges reads them; a single text's only). None if there's no such, or no verses."""
-    found = plan_target(con, target)
-    if not found:
-        return None
-    title, texts, _ = found
-    if verses and len(texts) != 1:
-        return None
-    out = []
-    for slug, text_title, cite, books in texts:
-        form = con.execute("SELECT form FROM texts WHERE slug = ?", (slug,)).fetchone()[0]
-        labels = dict(con.execute("SELECT n, label FROM divisions WHERE text = ?", (slug,)))
-        rows, section = [], None
-        for div, seq, ref in con.execute("SELECT div, seq, ref FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq",
-                                         (slug,)):
-            if books and not books[0] <= div <= books[1]:
-                continue
-            if cite == "section":  # (a section's later segments: its ref; before the first, a prologue: 0, as the reader has it)
-                if ref_key(ref) or not ref:
-                    ref = section = ref or section or "0"
-            rows.append((div, seq, ref))
-        if verses:
-            clean_verses = " ".join(verses.split())
-            ranges = cite in ("line", "verse", "section") and verse_ranges(verses, books[0] if books else min(labels))
-            if not ranges:
-                return None
-            rows = [r for r in rows if (k := ref_key(r[2])) and any(lo <= (r[0], *k) <= hi for lo, hi in ranges)]
-            if not rows:
-                return None
-            one_book = books and books[0] == books[1] and ":" not in clean_verses
-            title = f"{title}{':' if one_book and cite == 'verse' else ' '}{clean_verses}"  # (Ἰωάννης 3:1-16, Ἰλιάς Α 1-50)
-        out.append((slug, text_title, cite, form, labels, rows))
-    return title, out
-
-
-def place_label(title, cite, labels, div, ref):
-    """Where a segment is, as a card names it: Ἰλιάς Α 1, Γένεσις 1:1, Εὐθύφρων 2a."""
-    if cite == "verse":
-        return f"{title} {ref}" if ":" in (ref or "") else f"{title} {div}:{ref}"
-    if cite == "label":
-        return f"{title}, {ref}" if ref else title
-    if cite == "section" and ref == "0":
-        return f"{title}, πρόλογος"
-    book = shortLabel(labels.get(div), div) if len(labels) > 1 else None
-    return " ".join(x for x in (title, book, ref) if x)
-
-
-def sentence_of(words, at, prose_breaks):
-    """The sentence word at of words ([(seq, index, word)], a division's) is in, as HTML,
-    the word in bold: from the stop before it (. ; · ? !, or a prose paragraph's start) to
-    the one after, SENTENCE_REACH words either side at most (… where cut)."""
-    def ends(k):  # (a sentence ends after word k)
-        return words[k][2].rstrip("»”’\"')]⟩᾽").endswith(tuple(SENTENCE_STOP)) \
-            or words[k + 1][0] != words[k][0] and words[k + 1][0] in prose_breaks
-    a = at
-    while a > 0 and at - a < SENTENCE_REACH and not ends(a - 1):
-        a -= 1
-    b = at
-    while b < len(words) - 1 and b - at < SENTENCE_REACH and not ends(b):
-        b += 1
-    cut_before = a > 0 and not ends(a - 1)
-    cut_after = b < len(words) - 1 and not ends(b)
-    parts = [f"<b>{html.escape(w, False)}</b>" if k == at else html.escape(w, False)
-             for k, (_, _, w) in enumerate(words[a:b + 1], a)]
-    return ("… " if cut_before else "") + " ".join(parts) + (" …" if cut_after else "")
-
-
-def anki_notes(con, selection, pictures, sentences, forms=True, skip=frozenset()):
-    """The notes for a selection (anki_selection's): a lemma each, first met first, with its
-    definition, where asked its picture (the best deck's; else, for the Iliad, its Gaza
-    paraphrase's word's, as the reader shows them) and the sentence and place it's first met
-    in, and (forms) a noun's or an adjective's dictionary form for the front (headwords.py: ὁ
-    λόγος, -ου; ἀγαθός, -ή, -όν); none for the lemmas in skip (the commonest, known already).
-    ([{lemma, fields, tags}], {media name: path}, words in all, lemmas left out)."""
-    notes, media, seen, total, left = [], {}, {}, 0, set()
-    slugs = [t[0] for t in selection[1]]
-    text_lemmas = {}  # (one pass over the lemma index for them all: it has no index by text)
-    for row in con.execute(f"SELECT w.text, w.div, w.seq, w.word_index, l.lemma, l.definition FROM lemma_words w "
-                           f"JOIN lemmas l ON l.id = w.lemma WHERE w.text IN ({','.join('?' * len(slugs))}) "
-                           "ORDER BY w.text, w.div, w.seq, w.word_index, w.part", slugs):
-        text_lemmas.setdefault(row[0], []).append(row[1:])
-    for slug, title, cite, form, labels, rows in selection[1]:
-        first = len(notes)  # (this text's notes: from here)
-        chosen = {(div, seq): ref for div, seq, ref in rows}
-        divs = sorted({div for div, _, _ in rows})
-        segments = {}
-        for div, seq, content, para in con.execute("SELECT div, seq, content, para FROM segments WHERE text = ? AND seq > 0 "
-                                                   "ORDER BY div, seq", (slug,)):
-            if div in divs:
-                segments.setdefault(div, []).append((seq, content, para))
-        div_words, div_pos, div_breaks = {}, {}, {}
-        if sentences:
-            for div, segs in segments.items():
-                ws = [(s, i, w) for s, content, _ in segs for i, w in enumerate(content.split())]
-                div_words[div] = ws
-                div_pos[div] = {(s, i): k for k, (s, i, _) in enumerate(ws)}
-                div_breaks[div] = {s for s, _, para in segs if para} if form == "prose" else set()
-        by_word = {}
-        for div, seq, index, lemma, definition in text_lemmas.get(slug, []):
-            if (div, seq) not in chosen:
-                continue
-            total += 1
-            by_word.setdefault((div, seq, index), []).append(lemma)
-            if lemma in seen or lemma in left:
-                continue
-            if lemma in skip:
-                left.add(lemma)
-                continue
-            seen[lemma] = len(notes)
-            fields = {"Lemma": html.escape(lemma), "Definition": html.escape(definition or "")}
-            if sentences:
-                at = div_pos.get(div, {}).get((seq, index))
-                if at is not None:
-                    fields["Sentence"] = sentence_of(div_words[div], at, div_breaks[div])
-                fields["Reference"] = html.escape(place_label(title, cite, labels, div, chosen[div, seq]))
-            notes.append({"lemma": lemma, "fields": fields, "tags": [f"acroaterium::{slug}"]})
-        if pictures:
-            # The Gaza paraphrase's word's pictures, for the Iliad's words without their own.
-            borrowed = {}
-            if con.execute("SELECT 1 FROM paraphrase_links WHERE text = ? LIMIT 1", (slug,)).fetchone():
-                for div in divs:
-                    shown = images_json(slug, div)
-                    for seq, line in shown["lines"].items():
-                        for index, value in enumerate(line):
-                            if isinstance(value, list):
-                                for lemma in by_word.get((div, seq, index), []):
-                                    borrowed.setdefault(lemma, shown["lemmas"][value[0]]["lemma"])
-            img_root = LEMMA_IMAGES.resolve()
-            need_pics = sorted({n["lemma"] for n in notes[first:]} | set(borrowed.values()))
-            pics = pictures_of(con, need_pics)
-            for note in notes[first:]:
-                lemma = note["lemma"]
-                file = pics.get(lemma) or (lemma in borrowed and pics.get(borrowed[lemma]))
-                if file:
-                    pic_path = (LEMMA_IMAGES / file).resolve()
-                    if pic_path.is_relative_to(img_root) and pic_path.is_file():
-                        name = "acroaterium-" + file.replace("/", "-")
-                        media[name] = pic_path
-                        note["fields"]["Picture"] = f'<img src="{html.escape(name)}">'
-    if forms:
-        add_forms(con, notes)
-        epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                               "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
-        add_homeric_forms(con, notes, epic=epic)
-        add_homeric_label(con, notes, epic=epic)
-    add_synonyms(con, notes)  # (by the definition as the lemmas have it, before a period's takes its place)
-    add_periods(con, notes)
-    return notes, media, total, len(left)
-
-
-def add_forms(con, notes):
-    """A noun's or an adjective's dictionary form (ὁ λόγος, -ου; ἀγαθός, -ή, -όν) as notes' Form; or
-    ours (data/lemma_definitions.tsv: lemma_notes.front), "-" none (μήν: a particle and a noun)."""
-    kinds = lemma_kinds(con)
-    fronts = lemma_rows(con, "SELECT l.lemma, n.front FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                             "WHERE n.front IS NOT NULL AND l.lemma IN ({})", [n["lemma"] for n in notes])
-    made = headwords.headwords([(n["lemma"], *kinds.get(n["lemma"], ("other", {}))) for n in notes if n["lemma"] not in fronts])
-    for note in notes:
-        front = fronts.get(note["lemma"], made.get(note["lemma"]))
-        if front and front != "-":
-            note["fields"]["Form"] = html.escape(front)
-
-
-def lemma_rows(con, sql, lemmas):
-    """{lemma: value} for a query of lemmas ({} for their placeholders), in chunks; {} in a library without its table."""
-    out = {}
-    try:
-        for i in range(0, len(lemmas), 500):
-            chunk = lemmas[i:i + 500]
-            out.update(con.execute(sql.format(",".join("?" * len(chunk))), chunk))
-    except sqlite3.OperationalError:  # (a library built before scripts/lemma_definitions.py)
-        pass
-    return out
-
-
-# A Homeric word's label under its Greek on the card's front (lemma_notes.epic, lemma_definitions.py):
-# in the Form field and styled where it stands, so that the note type stays as decks already
-# imported have it (a field or a style of its own would make Anki add another).
-HOMERIC_LABEL = ('<div style="font: 600 0.32em/1.9 system-ui, sans-serif; letter-spacing: 0.14em; '
-                 'text-transform: uppercase; color: #9a7b4f;">Homeric</div>')
-
-
-def add_homeric_forms(con, notes, epic=None):
-    """A noun's or an adjective's forms as Homer has them (scripts/homeric_forms.py): a Homeric
-    word's as its Form (ὁ βρότος, -οιο / -ου), another's at the head of its Homeric line, where
-    they differ from the Attic ones its Form gives (πόλεμος, -οιο / -ου)."""
-    kinds = lemma_kinds(con)
-    if epic is None:
-        epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                               "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
-    try:
-        found = homeric_forms.homeric(con, LIBRARY.stat().st_mtime, [
-            (n["lemma"], kinds.get(n["lemma"], ("other", {}))[0], html.unescape(n["fields"].get("Form", "")) or None)
-            for n in notes], epic)
-    except sqlite3.OperationalError:  # (a library without the treebanks or the lemma index)
-        return
-    for note in notes:
-        front, line = found.get(note["lemma"], (None, None))
-        if front:
-            note["fields"]["Form"] = html.escape(front)
-        if line:
-            note["homeric_forms"] = line
-
-
-def add_homeric_label(con, notes, epic=None):
-    """"Homeric" under a Homeric word's Greek (one LSJ cites from Homer and the epic poets only)."""
-    if epic is None:
-        epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                               "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
-    for note in notes:
-        if note["lemma"] in epic:
-            note["fields"]["Form"] = (note["fields"].get("Form") or html.escape(note["lemma"])) + HOMERIC_LABEL
-
-
-def add_periods(con, notes):
-    """How Homer and the Bible use a lemma, where it differs from its definition (lemma_notes, scripts/
-    lemma_definitions.py), as notes' Periods: "Homeric: to take, grasp; to kill, slay"."""
-    found = lemma_rows(con, "SELECT l.lemma, n.notes FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                            "WHERE n.notes IS NOT NULL AND l.lemma IN ({})", [n["lemma"] for n in notes])
-    # (a period's line that says all the definition says and more: the card's definition instead)
-    cards = lemma_rows(con, "SELECT l.lemma, n.card FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                            "WHERE n.card IS NOT NULL AND l.lemma IN ({})", [n["lemma"] for n in notes])
-    for note in notes:
-        if note["lemma"] in cards:
-            note["fields"]["Definition"] = html.escape(cards[note["lemma"]])
-        lines = json.loads(found[note["lemma"]]) if note["lemma"] in found else []
-        if forms := note.get("homeric_forms"):  # (Homer's forms at the head of his line, or a line of their own)
-            homeric = next((x for x in lines if x[0] == "Homeric"), None)
-            if homeric:
-                homeric[1] = f"{forms} — {homeric[1]}"
-            else:
-                lines.append(["Homeric", forms])
-        if lines:
-            note["fields"]["Periods"] = "<br>".join(f"<b>{html.escape(label)}:</b> {html.escape(text)}"
-                                                    for label, text in lines)
-
-
-_synonyms = (None, {})  # (LIBRARY's mtime, {definition as compared: [lemma, ...], commonest first})
-
-
-def same_definition(d):
-    """A short definition as compared with others: small letters, spaces as one, no stop after."""
-    return re.sub(r"\s+", " ", re.sub(r"[.;,]+$", "", d.strip().lower()))
-
-
-def add_synonyms(con, notes):
-    """The other lemmas in the library with a note's short definition, commonest first, as its
-    Synonyms (πόντος for θάλασσα's "the sea"): every one, the card keeps them small."""
-    global _synonyms
-    stamp = LIBRARY.stat().st_mtime
-    if _synonyms[0] != stamp:
-        groups = {}
-        for lemma, definition in con.execute("SELECT lemma, definition FROM lemmas WHERE definition IS NOT NULL "
-                                             "AND definition != '' ORDER BY n DESC, lemma"):
-            groups.setdefault(same_definition(definition), []).append(lemma)
-        with _cache_lock:
-            _synonyms = (stamp, {d: g for d, g in groups.items() if len(g) > 1})
-    groups = _synonyms[1]
-    for note in notes:
-        definition = html.unescape(note["fields"].get("Definition", ""))
-        others = [x for x in groups.get(same_definition(definition), []) if x != note["lemma"]] if definition else []
-        if others:
-            note["fields"]["Synonyms"] = html.escape(" · ".join(others))
-
-
-_kinds = (None, {})  # (LIBRARY's mtime, {lemma: (noun or adj, {gender: words})})
-
-
 def lemma_kinds(con):
-    """{lemma: ("noun" or "adj", {"masc": n, "fem": n, "neut": n})}: the library's nouns and
-    adjectives, as most of their words are parsed (the treebanks, the New Testament's
-    Robinson, the lemmatiser's), a noun's genders counted, for its article. Made once a run
-    (of the library as it is)."""
-    global _kinds
-    stamp = LIBRARY.stat().st_mtime
-    if _kinds[0] == stamp:
-        return _kinds[1]
-    pos = {}  # lemma -> Counter of n, a, other
-    genders = {}
-    names = {"m": "masc", "f": "fem", "n": "neut"}
-
-    def count(lemma, kind, gender=None):
-        c = pos.setdefault(lemma, {})
-        c[kind] = c.get(kind, 0) + 1
-        if kind == "n" and gender:
-            g = genders.setdefault(lemma, {})
-            g[gender] = g.get(gender, 0) + 1
-    try:
-        for lemma, postag in con.execute("SELECT lemma, postag FROM treebank WHERE lemma IS NOT NULL AND postag IS NOT NULL"):
-            count(re.sub(r"\d+$", "", lemma), postag[0] if postag[0] in "na" else "x", names.get(postag[6:7]))
-        for lemma, upos, morph in con.execute("SELECT lemma, pos, morph FROM auto_words WHERE lemma IS NOT NULL"):
-            kind = {"NOUN": "n", "ADJ": "a"}.get(upos, "x")
-            count(lemma, kind, next((g for g in ("masc", "fem", "neut") if morph and g in morph), None))
-        for lemma, morph in con.execute("SELECT coalesce(l.lemma, w.lemma), w.morph FROM words w "
-                                        "LEFT JOIN lexicon l ON l.strongs = w.strongs WHERE w.morph IS NOT NULL"):
-            if not lemma:
-                continue
-            m = re.match(r"([NA])[-.]\w\w(\w)?", morph)  # (Robinson's N-NSF, CATSS's N.NSF)
-            count(lemma, m[1].lower() if m else "x", names.get((m[2] or "").lower()) if m else None)
-    except sqlite3.OperationalError:  # (a library without some of them)
-        pass
-    out = {}
-    for lemma, c in pos.items():
-        kind = max(c, key=c.get)
-        if kind in "na" and c[kind] * 2 >= sum(c.values()):
-            out[lemma] = ("noun" if kind == "n" else "adj", genders.get(lemma, {}))
-    with _cache_lock:
-        _kinds = (stamp, out)
-    return out
-
-
-def pictures_of(con, lemmas):
-    """{lemma: best picture file} for a list of lemmas (non-hidden decks only), in chunks."""
-    out = {}
-    try:
-        for i in range(0, len(lemmas), 500):
-            chunk = lemmas[i:i + 500]
-            for lemma, file in con.execute(
-                    f"SELECT i.lemma, i.file FROM lemma_images i JOIN image_sources s USING (source) "
-                    f"WHERE i.lemma IN ({','.join('?' * len(chunk))}) AND NOT s.hidden "
-                    f"ORDER BY s.rank, i.method != 'lemma', i.note, i.ord", chunk):
-                out.setdefault(lemma, file)
-    except sqlite3.OperationalError:  # (a library without pictures)
-        return {}
-    return out
-
-
-def picture_of(con, lemma):
-    """A lemma's best picture (its file under data/lemma_images/), as the reader shows it first."""
-    return pictures_of(con, [lemma]).get(lemma)
-
-
-def anki_parts(selection):
-    """What a single text's verses are, for the dialog to name them and say which there are:
-    {kind: lines, verses, stephanus or chapters, first, last (book:ref where it's several
-    books), multi}; None for a text whose parts aren't numbered (a service's)."""
-    if len(selection[1]) != 1:
-        return None
-    _, _, cite, _, _, rows = selection[1][0]
-    keyed = [r for r in rows if ref_key(r[2])]
-    if cite not in ("line", "verse", "section") or not keyed:
-        return None
-    kind = {"line": "lines", "verse": "verses"}.get(cite) \
-        or ("stephanus" if any(ref_key(r[2])[1] for r in keyed) else "chapters")  # (Plato's 2a; a Father's 1, 2)
-    multi = keyed[0][0] != keyed[-1][0]
-    name = lambda r: f"{r[0]}:{r[2]}" if multi else r[2]  # noqa: E731
-    return {"kind": kind, "first": name(keyed[0]), "last": name(keyed[-1]), "multi": multi}
-
-
-_ranks = (None, [])  # (LIBRARY's mtime, [lemma, ...], commonest first)
+    return anki.lemma_kinds(con, LIBRARY)
 
 
 def commonest(con, k):
-    """The library's k commonest lemmas (by their words in every text: lemmas.n), to leave
-    out of a deck for someone who knows them."""
-    global _ranks
-    k = max(0, min(int(k), 1_000_000))
-    if k == 0:
-        return frozenset()
-    stamp = LIBRARY.stat().st_mtime
-    if _ranks[0] != stamp:
-        ranked = [lemma for (lemma,) in con.execute("SELECT lemma FROM lemmas ORDER BY n DESC, lemma")]
-        with _cache_lock:
-            _ranks = (stamp, ranked)
-    return frozenset(_ranks[1][:k])
-
-
-def anki_query(query):
-    """A deck's asking: {target, verses, pictures, sentences, reverse, start, skip}."""
-    q = urllib.parse.parse_qs(query)
-    yes = lambda k: q.get(k, ["0"])[0] == "1"  # noqa: E731
-    number = lambda k: min(1_000_000, int(v)) if (v := q.get(k, ["0"])[0]).isdigit() and len(v) <= 9 else (1_000_000 if (q.get(k, ["0"])[0]).isdigit() else 0)  # noqa: E731
-    return {"target": q.get("target", [""])[0], "verses": q.get("v", [""])[0].strip(), "pictures": yes("pictures"),
-            "sentences": yes("sentences"), "reverse": yes("reverse"), "start": number("start"), "skip": number("skip")}
-
-
-# Decks are made one at a time: their work, a whole category's 700,000 words, goes through
-# Python, and several at once (a dialog's previews, one after another as its choices change,
-# each going on after the page has given up on it) slowed each other several times over.
-ANKI_LOCK = threading.Lock()
-_previews = {}  # (canonical ask tuple, LIBRARY's mtime) -> preview, the last few
+    return anki.commonest(con, k, LIBRARY)
 
 
 def anki_preview(query):
-    ask = anki_query(query)
-    key = ((ask["target"], ask["verses"], ask["pictures"], ask["skip"]), LIBRARY.stat().st_mtime if LIBRARY.exists() else None)
-    with _cache_lock:
-        if key in _previews:
-            return _previews[key]
-    with ANKI_LOCK:
-        with _cache_lock:
-            if key in _previews:
-                return _previews[key]
-        res = make_preview(query)
-        with _cache_lock:
-            if len(_previews) >= 64:
-                _previews.pop(next(iter(_previews)))
-            _previews[key] = res
-        return res
-
-
-def make_preview(query):
-    """JSON for the export dialog: {title, lemmas, words, pictures, sample: [{lemma,
-    definition}], parts (anki_parts)}, what a deck of that part of the library would hold
-    ("none": true, verses asked for that aren't there), "skipped": its lemmas left out as
-    among the commonest (skip)."""
-    ask = anki_query(query)
-    target, verses, pictures = ask["target"], ask["verses"], ask["pictures"]
-    if not LIBRARY.exists() or not target:
-        return None
-    con = sqlite3.connect(LIBRARY)
-    try:
-        whole = anki_selection(con, target, "")
-        if not whole:
-            return None
-        parts = anki_parts(whole)
-        selection = anki_selection(con, target, verses) if verses else whole
-        if not selection:  # (verses that aren't there: what there are, to say so)
-            return {"title": whole[0], "parts": parts, "none": True, "lemmas": 0, "words": 0, "pictures": None, "sample": []}
-        notes, media, total, skipped = anki_notes(con, selection, pictures, False, forms=False,
-                                                  skip=commonest(con, ask["skip"]))
-        add_forms(con, notes[:6])  # (the sample's only: a whole category's take a while the first time)
-        add_homeric_forms(con, notes[:6])
-    finally:
-        con.close()
-    return {"title": selection[0], "parts": parts, "lemmas": len(notes), "words": total, "skipped": skipped,
-            "poetry": any(t[2] == "line" for t in selection[1]),  # (Homer: its forms are given in Attic)
-            "pictures": sum("Picture" in n["fields"] for n in notes) if pictures else None,
-            "sample": [{"lemma": html.unescape(n["fields"].get("Form") or n["fields"]["Lemma"]),
-                        "definition": html.unescape(n["fields"]["Definition"])} for n in notes[:6]]}
+    return anki.anki_preview(query, library_path=LIBRARY, lemma_images_dir=LEMMA_IMAGES,
+                             open_db_fn=open_db, plan_target_fn=plan_target, images_fn=images_json)
 
 
 def anki_package(query):
-    """(file name, the .apkg's bytes) of a selection's deck, or None."""
-    with ANKI_LOCK:
-        return make_package(query)
-
-
-def make_package(query):
-    ask = anki_query(query)
-    if not LIBRARY.exists() or not ask["target"]:
-        return None
-    con = sqlite3.connect(LIBRARY)
-    try:
-        selection = anki_selection(con, ask["target"], ask["verses"])
-        if not selection:
-            return None
-        notes, media, *_ = anki_notes(con, selection, ask["pictures"], ask["sentences"], skip=commonest(con, ask["skip"]))
-    finally:
-        con.close()
-    if not notes:
-        return None
-    if ask["reverse"]:  # (the meaning-to-Greek card too)
-        for note in notes:
-            note["fields"]["Reverse"] = "y"
-    return f"Acroaterium - {selection[0]}.apkg", anki.package(notes, media, ask["start"])
+    return anki.anki_package(query, library_path=LIBRARY, lemma_images_dir=LEMMA_IMAGES,
+                             open_db_fn=open_db, plan_target_fn=plan_target, images_fn=images_json)
 
 
 # Usage (POST /api/usage, from web/shared.js): what's viewed, opened, played and downloaded,

@@ -43,9 +43,10 @@ Format (v2, device-optimized columnar JSON + zlib):
 import hashlib
 import json
 import sqlite3
-import unicodedata
 import urllib.parse
 import zlib
+
+from greek import suda_key  # noqa: F401
 
 
 # Tables left out of the compact library altogether: server-only or derived.
@@ -142,12 +143,6 @@ def unsparse_flags(deltas):
         idx += d
         out.add(idx)
     return out
-
-
-def suda_key(word):
-    s = unicodedata.normalize("NFD", word.lower()).replace("\u0300", "\u0301")
-    out = "".join(c for c in s if unicodedata.category(c)[0] in ("L", "M")).replace("ς", "σ")
-    return unicodedata.normalize("NFC", out)
 
 
 class Compact:

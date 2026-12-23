@@ -18,7 +18,7 @@ import threading
 import unicodedata
 
 import morpheus
-from import_commentaries import beta_to_unicode
+from greek import beta_to_unicode, letters as bare
 
 STEMS = morpheus.HOME / "stemlib" / "Greek" / "stemsrc"
 GENER = morpheus.HOME / "bin" / "gener"
@@ -163,11 +163,6 @@ def pick(forms, *want, like=None, degree=False):
 def own(forms, lemma, *want):
     """The form that is the lemma itself (its nominative), with its tags."""
     return next(((f, t) for f, t in forms if f == lemma and all(w in t for w in want)), None) or pick(forms, *want)
-
-
-def bare(s):
-    """Letters only, small, without accents and breathings: λόγου → λογου."""
-    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if c.isalpha() and not unicodedata.combining(c))
 
 
 def syllables(word):

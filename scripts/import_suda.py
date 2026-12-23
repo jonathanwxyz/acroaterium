@@ -47,12 +47,7 @@ def plain(fragment):
     return re.sub(r"\s+", " ", re.sub(r"\s*\[\d+\]", "", text)).strip()
 
 
-def suda_key(word):
-    """A word as the Suda's headwords are looked up: small letters, grave as acute, σ for ς,
-    only letters and their marks."""
-    s = unicodedata.normalize("NFD", word.lower()).replace("̀", "́")
-    s = "".join(c for c in s if c.isalpha() or unicodedata.combining(c)).replace("ς", "σ")
-    return unicodedata.normalize("NFC", s)
+from greek import suda_key  # noqa: E402, F401
 
 
 def entries():

@@ -1,7 +1,6 @@
 """Greek morphological tag decoders (AGDT treebank, Robinson NT, CATSS LXX, Morpheus)
 and dependency relation labels, shared by serve.py."""
-import unicodedata
-
+from greek import letters  # noqa: F401
 from import_treebank import POSTAG
 
 # AGDT dependency labels; suffixes _CO (coordinated) and _AP (in apposition).
@@ -128,11 +127,6 @@ def catss_morph(code):
     else:
         out += cng(parse)
     return out
-
-
-def letters(word):
-    """A word's letters, without accents or breathings, lowercase: Δαυίδ and Δαυιδ alike."""
-    return "".join(c for c in unicodedata.normalize("NFD", word.lower()) if unicodedata.category(c)[0] == "L")
 
 
 def postag_morph(postag):

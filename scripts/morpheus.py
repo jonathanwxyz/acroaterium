@@ -18,7 +18,7 @@ import threading
 import unicodedata
 from pathlib import Path
 
-from import_commentaries import beta_to_unicode
+from greek import beta_to_unicode
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ.get("MORPHEUS", ROOT / "data" / "morpheus"))
