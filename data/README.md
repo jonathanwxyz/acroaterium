@@ -189,6 +189,13 @@ another (link precision/recall, per-word agreement).
   on the word as printed first, then those on its lemma; one line, a dialog with them all and
   their English.
   Rerun `import_suda.py` after adding texts.
+- **grammar** `n` (in `library.sqlite`, by `scripts/import_monro.py`, from the pages of Dickinson
+  College Commentaries that `scripts/fetch_monro.py` saves in `raw/monro/`): D. B. Monro's
+  *Homeric Grammar*, a row a section: its page's heading and name there, and its `body`, a tree
+  in JSON (`[tag, {attributes}, children…]`; `s` a reference to another section, `fn` a
+  footnote). The notes' references to it ("H. G. § 41", found as they're shown: app.js's
+  `withGrammarLinks`) open its section in a dialog. What the OCR left wrong is corrected in
+  `monro_corrections.tsv`; `-v` lists the words still doubtful. In the compact library too.
 - **translation_passages** `(translation, book, line_from)`: A. T. Murray's prose
   translation (Loeb, 1924; public domain) from Perseus (`perseus-eng3`, encoding CC BY-SA
   4.0). Perseus marks the Greek line numbers every 5 lines, so each row covers ~5 lines
@@ -293,6 +300,7 @@ licence. Share-alike reaches the data, not the code that displays it.
 | `commentaries` | Leaf (1900), Seymour (1891), Benner (1903): Perseus's XML, [bulk download](https://www.perseus.tufts.edu/hopper/opensource/download) | texts public domain; encoding CC BY-SA 3.0 |
 | `scholia` | Dindorf & Maass, *Scholia Graeca in Homeri Iliadem* (1875–88), [First1KGreek](https://github.com/OpenGreekAndLatin/First1KGreek) tlg5026.tlg001 | CC BY-SA 4.0 |
 | `suda`, `suda_keys` (in `library.sqlite`) | The Suda, ed. Ada Adler (Teubner, 1928–38), its Greek as the [Suda On Line](https://www.cs.uky.edu/~raphael/sol/sol-html/) has it, and SOL's English translations (`scripts/fetch_suda.py`) | SOL's translations: CC BY-NC-SA, credit the Suda On Line and each translator: credited in the card's Suda dialog (each entry's translator by it); keep uses non-commercial |
+| `grammar` (in `library.sqlite`) | D. B. Monro, *A Grammar of the Homeric Dialect* (2nd ed., Oxford, 1891), the text of [Dickinson College Commentaries](https://dcc.dickinson.edu/grammar/monro/preface), ed. Meagan Ayer (`scripts/fetch_monro.py`) | public domain; DCC's text CC BY-SA 4.0: credited in its dialog |
 | `verse_timings` | made here with Meta's MMS forced aligner ([MahmoudAshraf/mms-300m-1130-forced-aligner](https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner)) | the model is CC BY-NC 4.0: keep uses non-commercial |
 | recordings (not in git) | Project Eustathios readings on YouTube | the readers' copyright; hosted on the site with Project Eustathios's permission, credited "Recording: Project Eustathios"; kept out of git |
 

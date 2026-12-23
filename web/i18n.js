@@ -358,6 +358,11 @@ Object.assign(I18N.el, {
   "English": "αγγλικά",
   "· {n} entries": "· {n} λήμματα",
   "The Suda, ed. Ada Adler (1928–38); the text and translations from the ": "Η Σούδα, έκδ. Ada Adler (1928–38)· το κείμενο και οι μεταφράσεις από το ",
+  "Monro’s Homeric Grammar": "Ομηρική γραμματική του Monro",
+  "Monro’s Homeric Grammar, § {n}": "Ομηρική γραμματική του Monro, § {n}",
+  "The section before": "Η προηγούμενη παράγραφος",
+  "The section after": "Η επόμενη παράγραφος",
+  "D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from ": "D. B. Monro, A Grammar of the Homeric Dialect (2η έκδ., 1891)· το κείμενο από το ",
   // grammar
   "noun": "ουσιαστικό",
   "verb": "ρήμα",
@@ -784,6 +789,11 @@ Object.assign(I18N.grc, {
   "English": "ἀγγλιστί",
   "· {n} entries": "· {n} λήμματα",
   "The Suda, ed. Ada Adler (1928–38); the text and translations from the ": "Ἡ Σοῦδα, ἔκδ. Ada Adler (1928–38)· τὸ κείμενον καὶ αἱ μεταφράσεις ἐκ τοῦ ",
+  "Monro’s Homeric Grammar": "Ἡ τοῦ Monro ὁμηρικὴ γραμματική",
+  "Monro’s Homeric Grammar, § {n}": "Ἡ τοῦ Monro ὁμηρικὴ γραμματική, § {n}",
+  "The section before": "Ἡ πρότερον παράγραφος",
+  "The section after": "Ἡ ἑξῆς παράγραφος",
+  "D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from ": "D. B. Monro, A Grammar of the Homeric Dialect (βʹ ἔκδ., 1891)· τὸ κείμενον ἐκ τοῦ ",
   // grammar
   "noun": "ὄνομα",
   "verb": "ῥῆμα",

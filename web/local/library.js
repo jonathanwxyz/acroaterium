@@ -1,14 +1,14 @@
 // The reader's API made on the device, from the compact library (data/library_compact.sqlite,
 // written by scripts/compact_library.py, whose docstring gives the format; sqlite.js reads
 // the file): what scripts/serve.py gives for /api/library, /api/text, /api/lexword,
-// /api/notes, /api/words, /api/offline and the Iliad's older /api/book, /api/word and
+// /api/notes, /api/grammar, /api/words, /api/offline and the Iliad's older /api/book, /api/word and
 // /api/scholia, made the same way (its functions are ported here one for one, and a check
 // compares the two). What needs the server's own data stays with the server: bookmarks,
 // plans, the lectionary, the recordings. The server says which recordings it has, and their
 // sizes (/api/compact/sizes); they're given here (sizes: {file: bytes}).
 (function (root) {
   const KEEP_BUCKETS = 48;  // bucket chunks kept decoded (a book is read a while, and its neighbours)
-  const KEEP_BLOCKS = 128;  // lookup blocks (L:, S:, D:, X:) kept decoded
+  const KEEP_BLOCKS = 128;  // lookup blocks (L:, S:, G:, D:, X:) kept decoded
   const SUDA_SHOWN = 3;
   const utf8Enc = new TextEncoder();
 
@@ -107,7 +107,7 @@
       this.backend = typeof source.readBlob === "function" ? source : new SqliteBackend(source);
       this.small = new Map();    // table name -> Promise of rows
       this.pinned = new Map();   // small whole blobs (meta, aliases, defs_diff, suda_keys) -> Promise
-      this.blocks = new Map();   // LRU of block blobs (L:, S:, D:, X:) -> Promise
+      this.blocks = new Map();   // LRU of block blobs (L:, S:, G:, D:, X:) -> Promise
       this.buckets = new Map();  // LRU of chunk buckets ("kind/text/div_end") -> Promise
       this.present = new Map();  // "kind/text" -> whether the text has chunks of that kind
     }
@@ -182,6 +182,13 @@
       const blk = await this.blockBlob(`X:${Math.floor(strongs / bsize)}`);
       const v = blk?.[String(strongs)];
       return v ? { strongs, lemma: v[0], gloss: v[1], definition: v[2] } : null;
+    }
+
+    // A section of Monro's grammar (null: none, or a compact library made before it was in it).
+    async grammar(n) {
+      const bsize = (await this.meta()).block.grammar;
+      const r = bsize && (await this.blockBlob(`G:${Math.floor(n / bsize)}`))?.[String(n)];
+      return r ? { n, heading: r[0], slug: r[1], body: r[2], previous: r[3], next: r[4] } : null;
     }
 
     async _lemmaByCanonical(name) {
@@ -550,6 +557,7 @@
     [/^\/api\/text\/([\w-]+)\/(\d+)$/, (api, m) => api.textJson(m[1], Number(m[2]))],
     [/^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/, (api, m) => api.notesJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
     [/^\/api\/book\/(\d+)$/, (api, m) => api.bookJson(Number(m[1]))],
+    [/^\/api\/grammar\/(\d+)$/, (api, m) => api.db.grammar(Number(m[1]))],
     [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
     [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5]))],
     [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3]))],

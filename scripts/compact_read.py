@@ -14,7 +14,7 @@ Format (v2, device-optimized columnar JSON + zlib):
   blobs(key TEXT PRIMARY KEY, data BLOB NOT NULL)
       zlib (RFC 1950) of UTF-8 JSON for metadata, small tables, and block-compressed
       lookup tables:
-        "meta"             {format: 2, block: {dicts, lemmas, suda, lexicon},
+        "meta"             {format: 2, block: {dicts, lemmas, suda, grammar, lexicon},
                             text_langs, match_names, suda_translators, text_periods}
         "t:<name>"         [cols, rows] for small tables (categories, texts, divisions,
                            note_sources, translation_credits, ref_labels, ref_marks,
@@ -29,6 +29,8 @@ Format (v2, device-optimized columnar JSON + zlib):
                            optional_notes: [homer, bible, homer_n, bible_n]
         "S:<block>"        64 suda entries (by dense index):
                            [[adler, headword, greek, english, translator_idx], ...]
+        "G:<block>"        Monro's grammar, sections by n // 8:
+                           {"<n>": [heading, slug, body, previous n, next n], ...}
         "X:<block>"        lexicon entries by strongs // 512:
                            {"<strongs>": [lemma, gloss, definition], ...}
         "D:<kind>:<block>" 512 dict entries (stable across rebuilds unless --repack):
@@ -58,6 +60,7 @@ BLOCK_SIZES = {
     "dicts": 512,
     "lemmas": 128,   # number of FNV-1a hash buckets (L:0 .. L:127)
     "suda": 64,
+    "grammar": 8,
     "lexicon": 512,
 }
 
@@ -286,6 +289,10 @@ class Compact:
                     entry["form"] = True
                 found.append(entry)
         return found[:3]
+
+    def grammar(self, n):
+        row = (self.blob(f"G:{n // BLOCK_SIZES['grammar']}") or {}).get(str(n))
+        return row and dict(zip(("heading", "slug", "body", "previous", "next"), row), n=n)
 
     def has(self, kind, text):
         row = self.con.execute(

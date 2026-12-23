@@ -1307,16 +1307,18 @@ function renderScholia(data) {
     const sum = el("summary");
     sum.append(el("span", "siglum", src.siglum), src.name, el("span", "count", src.notes.length));
     box.append(sum);
+    // (the English commentaries refer to Monro's Homeric Grammar: links to its sections)
+    const linked = src.lang === "en" ? withGrammarLinks : (runs) => runs;
     for (const n of src.notes) {
       const p = el("p", "sch");
       if (n.from != null) p.append(el("span", "range", `${n.from}–${n.to}`));
       if (n.parts) {  // a commentary note: styled runs (l = lemma, i = italic, t = text)
-        for (const [kind, text] of n.parts) {
-          p.append(kind === "l" ? el("span", "lemma", text) : kind === "i" ? el("i", null, text) : text);
+        for (const [kind, text, section] of linked(n.parts)) {
+          p.append(section ? grammarLink(section, text) : kind === "l" ? el("span", "lemma", text) : kind === "i" ? el("i", null, text) : text);
         }
       } else {
         if (n.lemma) p.append(el("span", "lemma", `${n.lemma}]`), " ");
-        p.append(n.text);
+        for (const [, text, section] of linked([["t", n.text]])) p.append(section ? grammarLink(section, text) : text);
       }
       box.append(p);
     }
@@ -1440,7 +1442,7 @@ document.getElementById("scholia-close").addEventListener("click", closeScholia)
 const noteCardOpen = () => !!selected && scholiaPanel.contains(selected);
 document.addEventListener("click", (e) => {
   if (!document.body.classList.contains("scholia-popup") || scholiaPanel.contains(e.target)
-      || e.target.closest?.(".sch-btn") || (noteCardOpen() && card.contains(e.target))) return;
+      || e.target.closest?.(".sch-btn, .grammar-dialog") || (noteCardOpen() && card.contains(e.target))) return;
   noteCardOpen() ? closeCard(true) : closeScholia();
   e.stopImmediatePropagation();
   e.preventDefault();
@@ -1849,6 +1851,167 @@ function openSuda(entries) {
   credit.append(sol, " (", licence, ").");
   sudaDialog.append(credit);
   sudaDialog.showModal();
+}
+
+// Monro's Homeric Grammar, where the commentaries refer to it: "H. G. § 41", "Monro, H. G. §§ 316,
+// 341", "Homeric Grammar^{2}, § 5" ("§ 243, 3" is one section, its third part; only after "§§" is
+// what follows a comma another section).
+const GRAMMAR_REF = /(?:H\.\s?G\.?|Homeric Grammar(?:\^\{2\}|²|2)?)[,;]?\s*((?:§\s?)?(\d{1,3})(?!\d)|§§\s?\d{1,3}(?!\d)(?:(?:\s?\(\w+\)|\s[a-z](?![a-z])|\sfoll?\.)*(?:,|;|\sand|\s?[-–])\s?(?:§+\s?)?\d{1,3}(?!\d))*)/g;
+const GRAMMAR_LAST = 405;  // its last section
+
+// A note's runs ([kind, text]), cut so that each such reference is a run of its own: [kind, text, section].
+// (Looked for in the whole note: its "H. G." and "§ 41" are often runs apart, one italic.)
+function withGrammarLinks(runs) {
+  const whole = runs.map((r) => r[1]).join(""), links = [];
+  for (const m of whole.matchAll(GRAMMAR_REF)) {
+    const from = m.index + m[0].length - m[1].length;
+    for (const s of m[2] ? [[m[1], m[2]]] : grammarNumbers(m[1])) {
+      const at = m[2] ? from : from + s.index, n = Number(s[1]);
+      if (n >= 1 && n <= GRAMMAR_LAST) links.push([at, at + s[0].length, n]);
+    }
+  }
+  if (!links.length) return runs;
+  const out = [];
+  let start = 0;
+  for (const [kind, text] of runs) {
+    let at = start;
+    const end = start + text.length;
+    for (const [a, b, n] of links) {
+      const from = Math.max(a, at), to = Math.min(b, end);
+      if (from >= to) continue;
+      if (from > at) out.push([kind, whole.slice(at, from)]);
+      out.push([kind, whole.slice(from, to), n]);
+      at = to;
+    }
+    if (at < end) out.push([kind, whole.slice(at, end)]);
+    start = end;
+  }
+  return out;
+}
+// The sections of "§§ 116 (1), 119" (not the parts in brackets; "154-8" is linked as 154).
+function grammarNumbers(text) {
+  const found = [];
+  for (const m of text.matchAll(/(?:§+\s?)?(?<![\d(])(\d{1,3})(?![\d)])/g)) {
+    if (found.length && Number(m[1]) <= Number(found.at(-1)[1])) continue;
+    found.push(m);
+  }
+  return found;
+}
+
+function grammarLink(n, text, open = openGrammar) {
+  const b = el("button", "grammar-link", text);
+  b.type = "button";
+  b.title = tr("Monro’s Homeric Grammar, § {n}", { n });
+  b.addEventListener("click", (e) => { e.stopPropagation(); open(n); });
+  return b;
+}
+
+// Its dialog: a section, with those before and after it, the ones it refers to opening in its
+// place (← back to the one it was opened from).
+let grammarDialog = null;
+let grammarTrail = [];  // the sections opened, the one shown last
+const grammarCache = new Map();  // section -> response promise
+function fetchGrammar(n) {
+  if (!grammarCache.has(n)) {
+    grammarCache.set(n, fetch(`/api/grammar/${n}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .catch((err) => { grammarCache.delete(n); throw err; }));
+  }
+  return grammarCache.get(n);
+}
+function openGrammar(n) {
+  if (!grammarDialog) {
+    grammarDialog = el("dialog", "suda-dialog grammar-dialog");
+    grammarDialog.setAttribute("aria-label", tr("Monro’s Homeric Grammar"));
+    grammarDialog.addEventListener("click", (ev) => {
+      if (ev.target !== grammarDialog) return;
+      const r = grammarDialog.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) grammarDialog.close();
+    });
+    grammarDialog.tabIndex = -1;  // (focused as its section changes, so the arrows scroll it)
+    // (the reader's keys, its arrows, the space bar and Escape, aren't the reader's while it's open)
+    window.addEventListener("keydown", (ev) => { if (grammarDialog.open) ev.stopImmediatePropagation(); }, true);
+    document.body.append(grammarDialog);
+  }
+  if (!heldBy && !audio.paused) audio.pause();  // (it takes a while to read)
+  grammarTrail = [n];
+  showGrammar();
+  if (!grammarDialog.open) grammarDialog.showModal();
+}
+async function showGrammar() {
+  const n = grammarTrail.at(-1);
+  const close = el("button", "close", "×");
+  close.setAttribute("aria-label", tr("Close"));
+  close.addEventListener("click", () => grammarDialog.close());
+  const skel = el("div", "sch-skel");
+  for (let i = 0; i < 4; i++) skel.append(el("span"));
+  grammarDialog.replaceChildren(close, el("h3", null, `§ ${n}`), skel);
+  let data;
+  try {
+    data = await fetchGrammar(n);
+  } catch (err) {
+    if (grammarTrail.at(-1) === n) skel.replaceWith(el("p", "note", tr("Could not load: {error}", { error: err.message })));
+    return;
+  }
+  if (grammarTrail.at(-1) !== n) return;
+  const go = (label, title, to) => {
+    const b = el("button", "grammar-link", label);
+    b.type = "button";
+    b.title = title;
+    b.addEventListener("click", to);
+    return b;
+  };
+  const head = el("h3", null, data.heading);
+  head.lang = "en";
+  const body = el("div", "grammar-body"), notes = [];
+  body.lang = "en";
+  for (const block of data.body) body.append(grammarNode(block, notes));
+  if (notes.length) {
+    const list = el("div", "grammar-notes");
+    notes.forEach((note, i) => {
+      const p = el("p");
+      p.append(el("sup", null, i + 1), " ", ...note.slice(2).map((c) => grammarNode(c, [])));
+      list.append(p);
+    });
+    body.append(list);
+  }
+  const nav = el("p", "grammar-nav");
+  const open = (to) => () => { grammarTrail.push(to); showGrammar(); };
+  if (grammarTrail.length > 1) nav.append(go(`← § ${grammarTrail.at(-2)}`, tr("Back"), () => { grammarTrail.pop(); showGrammar(); }));
+  if (data.previous) nav.append(go(`‹ § ${data.previous}`, tr("The section before"), open(data.previous)));
+  if (data.next) nav.append(go(`§ ${data.next} ›`, tr("The section after"), open(data.next)));
+  const credit = el("p", "credit", tr("D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from "));
+  const out = (text, href) => {
+    const a = el("a", null, text);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  };
+  credit.append(out("Dickinson College Commentaries", `https://dcc.dickinson.edu/grammar/monro/${encodeURIComponent(data.slug)}`),
+    " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/4.0/"), ").");
+  grammarDialog.replaceChildren(close, head, body, nav, credit);
+  grammarDialog.scrollTop = 0;
+  if (grammarDialog.open) grammarDialog.focus();
+}
+// A node of a section's tree (import_monro.py) as an element: only the tags it's made of.
+const GRAMMAR_TAGS = new Set(["p", "i", "b", "br", "ul", "ol", "li", "table", "tr", "td", "sup", "sub"]);
+function grammarNode(node, notes) {
+  if (typeof node === "string") return document.createTextNode(node);
+  const [tag, attrs, ...children] = node;
+  if (tag === "fn") {
+    notes.push(node);
+    return el("sup", "grammar-fn", notes.length);
+  }
+  if (tag === "s") {
+    return grammarLink(attrs.n, children.join(""), (n) => { grammarTrail.push(n); showGrammar(); });
+  }
+  const e = GRAMMAR_TAGS.has(tag) ? el(tag) : el("span");
+  if (attrs.indent) e.style.marginLeft = `${attrs.indent * 1.1}rem`;
+  if (attrs.colspan) e.colSpan = attrs.colspan;
+  if (attrs.rowspan) e.rowSpan = attrs.rowspan;
+  e.append(...children.map((c) => grammarNode(c, notes)));
+  return e;
 }
 
 // Words looked up: shown at once when tapped again. Fetching starts as the finger goes
@@ -2577,13 +2740,13 @@ dropdown(document.getElementById("title-picker"), titleSelect, titleMenu);
 // way down and up (a focused button or checkbox would act on it as it comes up, a menu as it
 // goes down), and once per press (held, it doesn't repeat).
 window.addEventListener("keydown", (e) => {
-  if (e.key !== " " || e.isComposing) return;
+  if (e.key !== " " || e.isComposing || grammarDialog?.open) return;  // (there it scrolls)
   e.preventDefault();
   e.stopImmediatePropagation();
   if (!e.repeat) togglePlay();
 }, true);
 window.addEventListener("keyup", (e) => {
-  if (e.key !== " ") return;
+  if (e.key !== " " || grammarDialog?.open) return;
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);

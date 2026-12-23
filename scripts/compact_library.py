@@ -15,6 +15,7 @@ Format (v2; scripts/compact_read.py and web/local/library.js read it):
   SHA-256 hash of its uncompressed JSON (for incremental sync via /api/compact/manifest):
     blobs(key TEXT PRIMARY KEY, hash TEXT NOT NULL, data BLOB NOT NULL)
         Metadata, small tables, and block-compressed lookup tables (suda in 64-row blocks,
+        Monro's grammar in blocks of 8 sections,
         lemmas+lemma_notes in 128 FNV-1a hash buckets, stable dicts and lexicon in 512-row
         blocks; deduplicated lemma_aliases, lemma_defs_diff, auto.lemma).
     chunks(kind TEXT NOT NULL, text TEXT NOT NULL, div_end INTEGER NOT NULL, hash TEXT NOT NULL,
@@ -355,6 +356,17 @@ def _build_into(dst, tmp, out, prev_dicts):
         for k, entries in lib_con.execute("SELECT key, entries FROM suda_keys ORDER BY key"):
             suda_keys[k] = [id_to_dense[int(x)] for x in entries.split(",") if int(x) in id_to_dense]
         put_blob("suda_keys", suda_keys)
+
+    # 4b. Monro's grammar -> blocks of 8 sections "G:<n // 8>", each section with those before and after it.
+    if table_exists(lib_con, "grammar"):
+        bsize = BLOCK_SIZES["grammar"]
+        rows = lib_con.execute("SELECT n, heading, slug, body FROM grammar ORDER BY n").fetchall()
+        blocks = defaultdict(dict)
+        for i, (n, heading, slug, body) in enumerate(rows):
+            blocks[n // bsize][str(n)] = [heading, slug, json.loads(body), rows[i - 1][0] if i else None,
+                                          rows[i + 1][0] if i + 1 < len(rows) else None]
+        for bi, blk in sorted(blocks.items()):
+            put_blob(f"G:{bi}", blk)
 
     # 5. Segments (kept in memory for units & treebank elision, written bucketed).
     seg_content = {}  # (text, div, seq) -> content
@@ -792,6 +804,8 @@ def sizes(path):
             group = "lemmas+notes"
         elif group == "S":
             group = "suda"
+        elif group == "G":
+            group = "grammar"
         elif group == "X":
             group = "lexicon"
         elif group == "t":
@@ -880,6 +894,9 @@ def check(out=OUT, samples=400, seed=1):
     for b in range(1, 25):
         line = rng.randint(1, 400)
         calls.append(("scholia_json", (b, line), f"/api/scholia/{b}/{line}"))
+    if table_exists(con, "grammar"):
+        last = con.execute("SELECT MAX(n) FROM grammar").fetchone()[0]
+        calls += [("grammar_json", (n,), f"/api/grammar/{n}") for n in range(last + 2)]  # (none 0, nor after the last)
     con.close()
 
     def canonical_json(obj):

@@ -643,6 +643,7 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
   max-width: min(36rem, calc(100vw - 2rem)); max-height: 80vh; overflow: auto;
   padding: 1.1rem 1.3rem; border: 1px solid var(--rule); border-radius: 10px;
   background: var(--bg); color: var(--text); font-family: inherit; line-height: 1.55;
+  font-size: calc(var(--text-scale, 1) * var(--font-scale, 1) * 0.89em);  /* (the notes' size: #scholia) */
 }
 .suda-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
 .suda-dialog h3 { margin: 0 1.5rem 0.5rem 0; font-size: 1.15em; }
@@ -708,7 +709,7 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
   border: 1px solid var(--rule);
   border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
-  font-size: calc(18px * var(--text-scale, 1) * var(--font-scale, 1));
+  font-size: calc(var(--text-scale, 1) * var(--font-scale, 1) * 0.89em);  /* (the Suda's and the grammar's: .suda-dialog) */
   line-height: 1.5;
 }
 #scholia[hidden] { display: none; }
@@ -2195,6 +2196,20 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
    go up with the page.) */
 html:has(dialog[open]) { overflow: hidden; }
 dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
+
+/* Monro's Homeric Grammar: the notes' references to it, and its dialog (the Suda's, app.js's
+   openGrammar). */
+.grammar-link { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--current-bar); cursor: pointer; }
+@media (hover: hover) { .grammar-link:hover { text-decoration: underline; } }
+.grammar-dialog { width: 40rem; max-width: min(40rem, calc(100vw - 2rem)); box-sizing: border-box; }
+.grammar-dialog:focus { outline: none; }
+.grammar-body { overflow-x: auto; }
+.grammar-body p, .grammar-body ul, .grammar-body ol { margin-top: 0; margin-bottom: 0.6rem; }
+.grammar-body table { border-collapse: collapse; margin: 0.3rem 0 0.8rem; }
+.grammar-body td { padding: 0.15rem 0.6rem 0.15rem 0; vertical-align: top; }
+.grammar-body sup { font-size: 0.7em; line-height: 0; }
+.grammar-notes { border-top: 1px solid var(--rule); margin-top: 0.8rem; padding-top: 0.5rem; font-size: 0.88em; color: var(--muted); }
+.grammar-nav { display: flex; flex-wrap: wrap; gap: 1.2rem; font: 13px system-ui, sans-serif; }
 
 /* The app's scrollbar (native.js): where the page scrolls, between the bars. */
 .app-scrollbar { position: fixed; right: 2px; width: 4px; z-index: 25; pointer-events: none;
