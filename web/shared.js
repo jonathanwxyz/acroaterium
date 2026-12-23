@@ -85,7 +85,7 @@ const DEFINITION_SOURCES = {
   Biblical: "Dodson’s Greek–English lexicon for the New Testament’s words; for others, STEPBible’s brief lexicon (Tyndale House, CC BY 4.0)",
   Homeric: "Cunliffe, A Lexicon of the Homeric Dialect (1924); for a few words, Autenrieth’s Homeric Dictionary or LSJ",
 };
-// Such a label, dotted under: its dictionary in a little box over it while it's hovered or
+// Such a label (it looks as any other): its dictionary in a little box over it while it's hovered or
 // focused, or after a tap (until a tap elsewhere). One box for them all, a popover, so the word
 // card doesn't cut it off; within the dialog the label is in, if any.
 const sourceLabel = (() => {

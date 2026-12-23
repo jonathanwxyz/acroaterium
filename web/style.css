@@ -1400,8 +1400,7 @@ body.library { padding-top: env(safe-area-inset-top); }
 .lemma-result-label, .refs-label { font: 600 10.5px system-ui, sans-serif; letter-spacing: 0.06em; margin-right: 0.35rem; color: var(--muted); }
 .lemma-result-label.register, .refs-label.register { color: var(--current-bar); }
 /* A definition's label that tells its dictionary, hovered or tapped (shared.js's sourceLabel). */
-button.source { appearance: none; border: 0; background: none; padding: 0; line-height: inherit; cursor: help;
-                text-decoration: underline dotted 1px; text-underline-offset: 0.25em; }
+button.source { appearance: none; border: 0; background: none; padding: 0; line-height: inherit; cursor: help; }
 .refs-period { display: block; font-size: 13px; color: var(--muted); margin-top: 0.15rem; }
 .lemma-result-def { display: block; font: 13px system-ui, sans-serif; color: var(--muted);
                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

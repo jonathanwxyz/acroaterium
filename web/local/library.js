@@ -518,6 +518,7 @@
     }
     const texts = { bible: (notes?.bible_n ?? 0) >= NOTE_MIN ? bible : null, classical,
                     homer: (notes?.homer_n ?? 0) >= NOTE_MIN ? homer : null };
+    let label = PERIOD_LABELS[key === "own" && main === classical ? "classical" : key];
     const seen = contentWords(main), periods = [];
     for (const k of ["classical", "bible", "homer"]) {
       const text = texts[k];
@@ -531,9 +532,12 @@
     // (a line that says all the main one says and more takes its place)
     const mainWords = contentWords(main);
     const k = mainWords.size ? periods.findIndex(([, text]) => { const w = contentWords(text); return [...mainWords].every((x) => w.has(x)); }) : -1;
-    if (k >= 0) main = periods.splice(k, 1)[0][1];
+    if (k >= 0) [label, main] = periods.splice(k, 1)[0];
     token.definition = main;
-    if (periods.length) token.periods = periods;
+    if (periods.length) {
+      token.periods = periods;
+      if (label) token.period = label;  // (the main line's own; alone it has none)
+    }
     if (notes?.epic) token.register = "Homeric";  // (a Homeric word: Homer's sense its only one, said so)
   }
 

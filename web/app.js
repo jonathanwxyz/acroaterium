@@ -1699,6 +1699,8 @@ function renderCard(data, body = cardBody) {  // (or the Suda's card's)
       const def = el("div", "definition");
       // (a Homeric word, LSJ's citations Homer's and the epic poets' only: its definition Homer's, labelled)
       if (t.register) def.append(sourceLabel(t.register, "label register"));
+      // (which period's it is, where others' follow; alone, unlabelled: it may hold for them all)
+      else if (t.period) def.append(sourceLabel(t.period, "label"));
       def.append(t.definition);
       box.append(def);
     }

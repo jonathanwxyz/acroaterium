@@ -1083,7 +1083,8 @@ def compose_definition(token, period, classical, notes):
     definition; the Bible: the word's own Dodson entry, else Dodson's or STEPBible's for the lemma;
     the Fathers and the services: ours, else the Bible's, else the short definition), then, as
     "periods", the others always in this order, Classical, Biblical, Homeric, each where the lemma is read
-    in that part of the library and it adds a word."""
+    in that part of the library and it adds a word. Where there are others, "period" is the main line's
+    own label (alone it has none: it may well be the word's sense in every period)."""
     homer, bible, homer_n, bible_n, ours, epic = notes or (None, None, 0, 0, 0, 0)
     own = token.get("definition")
     if period == "homer":
@@ -1096,6 +1097,7 @@ def compose_definition(token, period, classical, notes):
         main, key = (classical, "classical") if ours and classical else (bible, "bible") if bible else (classical or own, "classical")
     texts = {"bible": bible if (bible_n or 0) >= lemma_definitions.NOTE_MIN else None, "classical": classical,
              "homer": homer if (homer_n or 0) >= lemma_definitions.NOTE_MIN else None}
+    label = PERIOD_LABELS.get("classical" if key == "own" and main == classical else key)
     seen, periods = lemma_definitions.content(main), []
     for k in ("classical", "bible", "homer"):
         text = texts[k]
@@ -1106,11 +1108,13 @@ def compose_definition(token, period, classical, notes):
     # master, sir" for "a lord, master")
     for k, (_, text) in enumerate(periods):
         if lemma_definitions.content(main) and lemma_definitions.content(main) <= lemma_definitions.content(text):
-            main = periods.pop(k)[1]
+            label, main = periods.pop(k)
             break
     token["definition"] = main
     if periods:
         token["periods"] = periods
+        if label:
+            token["period"] = label
     if epic:  # (a Homeric word: Homer's sense its only one, said so)
         token["register"] = "Homeric"
 
