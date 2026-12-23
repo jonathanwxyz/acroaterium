@@ -91,16 +91,11 @@ import datetime
 import gzip
 import hashlib
 import html
-import http.client
-import xml.etree.ElementTree as ElementTree
 import json
 import mimetypes
-import os
 import re
 import struct
-import tempfile
 import urllib.parse
-import urllib.request
 import sqlite3
 import threading
 import unicodedata
@@ -108,14 +103,56 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from import_treebank import POSTAG
 import anki
 import headwords
 import homeric_forms
 import import_suda
+import lectionary
 import lemma_definitions
+import morph
 import morpheus
 import paraphrases
+import plans
+from lectionary import (
+    HYMNS,
+    HYMNS_TITLE,
+    LECTIONARY,
+    LECTIONARY_CACHE,
+    hymn_days,
+    hymn_name,
+    lectionary_settings,
+    pascha,
+)
+from morph import (
+    CATSS_CASE,
+    CATSS_DEGREE,
+    CATSS_GENDER,
+    CATSS_MOOD,
+    CATSS_NUMBER,
+    CATSS_PERSON,
+    CATSS_TENSE,
+    CATSS_TYPE,
+    CATSS_VOICE,
+    MORPHEUS_WORDS,
+    RELATIONS,
+    ROBINSON_CASE,
+    ROBINSON_GENDER,
+    ROBINSON_MOOD,
+    ROBINSON_NUMBER,
+    ROBINSON_PERSON,
+    ROBINSON_POS,
+    ROBINSON_SUFFIX,
+    ROBINSON_TENSE,
+    ROBINSON_VOICE,
+    UPOS_WORDS,
+    catss_morph,
+    letters,
+    morpheus_morph,
+    postag_morph,
+    relation_label,
+    robinson_morph,
+)
+from plans import VERSE_REF, plan_part, plan_units, shortLabel
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -182,9 +219,7 @@ _KNOWN_TABLES = frozenset({"texts", "hymns", "auto_words", "hymn_words", "para_w
 _AUTO_TABLES = frozenset({"auto_words", "hymn_words", "para_words"})
 MAX_COMPACT_ITEMS = 256
 MAX_COMPACT_BYTES = 16 << 20
-MAX_LECTIONARY_BYTES = 512 * 1024
 MAX_INT_PARAM = 10**9
-_lectionary_lock = threading.Lock()
 
 
 @contextlib.contextmanager
@@ -547,14 +582,15 @@ PARA_PUNCT = ".,;·:—–“”‘’'\"()[]⟨⟩«»"  # (round a paraphrase'
 
 
 def hymn_lemmas(con, n):
-    """[(line, word index, lemma)] of a date's hymns page (n: YYYYMMDD): the lemmatiser's
-    lemma (hymn_words) as the lemma index has it (lemma_forms), for images_json."""
-    out = []
-    for line, (day, seq, _) in hymn_lines(con, n).items():
-        out += con.execute("SELECT ?, w.word_index, l.lemma FROM hymn_words w JOIN lemma_forms f ON f.form = w.lemma "
-                           "JOIN lemmas l ON l.id = f.lemma WHERE w.div = ? AND w.seq = ? ORDER BY w.word_index",
-                           (line, day, seq)).fetchall()
-    return out
+    return lectionary.hymn_lemmas(con, n, cols_fn=table_columns)
+
+
+def hymns_of(con, date):
+    return lectionary.hymns_of(con, date, cols_fn=table_columns)
+
+
+def hymn_lines(con, n):
+    return lectionary.hymn_lines(con, n, cols_fn=table_columns)
 
 
 def offline_json(slug, n):
@@ -562,9 +598,8 @@ def offline_json(slug, n):
     reader's API for each) and its recording."""
     if not LIBRARY.exists():
         return None
-    con = sqlite3.connect(LIBRARY)
-    row = con.execute("SELECT 1 FROM texts WHERE slug = ?", (slug,)).fetchone()
-    con.close()
+    with open_db(LIBRARY) as con:
+        row = con.execute("SELECT 1 FROM texts WHERE slug = ?", (slug,)).fetchone()
     item = next((i for i in downloads_of(slug).get(slug, []) if i["n"] == n), None)
     if not row or not item:
         return None
@@ -574,284 +609,27 @@ def offline_json(slug, n):
             "size": item["size"]}
 
 
-# The day's readings: the Greek Orthodox Archdiocese of America's online chapel gives
-# each day's, by the Ecumenical Patriarchate's typikon and calendar, as XML (cached in
-# data/raw/lectionary/). Each reading, "St. Paul's First Letter to the Corinthians
-# 12:27-31; 13:1-8", becomes a link to that selection of its book, if the library has it.
-LECTIONARY = "https://onlinechapel.goarch.org/daily.asp?date={d.month}/{d.day}/{d.year}"
-LECTIONARY_CACHE = ROOT / "data" / "raw" / "lectionary"
-READING_KINDS = {"MG": "Εὐαγγέλιον τοῦ Ὄρθρου", "E": "Ἀπόστολος", "G": "Εὐαγγέλιον", "OT": "Ἀνάγνωσμα"}
-READING_NAMES = {"Twelve Gospels": "Τὰ Δώδεκα Εὐαγγέλια τῶν Παθῶν"}  # readings given by name, not place
-ORDINALS = {"first": "1", "second": "2", "third": "3", "fourth": "4", "1": "1", "2": "2", "3": "3", "4": "4",
-            "i": "1", "ii": "2", "iii": "3", "iv": "4"}
-# English names for books the Septuagint names otherwise: "I Kings" is 3 Kingdoms.
-SEPTUAGINT_NAMES = {"1samuel": "1kingdoms", "2samuel": "2kingdoms", "1kings": "3kingdoms", "2kings": "4kingdoms"}
-
-
-# The day's place in the year of readings, "Wednesday of the 10th Week of Luke" (Τῇ Τετάρτῃ
-# τῆς Ιʹ Ἑβδομάδος τοῦ Λουκᾶ): from the chapel's code for it (on a saint's link,
-# "PCode=10LW": the week, its cycle, the day), or, a day without one, its title ("Tuesday of
-# the 10th Week", "16th Thursday after Pentecost"). In Greek as the service books head the
-# day: a weekday in the dative, "Τῇ Τρίτῃ τῆς Διακαινησίμου", "Τῇ Τετάρτῃ τοῦ Παραλύτου" (the
-# weeks after Pascha by their Sunday), "Τῇ Τετάρτῃ τῆς ΙΑʹ Ἑβδομάδος" (the weeks after
-# Pentecost: Matthew's, not named); a Sunday as the Kanonion has it, "Κυριακὴ Θʹ Λουκᾶ".
-DAYS = {"M": "Monday", "T": "Tuesday", "W": "Wednesday", "Th": "Thursday", "F": "Friday", "SA": "Saturday", "S": "Sunday"}
-DAY_CODES = {v: k for k, v in DAYS.items()}
-ORDINAL_WORDS = {"First": 1, "Second": 2, "Third": 3, "Fourth": 4, "Fifth": 5, "Sixth": 6}
-CYCLE_DAYS = {  # days with names of their own: (English, Greek)
-    "PASCHA": ("Pascha", "Τὸ Ἅγιον Πάσχα"),
-    "1PEM": ("Monday of the Holy Spirit", "Τῇ Δευτέρᾳ τοῦ Ἁγίου Πνεύματος"),
-    "1PES": ("Sunday of All Saints", "Κυριακὴ τῶν Ἁγίων Πάντων"),
-    "4PW": ("Mid-Pentecost", "Τῇ Τετάρτῃ τῆς Μεσοπεντηκοστῆς"),
-    "6PW": ("Leavetaking of Pascha", "Ἀπόδοσις τοῦ Πάσχα"),
-    "6PTh": ("Ascension", "Ἡ Ἀνάληψις τοῦ Κυρίου"),
-    "1LENTM": ("Clean Monday", "Καθαρὰ Δευτέρα"),
-    "6LENTSA": ("Lazarus Saturday", "Τὸ Σάββατον τοῦ Λαζάρου"),
-    "HWSA": ("Holy Saturday", "Τῷ Ἁγίῳ καὶ Μεγάλῳ Σαββάτῳ"),
-    "MEATSA": ("Saturday of Souls", "Ψυχοσάββατον"),
-    "PUBLICANS": ("Sunday of the Publican and the Pharisee", "Κυριακὴ τοῦ Τελώνου καὶ τοῦ Φαρισαίου"),
-    "PRODIGALS": ("Sunday of the Prodigal Son", "Κυριακὴ τοῦ Ἀσώτου"),
-    "MEATS": ("Meatfare Sunday", "Κυριακὴ τῆς Ἀπόκρεω"),
-    "CHEESES": ("Forgiveness Sunday", "Κυριακὴ τῆς Τυροφάγου"),
-    "4ECS": ("Sunday of the Fathers of the 4th Ecumenical Council", "Κυριακὴ τῶν Ἁγίων Πατέρων τῆς Δʹ Οἰκουμενικῆς Συνόδου"),
-    "SBE": ("Sunday before Epiphany", "Κυριακὴ πρὸ τῶν Φώτων"),
-    "SAE": ("Sunday after Epiphany", "Κυριακὴ μετὰ τὰ Φῶτα"),
-    "SBN": ("Sunday before Nativity", "Κυριακὴ πρὸ τῆς Χριστοῦ Γεννήσεως"),
-    "SAN": ("Sunday after Nativity", "Κυριακὴ μετὰ τὴν Χριστοῦ Γέννησιν"),
-    "SBHC": ("Sunday before Holy Cross", "Κυριακὴ πρὸ τῆς Ὑψώσεως"),
-    "SAHC": ("Sunday after Holy Cross", "Κυριακὴ μετὰ τὴν Ὕψωσιν"),
-    "SABE": ("Saturday before Epiphany", "Τῷ Σαββάτῳ πρὸ τῶν Φώτων"),
-    "SAAE": ("Saturday after Epiphany", "Τῷ Σαββάτῳ μετὰ τὰ Φῶτα"),
-    "SABN": ("Saturday before Nativity", "Τῷ Σαββάτῳ πρὸ τῆς Χριστοῦ Γεννήσεως"),
-    "SAAN": ("Saturday after Nativity", "Τῷ Σαββάτῳ μετὰ τὴν Χριστοῦ Γέννησιν"),
-    "SABHC": ("Saturday before Holy Cross", "Τῷ Σαββάτῳ πρὸ τῆς Ὑψώσεως"),
-    "SAAHC": ("Saturday after Holy Cross", "Τῷ Σαββάτῳ μετὰ τὴν Ὕψωσιν")}
-PASCHA_SUNDAYS = [("Thomas Sunday", "Κυριακὴ τοῦ Θωμᾶ"), ("Sunday of the Myrrh-Bearing Women", "Κυριακὴ τῶν Μυροφόρων"),
-                  ("Sunday of the Paralytic", "Κυριακὴ τοῦ Παραλύτου"), ("Sunday of the Samaritan Woman", "Κυριακὴ τῆς Σαμαρείτιδος"),
-                  ("Sunday of the Blind Man", "Κυριακὴ τοῦ Τυφλοῦ"),
-                  ("Sunday of the Fathers of the 1st Ecumenical Council", "Κυριακὴ τῶν Ἁγίων Πατέρων τῆς Αʹ Οἰκουμενικῆς Συνόδου"),
-                  ("Pentecost", "Ἡ Πεντηκοστή")]
-# (the weeks after Pascha, by the Sunday they follow: Thomas's is the 2nd)
-PASCHA_WEEKS = ["τῆς Διακαινησίμου", "τοῦ Θωμᾶ", "τῶν Μυροφόρων", "τοῦ Παραλύτου", "τῆς Σαμαρείτιδος", "τοῦ Τυφλοῦ",
-                "τῶν Ἁγίων Πατέρων"]
-LENT_SUNDAYS = [("Sunday of Orthodoxy", "Κυριακὴ τῆς Ὀρθοδοξίας"), ("Sunday of St. Gregory Palamas", "Κυριακὴ Βʹ τῶν Νηστειῶν"),
-                ("Sunday of the Holy Cross", "Κυριακὴ τῆς Σταυροπροσκυνήσεως"), ("Sunday of St. John Climacus", "Κυριακὴ Δʹ τῶν Νηστειῶν"),
-                ("Sunday of St. Mary of Egypt", "Κυριακὴ Εʹ τῶν Νηστειῶν"), ("Palm Sunday", "Κυριακὴ τῶν Βαΐων")]
-# A weekday in the dative, as a day's heading has it: Τῇ Τετάρτῃ, Τῷ Σαββάτῳ.
-DATIVE = {"M": "Τῇ Δευτέρᾳ", "T": "Τῇ Τρίτῃ", "W": "Τῇ Τετάρτῃ", "Th": "Τῇ Πέμπτῃ", "F": "Τῇ Παρασκευῇ", "SA": "Τῷ Σαββάτῳ"}
-HOLY_WEEK = {"M": "Τῇ Ἁγίᾳ καὶ Μεγάλῃ Δευτέρᾳ", "T": "Τῇ Ἁγίᾳ καὶ Μεγάλῃ Τρίτῃ", "W": "Τῇ Ἁγίᾳ καὶ Μεγάλῃ Τετάρτῃ",
-             "Th": "Τῇ Ἁγίᾳ καὶ Μεγάλῃ Πέμπτῃ", "F": "Τῇ Ἁγίᾳ καὶ Μεγάλῃ Παρασκευῇ"}
-
-
-# A great feast, which takes the day's place: its Greek, by the chapel's title's start.
-FEASTS = {"The Theophany": "Τὰ Ἅγια Θεοφάνεια", "The Nativity of Our Lord": "Ἡ κατὰ σάρκα Γέννησις τοῦ Χριστοῦ",
-          "The Elevation of the Venerable": "Ἡ Ὕψωσις τοῦ Τιμίου Σταυροῦ",
-          "Circumcision of Our Lord": "Ἡ κατὰ σάρκα Περιτομὴ τοῦ Χριστοῦ",
-          "The Presentation of Our Lord": "Ἡ Ὑπαπαντὴ τοῦ Χριστοῦ", "Annunciation of the Theotokos": "Ὁ Εὐαγγελισμὸς τῆς Θεοτόκου",
-          "Holy Transfiguration": "Ἡ Μεταμόρφωσις τοῦ Χριστοῦ", "The Transfiguration": "Ἡ Μεταμόρφωσις τοῦ Χριστοῦ",
-          "Dormition of": "Ἡ Κοίμησις τῆς Θεοτόκου", "The Dormition": "Ἡ Κοίμησις τῆς Θεοτόκου",
-          "Nativity of the Theotokos": "Τὸ Γενέσιον τῆς Θεοτόκου", "The Nativity of the Theotokos": "Τὸ Γενέσιον τῆς Θεοτόκου",
-          "The Entry of the Theotokos": "Τὰ Εἰσόδια τῆς Θεοτόκου", "Entry of the Theotokos": "Τὰ Εἰσόδια τῆς Θεοτόκου"}
-
-
-def nth(n):
-    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
-
-
-def greek_numeral(n):
-    """17 → ΙΖʹ (6 as ΣΤ, as the service books write it)."""
-    tens, ones = divmod(n, 10)
-    return "ΙΚΛΜΝ"[tens - 1:tens] * (tens > 0) + ["", "Α", "Β", "Γ", "Δ", "Ε", "ΣΤ", "Ζ", "Η", "Θ"][ones] + "ʹ"
-
-
-def cycle_code(title):
-    """The chapel's code for a day it gives only a title: "Tuesday of the 10th Week" → 10LT."""
-    day = r"(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)"
-    num = r"(\d+)(?:st|nd|rd|th)|(First|Second|Third|Fourth|Fifth|Sixth)"
-    if m := re.fullmatch(r"(Saturday|Sunday) (before|after) (Epiphany|Nativity|Holy Cross)", title):
-        return f"{DAY_CODES[m[1]]}{m[2][0].upper()}{''.join(w[0] for w in m[3].split())}"
-    for pattern, cycle in ((rf"{day} of the (?:{num}) Week", "L"), (rf"(?:{num}) {day} after Pentecost", "PE"),
-                           (rf"(?:{num}) {day} after Pascha", "P"), (rf"(?:{num}) {day} of Lent", "LENT"),
-                           (rf"{day} of Publican and Pharisee", "PUBLICAN"), (rf"{day} of Prodigal Son", "PRODIGAL"),
-                           (rf"Meatfare {day}", "MEAT"), (rf"Cheesefare {day}", "CHEESE")):
-        if m := re.match(pattern, title):
-            d = next(g for g in m.groups() if g in DAY_CODES)
-            n = next((g for g in m.groups() if g and g.isdigit()), None) or ORDINAL_WORDS.get(next((g for g in m.groups() if g in ORDINAL_WORDS), None), "")
-            return f"{n}{cycle}{DAY_CODES[d]}"
-    return None
-
-
-def cycle_name(code):
-    """10LW → ("Wednesday of the 10th Week of Luke", "Τῇ Τετάρτῃ τῆς Ιʹ Ἑβδομάδος τοῦ Λουκᾶ"); a
-    Sunday, or a day with a name, by its name. None for a code not known."""
-    if code in CYCLE_DAYS:
-        return CYCLE_DAYS[code]
-    m = re.fullmatch(r"(\d*)(L|PE|P|LENT|HW|PUBLICAN|PRODIGAL|MEAT|CHEESE)(M|T|W|Th|F|SA|S)", code or "")
-    if not m:
-        return None
-    n, cycle, day = int(m[1] or 0), m[2], m[3]
-    if cycle in ("L", "PE", "P", "LENT") and not n:
-        return None
-    if day == "S":
-        if cycle == "L":
-            return f"{nth(n)} Sunday of Luke", f"Κυριακὴ {greek_numeral(n)} Λουκᾶ"
-        if cycle == "PE":
-            return f"{nth(n)} Sunday of Matthew", f"Κυριακὴ {greek_numeral(n)} Ματθαίου"
-        if cycle == "P" and n <= len(PASCHA_SUNDAYS):
-            return PASCHA_SUNDAYS[n - 1]
-        if cycle == "LENT" and n <= len(LENT_SUNDAYS):
-            return LENT_SUNDAYS[n - 1]
-        return None
-    en, gr = DAYS[day], DATIVE[day]
-    if cycle == "HW":
-        return f"Holy {en}", HOLY_WEEK.get(day, gr)
-    week = f"τῆς {greek_numeral(n)} Ἑβδομάδος"
-    # (the Triodion's weeks: the chapel's by the Sunday they end in, the Greek books' by the one they follow)
-    return {"L": (f"{en} of the {nth(n)} Week of Luke", f"{gr} {week} τοῦ Λουκᾶ"),
-            "PE": (f"{en} of the {nth(n)} Week after Pentecost", f"{gr} {week}"),
-            "P": (f"Renewal {en}" if n == 1 else f"{en} of the {nth(n)} Week after Pascha",
-                  f"{gr} {PASCHA_WEEKS[n - 1]}" if n <= len(PASCHA_WEEKS) else f"{gr} {week} ἀπὸ τοῦ Πάσχα"),
-            "LENT": (f"{en} of the {nth(n)} Week of Lent", f"{gr} {week} τῶν Νηστειῶν"),
-            "PUBLICAN": (f"{en} of the Publican and the Pharisee", f"{gr} πρὸ τοῦ Τελώνου καὶ Φαρισαίου"),
-            "PRODIGAL": (f"{en} of the Prodigal Son", f"{gr} τῆς Ἑβδομάδος τοῦ Τελώνου καὶ Φαρισαίου"),
-            "MEAT": (f"Meatfare {en}", f"{gr} τῆς Ἀπόκρεω"),
-            "CHEESE": (f"Cheesefare {en}", f"{gr} τῆς Τυροφάγου")}[cycle]
-
-
-def day_name(root):
-    """The day's place in the year of readings, (English, Greek), as the chapel's XML gives
-    it; a great feast, which takes the day's place, by its title (and its Greek, if known)."""
-    title = re.sub(r"\s+", " ", root.findtext("lectionarytitle") or "").strip() or None
-    code = next((m[1] for u in root.iter("url") if (m := re.search(r"[?&]PCode=([^&]+)", u.text or ""))), None)
-    return (cycle_name(code) or cycle_name(cycle_code(title or ""))
-            or (title, next((gr for start, gr in FEASTS.items() if (title or "").startswith(start)), None)))
-
-
-def pascha(year):
-    """Orthodox Easter (the Julian computus), as a date of the civil calendar (1900-2099)."""
-    a, b, c = year % 4, year % 7, year % 19
-    d = (19 * c + 15) % 30
-    e = (2 * a + 4 * b - d + 34) % 7
-    month, day = divmod(d + e + 114, 31)
-    return datetime.date(year, month, day + 1) + datetime.timedelta(days=13)
-
-
-# The Menaion's Sundays in a stretch of days: (month, first day, last day) → its day
-MENAION_SUNDAYS = {(7, 13, 19): "me.m07.dHF",  # the Fathers of the 4th Council
-                   (10, 11, 17): "me.m10.dHF",  # the Fathers of the 7th Council
-                   (12, 11, 17): "me.m12.dFF",  # the Forefathers
-                   (12, 18, 24): "me.m12.dBC",  # before the Nativity
-                   (12, 26, 31): "me.m12.dAC"}  # after the Nativity
-# Sundays whose own hymns take the place of the mode's: Palm Sunday, Pascha, Thomas
-# Sunday, Pentecost (by the movable day) and the Lord's great feasts (by the date)
-NOT_RESURRECTIONAL = {64, 71, 78, 120}
-LORDS_FEASTS = {(1, 6), (8, 6), (9, 14), (12, 25)}
-
-
-# The great feasts whose hymns are sung on after them, to their leave-taking (ἀπόδοσις):
-# the Menaion's, (month, day) → (the last day, its name in the genitive); the movable,
-# by their day (pe.d071…) → (the last, the name)
-AFTERFEASTS = {(9, 8): ((9, 12), "τῶν Γενεθλίων τῆς Θεοτόκου"), (9, 14): ((9, 21), "τῆς Ὑψώσεως τοῦ Τιμίου Σταυροῦ"),
-               (11, 21): ((11, 25), "τῶν Εἰσοδίων τῆς Θεοτόκου"), (12, 25): ((12, 31), "τῶν Χριστουγέννων"),
-               (1, 6): ((1, 14), "τῶν Θεοφανείων"), (2, 2): ((2, 9), "τῆς Ὑπαπαντῆς"),
-               (3, 25): ((3, 26), "τοῦ Εὐαγγελισμοῦ"), (6, 24): ((6, 25), "τοῦ Γενεσίου τοῦ Προδρόμου"),
-               (8, 6): ((8, 13), "τῆς Μεταμορφώσεως"), (8, 15): ((8, 23), "τῆς Κοιμήσεως τῆς Θεοτόκου"),
-               (8, 29): ((8, 30), "τῆς Ἀποτομῆς τοῦ Προδρόμου")}
-MOVABLE_AFTERFEASTS = {71: (109, "τοῦ Πάσχα"), 95: (102, "τῆς Μεσοπεντηκοστῆς"), 110: (118, "τῆς Ἀναλήψεως"),
-                       120: (126, "τῆς Πεντηκοστῆς")}
-
-
-def afterfeasts(date, n):
-    """[(the feast's day of the service books, its heading here)]: the feasts whose
-    afterfeast a date is in (n: its day from 70 before Pascha), "Μεθέορτα τῶν Εἰσοδίων
-    τῆς Θεοτόκου", its last "Ἀπόδοσις τῆς Ἑορτῆς τῶν …". (The Meeting's, cut where Lent's
-    Triodion begins: its leave-taking is moved earlier then.)"""
-    out = []
-    for feast, (last, name) in MOVABLE_AFTERFEASTS.items():
-        if feast < n <= last:
-            out.append((f"pe.d{feast:03}", n == last, name))
-    for (m, d), ((lm, ld), name) in AFTERFEASTS.items():
-        feast = datetime.date(date.year, m, d)
-        if feast < date <= datetime.date(date.year, lm, ld) and not ((m, d) == (2, 2) and 22 <= n <= 70):
-            out.append((f"me.m{m:02}.d{d:02}", date == datetime.date(date.year, lm, ld), name))
-    return [(day, f"Ἀπόδοσις τῆς Ἑορτῆς {name}" if last else f"Μεθέορτα {name}") for day, last, name in out]
-
-
-def hymn_days(date):
-    """[(day, heading or None)]: the days of the service books (scripts/import_hymns.py) whose
-    hymns a date sings, in order: the Triodion's or Pentecostarion's (by the day from the
-    Sunday of the Publican and the Pharisee, 70 days before Pascha: tr.d001-070,
-    pe.d071-127); on a Sunday, the mode's resurrectional hymns (oc.m1-8, the modes counted
-    from Thomas Sunday); a great feast's, in its afterfeast (afterfeasts: headed so); then
-    the Menaion's (a Sunday in a stretch of days, me.m12.dFF, then the date's, me.m11.d25).
-    Every hymn of each: which the typikon would keep is left to the reader."""
-    easter = pascha(date.year)
-    n = (date - easter).days + 71
-    days = [f"tr.d{n:03}" if n <= 70 else f"pe.d{n:03}"] if 1 <= n <= 127 else []
-    if date.weekday() == 6 and n not in NOT_RESURRECTIONAL and (date.month, date.day) not in LORDS_FEASTS:
-        thomas = (easter if date >= easter + datetime.timedelta(days=7) else pascha(date.year - 1)) + datetime.timedelta(days=7)
-        days.append(f"oc.m{(date - thomas).days // 7 % 8 + 1}")
-    days = [(day, None) for day in days] + afterfeasts(date, n)
-    if date.weekday() == 6:
-        days += [(day, None) for (m, a, b), day in MENAION_SUNDAYS.items() if date.month == m and a <= date.day <= b]
-    return days + [(f"me.m{date.month:02}.d{date.day:02}", None)]
-
-
-def hymns_of(con, date):
-    """[{"title", "hymns": [{"kind", "mode", "poet", "text", "n", "seq", "english", "dedication"}]}]: the date's hymns,
-    by day of the service books, as hymn_days orders them (n: the day's number, seq: the
-    hymn's, where its words' parsing is: hymn_words); [] for a library without them."""
-    if not 1900 <= date.year <= 2099:
-        return []
-    out, seen = [], set()
-    try:
-        ded_col = "h.dedication" if "dedication" in table_columns(con, "hymns") else "NULL"
-        for day, heading in hymn_days(date):
-            rows = con.execute(f"SELECT h.kind, h.mode, h.poet, h.text, d.n, h.seq, h.english, "
-                               f"{ded_col}, d.title FROM hymns h "
-                               "JOIN hymn_days d USING (day) WHERE day = ? ORDER BY h.seq", (day,)).fetchall()
-            rows = [r for r in rows if r[3] not in seen]  # (a hymn given already: the feast's, on its leave-taking)
-            seen.update(r[3] for r in rows)
-            if rows:
-                out.append({"title": heading or rows[0][8], "hymns": [
-                    dict(zip(("kind", "mode", "poet", "text", "n", "seq", "english", "dedication"), r)) for r in rows]})
-    except sqlite3.OperationalError:  # a library built before the hymns
-        return []
-    return out
-
-
-# The day's hymns as a text of their own for the reader: read.html?text=hymns&book=20261125
-HYMNS = "hymns"
-HYMNS_TITLE = "Ἀπολυτίκια καὶ Κοντάκια"
-
-
 def hymns_text_json(n):
-    """A date's hymns (n: YYYYMMDD) in the shape of text_json: prose, each day of the service
-    books a part named by its heading, each hymn a paragraph led by its kind (and, on a day of
-    several commemorations, whose it is), mode and (a recent one's) poet, as a speech by its speaker; under it, where there is one, Fr.
-    Seraphim Dedes's English (the reader's English toggle)."""
+    """A date's hymns (n: YYYYMMDD) in the shape of text_json."""
     try:
         date = datetime.datetime.strptime(str(n), "%Y%m%d").date()
     except ValueError:
         return None
     if not LIBRARY.exists():
         return None
-    con = sqlite3.connect(LIBRARY)
-    groups = hymns_of(con, date)
-    try:
-        parsed = any(con.execute("SELECT 1 FROM hymn_words WHERE div = ? AND seq = ? LIMIT 1", (h["n"], h["seq"])).fetchone()
-                     for g in groups for h in g["hymns"])
-    except sqlite3.OperationalError:  # (hymns imported before their words were parsed)
-        parsed = False
-    con.close()
+    with open_db(LIBRARY) as con:
+        groups = hymns_of(con, date)
+        try:
+            parsed = any(con.execute("SELECT 1 FROM hymn_words WHERE div = ? AND seq = ? LIMIT 1", (h["n"], h["seq"])).fetchone()
+                         for g in groups for h in g["hymns"])
+        except sqlite3.OperationalError:
+            parsed = False
     hymns = [(g, h) for g in groups for h in g["hymns"]]
     verses = [{"line": i + 1, "ref": g["title"] or HYMNS_TITLE, "text": h["text"], "para": True,
-               # (the mode kept on one line: "Ἦχος πλ. αʹ")
                "speaker": " · ".join(x.rstrip(".") for x in (hymn_name(h), (h["mode"] or "").replace(" ", "\u00a0"), h["poet"]) if x)}
               for i, (g, h) in enumerate(hymns)]
     if not verses:
         return None
-    # Fr. Seraphim Dedes's English, under each hymn it has (a passage of one segment)
     english = [{"from": i + 1, "to": i + 1, "text": h["english"]} for i, (_, h) in enumerate(hymns) if h.get("english")]
     return {"book": n, "text": HYMNS, "title": HYMNS_TITLE, "author": None, "form": "prose", "cite": "label",
             "eyebrow": HYMNS_TITLE, "features": (["words"] if parsed else []) + (["translation"] if english else []),
@@ -860,28 +638,8 @@ def hymns_text_json(n):
                        + ([{"text": "English: Fr. Seraphim Dedes, CC BY-NC-SA 4.0", "id": "translation-credit"}] if english else [])}
 
 
-def hymn_name(h):
-    """A hymn's kind, and whose it is where the day keeps several commemorations:
-    "Ἀπολυτίκιον τῆς Ἁγίας … Αἰκατερίνης"; a feast's apart, "Ἀπολυτίκιον · Προεόρτια τῶν Φώτων"."""
-    d = h.get("dedication")
-    if not d:
-        return h["kind"]
-    return f"{h['kind']} {d}" if re.match(r"(?:τοῦ|τῆς|τῶν)\s", d) else f"{h['kind']} · {d}"
-
-
-def hymn_lines(con, n):
-    """{line: (the day's number, the hymn's seq, its text)} of a date's hymns page (n: YYYYMMDD)."""
-    try:
-        date = datetime.datetime.strptime(str(n), "%Y%m%d").date()
-    except ValueError:
-        return {}
-    hymns = [h for g in hymns_of(con, date) for h in g["hymns"]]
-    return {i + 1: (h["n"], h["seq"], h["text"]) for i, h in enumerate(hymns)}
-
-
 def hymn_parsing(n, line, index, con=None):
-    """A word of a date's hymns page (n: YYYYMMDD, line: its hymn), as parsing_json gives a
-    library text's: the lemmatiser's parsing (hymn_words)."""
+    """A word of a date's hymns page (n: YYYYMMDD, line: its hymn), as parsing_json gives a library text's."""
     if not LIBRARY.exists():
         return None
     if con is None:
@@ -896,170 +654,12 @@ def hymn_parsing(n, line, index, con=None):
         {"word": word, "tokens": [], "note": "Not parsed (the parsing doesn't have this word here)."}
 
 
-def lectionary_settings(con):
-    try:
-        row = con.execute("SELECT value FROM settings WHERE key = 'lectionary'").fetchone()
-    except sqlite3.OperationalError:  # a library built before settings
-        return None
-    return json.loads(row[0]) if row else None
-
-
-def book_slug(name, slugs, aliases):
-    """The library's slug for a book as the chapel names it: by the name's words ("Acts of
-    the Apostles": acts, "Song of Songs": songofsongs), its ordinal ("First Letter to the
-    Corinthians": 1corinthians) or, for a letter named by its writer, his name ("St.
-    Peter's First Universal Letter": 1peter); or as the catalogue's aliases say."""
-    if name in aliases:
-        return aliases[name]
-    m = re.match(r"(?:St\.?\s+(\w+)['’]s?\s+)?(.*)", name)
-    author, rest = (m[1] or "").lower(), m[2].lower()
-    words = re.findall(r"[a-z0-9]+", rest)
-    ordinal = next((ORDINALS[w] for w in words if w in ORDINALS), "")
-    words = [w for w in words if w not in ORDINALS]
-    plain = [w for w in words if w not in ("letter", "universal", "epistle", "to", "the", "of", "according", "gospel")]
-    for guess in ("".join(words), "".join(plain), plain[0] if plain else "", author):
-        for slug in (ordinal + guess, guess):  # (Jude's "First Universal Letter": his only one)
-            slug = slug if slug in slugs else SEPTUAGINT_NAMES.get(slug, slug)
-            if guess and slug in slugs:
-                return slug
-    return None
-
-
-# The chapel numbers the Old Testament as English Bibles do, by the Hebrew; where the
-# Septuagint's chapters differ, its verses' English numbers: book -> [(chapter, first
-# verse, last verse, English chapter, verse shift)]. (Rahlfs's Proverbs keeps the Hebrew
-# numbers for the chapters it moves, as refs "31:10" in another chapter.)
-LXX_TO_ENGLISH = {"Joel": [(3, 1, 5, 2, 27), (4, 1, 99, 3, 0)], "Malachi": [(3, 19, 24, 4, -18)]}
-
-
-def selection(con, slug, book, refs):
-    """(chapter, the reader's &v=, the place as shown) for a reading, "12:27-31; 13:1-8"
-    (→ 12, "27-31,13.1-8", "12:27-13:8"): the text's verses whose English chapter and
-    verse fall in its pieces, as runs of consecutive verses (a missing verse at the end, a
-    chapter numbered otherwise, are taken care of). None if it doesn't read."""
-    ranges, chapter = [], None
-    for part in re.split(r"\s*[,;]\s*", refs.strip()):
-        m = re.fullmatch(r"(?:(\d+):)?(\d+)[a-z]?(?:\s*[-–]\s*(?:(\d+):)?(\d+)[a-z]?)?", part)
-        if not m or (m[1] is None and chapter is None):
-            return None
-        chapter = int(m[1]) if m[1] else chapter
-        first = (chapter, int(m[2]))
-        if m[4]:
-            chapter = int(m[3]) if m[3] else chapter
-        ranges.append((first, (chapter, int(m[4] or m[2]))))
-    verses = con.execute("SELECT div, ref FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq", (slug,)).fetchall()
-
-    def english(div, ref):
-        if m := re.fullmatch(r"(\d+):(\d+)[a-z]*", ref or ""):
-            return int(m[1]), int(m[2])
-        if not (m := re.fullmatch(r"(\d+)[a-z]*", ref or "")):
-            return None
-        c, v = div, int(m[1])
-        for ch, a, b, to, shift in LXX_TO_ENGLISH.get(book, []):
-            if c == ch and a <= v <= b:
-                return to, v + shift
-        return c, v
-
-    pieces = []  # (first index, last index) of each run, in the order read
-    for a, b in ranges:
-        hit = [i for i, (div, ref) in enumerate(verses) if (e := english(div, ref)) and a <= e <= b]
-        for i in hit:
-            if pieces and pieces[-1][1] == i - 1:
-                pieces[-1][1] = i
-            else:
-                pieces.append([i, i])
-    if not pieces:
-        return None
-    def place(div, ref):
-        return ref if ":" in ref else f"{div}:{ref}"
-
-    shown, last = [], None  # a chapter named only where it changes: 21:8-9, 25-27
-    for i, j in pieces:
-        a, b = place(*verses[i]), place(*verses[j])
-        start = a.split(":")[1] if a.split(":")[0] == last else a
-        shown.append(start if i == j else f"{start}-{b.split(':')[1] if a.split(':')[0] == b.split(':')[0] else b}")
-        last = b.split(":")[0]
-    out, current = [], verses[pieces[0][0]][0]
-    for i, j in pieces:
-        (d1, r1), (d2, r2) = verses[i], verses[j]
-        # (a ref numbered from another chapter, 31:8, always with its own: "31:8" alone is chapter 31)
-        text = (f"{d1}." if d1 != current or ":" in r1 else "") + r1
-        if j > i:  # (an end at an addition, 18d, as its verse: the reader takes 18 to include 18a-d)
-            text += "-" + (f"{d2}." if d2 != d1 or ":" in r2 else "") + re.sub(r"^(\d+)[a-z]+$", r"\1", r2)
-        out.append(text)
-        current = d2
-    return verses[pieces[0][0]][0], ",".join(out), ", ".join(shown)
-
-
 def lectionary_json(day):
-    """{"date", "title", "day", "day_gr", "readings": [{"kind", "label", "href"}]}: the day's place
-    in the year of readings ("Wednesday of the 10th Week of Luke", "Τῇ Τετάρτῃ τῆς Ιʹ Ἑβδομάδος
-    τοῦ Λουκᾶ") and its readings, in the order read (Matins, the Liturgy, then the Old
-    Testament's), linking where the library has them; last, its apolytikia and kontakia, a
-    page of their own (hymns_text_json; no kind)."""
-    try:
-        date = datetime.date.fromisoformat(day)
-    except ValueError:
-        return None
-    if abs((date - datetime.date.today()).days) > 731:
-        return None
+    """{"date", "title", "day", "day_gr", "readings": [{"kind", "label", "href"}]}."""
     if not LIBRARY.exists():
         return None
     with open_db(LIBRARY) as con:
-        settings = lectionary_settings(con)
-        titles = dict(con.execute("SELECT slug, title FROM texts"))
-        if not settings:
-            return None
-        # (the day's hymns: their own page, after the readings; the library's, so there even
-        # when the readings can't be fetched)
-        hymns = [{"kind": None, "label": HYMNS_TITLE, "href": f"read.html?text={HYMNS}&book={date:%Y%m%d}"}] \
-            if hymns_of(con, date) else []
-        path = LECTIONARY_CACHE / f"{date.isoformat()}.xml"
-        if not path.exists():
-            with _lectionary_lock:
-                if not path.exists():
-                    try:
-                        req = urllib.request.Request(LECTIONARY.format(d=date), headers={"User-Agent": "Mozilla/5.0 (acroaterium)"})
-                        with urllib.request.urlopen(req, timeout=20) as r:
-                            body = r.read(MAX_LECTIONARY_BYTES + 1)
-                        if len(body) > MAX_LECTIONARY_BYTES:
-                            raise OSError("lectionary response too large")
-                        ElementTree.fromstring(body)  # only a whole answer is kept
-                    except (OSError, http.client.HTTPException, ElementTree.ParseError):
-                        return {"date": date.isoformat(), "readings": hymns, "error": "The readings couldn't be fetched."}
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as tf:
-                        tf.write(body)
-                        tmp_path = tf.name
-                    try:
-                        os.replace(tmp_path, path)
-                    except BaseException:
-                        Path(tmp_path).unlink(missing_ok=True)
-                        raise
-        try:
-            root = ElementTree.parse(path).getroot()
-        except ElementTree.ParseError:  # a broken copy: fetched again next time
-            path.unlink(missing_ok=True)
-            return {"date": date.isoformat(), "readings": hymns, "error": "The readings couldn't be read."}
-        readings = []
-        for r in root.iter("reading"):
-            kind = r.findtext("type") or ""
-            title = next((t.strip() for t in (r.findtext("translation/shorttitle"), r.findtext("translation/title"))
-                          if t and re.search(r"\d:\d", t)), (r.findtext("translation/title") or "").strip())
-            title = re.sub(r"(\d):\s+(?=\d+:)", r"\1; ", title)  # a slip: "13:31-37: 14:1-2"
-            # A reading put together from several books (Holy Thursday's Gospel): a link for each.
-            for part in re.split(r"[;,]\s*(?=[A-Za-z])", title):
-                m = re.match(r"(.*?)\s+(\d+:\d.*)$", part)
-                slug = book_slug(m[1], titles, settings.get("aliases", {})) if m else None
-                sel = selection(con, slug, m[1], m[2]) if slug else None
-                readings.append({
-                    "kind": READING_KINDS.get(kind, "Ἀνάγνωσμα"),
-                    "order": list(READING_KINDS).index(kind) if kind in READING_KINDS else len(READING_KINDS),
-                    "label": f"{titles[slug]} {sel[2]}" if sel else READING_NAMES.get(part, part),
-                    "href": f"read.html?{urllib.parse.urlencode({'text': slug, 'book': sel[0], 'v': sel[1]})}" if sel else None})
-        readings.sort(key=lambda x: x.pop("order"))
-        return {"date": date.isoformat(), "title": settings.get("title"),
-                **dict(zip(("day", "day_gr"), day_name(root))), "readings": readings + hymns}
+        return lectionary.build_lectionary(con, day, cols_fn=table_columns)
 
 
 def notes_json(slug, n, a, b):
@@ -1302,170 +902,6 @@ def library_audio(slug, n):
 
 # "μῆνιν] παρὰ τὸ μένω …": the lemma (the words commented on) and the note.
 LEMMA = re.compile(r"([^\]]{1,90})\]\s*(.*)", re.S)
-
-
-# AGDT dependency labels; suffixes _CO (coordinated) and _AP (in apposition).
-RELATIONS = {
-    "PRED": "predicate", "SBJ": "subject", "OBJ": "object", "ATR": "attribute",
-    "ADV": "adverbial", "ATV": "complement", "AtvV": "complement", "PNOM": "predicate nominal",
-    "OCOMP": "object complement", "COORD": "coordinator", "APOS": "apposition",
-    "AuxP": "preposition", "AuxC": "subordinating conjunction", "AuxY": "sentence particle",
-    "AuxZ": "emphasizing particle", "AuxV": "auxiliary verb", "AuxX": "comma", "AuxK": "end punctuation",
-    "AuxG": "bracket", "ExD": "external (e.g. vocative, ellipsis)", "XSEG": "word fragment",
-}
-
-
-def relation_label(rel):
-    if not rel:
-        return None
-    base, *suffixes = rel.split("_")
-    label = RELATIONS.get(base, base)
-    if "AP" in suffixes:
-        label += ", in apposition"
-    if "CO" in suffixes:
-        label += ", coordinated"
-    return label
-
-
-# Robinson's morphology codes (the New Testament's parsing): part of speech, then for
-# nominals case-number-gender (N-NSF), for verbs tense-voice-mood and person-number or
-# case-number-gender (V-AAI-3S, V-2AAP-NSM), for pronouns person where it has one (P-1GS).
-ROBINSON_POS = {
-    "N": "noun", "A": "adjective", "T": "article", "V": "verb", "P": "personal pronoun",
-    "R": "relative pronoun", "C": "reciprocal pronoun", "D": "demonstrative pronoun",
-    "K": "correlative pronoun", "I": "interrogative pronoun", "X": "indefinite pronoun",
-    "Q": "correlative or interrogative pronoun", "F": "reflexive pronoun", "S": "possessive pronoun",
-    "ADV": "adverb", "CONJ": "conjunction", "COND": "conditional", "PRT": "particle",
-    "PREP": "preposition", "INJ": "interjection", "ARAM": "Aramaic word", "HEB": "Hebrew word"}
-ROBINSON_CASE = {"N": "nominative", "G": "genitive", "D": "dative", "A": "accusative", "V": "vocative"}
-ROBINSON_NUMBER = {"S": "singular", "P": "plural"}
-ROBINSON_GENDER = {"M": "masculine", "F": "feminine", "N": "neuter"}
-ROBINSON_PERSON = {"1": "1st person", "2": "2nd person", "3": "3rd person"}
-ROBINSON_TENSE = {"P": "present", "I": "imperfect", "F": "future", "A": "aorist", "R": "perfect", "L": "pluperfect"}
-ROBINSON_VOICE = {"A": "active", "M": "middle", "P": "passive", "E": "middle or passive",
-                  "D": "middle deponent", "O": "passive deponent", "N": "middle or passive deponent",
-                  "Q": "impersonal active", "X": "no voice"}
-ROBINSON_MOOD = {"I": "indicative", "S": "subjunctive", "O": "optative", "M": "imperative",
-                 "N": "infinitive", "P": "participle", "R": "imperative participle"}
-ROBINSON_SUFFIX = {"C": "comparative", "S": "superlative", "N": "negative", "I": "interrogative",
-                   "K": "crasis", "ATT": "Attic form", "ABB": "abbreviated", "PRI": "proper name, indeclinable",
-                   "NUI": "numeral, indeclinable", "LI": "letter, indeclinable", "OI": "indeclinable"}
-
-
-def robinson_morph(code):
-    """["verb", "aorist", "active", "indicative", "3rd person", "singular"] for V-AAI-3S."""
-    head, *rest = code.split("-")
-    out = [ROBINSON_POS.get(head, head)]
-
-    def cng(part):  # case, number, gender
-        return [m[c] for m, c in zip((ROBINSON_CASE, ROBINSON_NUMBER, ROBINSON_GENDER), part) if c in m]
-
-    if head == "V" and rest:
-        tvm = rest[0]
-        second = tvm[0] == "2"
-        tvm = tvm[1:] if second else tvm
-        if len(tvm) >= 3:
-            out += [("second " if second else "") + ROBINSON_TENSE.get(tvm[0], tvm[0]),
-                    ROBINSON_VOICE.get(tvm[1], tvm[1]), ROBINSON_MOOD.get(tvm[2], tvm[2])]
-        for part in rest[1:]:
-            if part[:1] in ROBINSON_PERSON:
-                out += [ROBINSON_PERSON[part[0]], *(ROBINSON_NUMBER[c] for c in part[1:] if c in ROBINSON_NUMBER)]
-            elif part in ROBINSON_SUFFIX:
-                out.append(ROBINSON_SUFFIX[part])
-            else:
-                out += cng(part)
-        return out
-    for part in rest:
-        if part in ROBINSON_SUFFIX:
-            out.append(ROBINSON_SUFFIX[part])
-        elif head == "S" and part[:1] in ROBINSON_PERSON:  # S-1SNSM: person, the possessor's number, then CNG
-            out += [ROBINSON_PERSON[part[0]], f"{ROBINSON_NUMBER.get(part[1:2], '')} possessor".strip(), *cng(part[2:])]
-        elif part[:1] in ROBINSON_PERSON:  # P-1GS: person, then case and number
-            out += [ROBINSON_PERSON[part[0]], *cng(part[1:])]
-        else:
-            out += cng(part)
-    return out
-
-
-# CATSS's morphology codes (the Septuagint's parsing): a type (N, V, RA, ...; C+RP for a
-# crasis), a dot, then case-number-gender (N.DSF; A.ASMC with a degree) or for verbs
-# tense-voice-mood and person-number or, for participles, case-number-gender (V.AAI3S, V.PAPNSM).
-CATSS_TYPE = {
-    "N": "noun", "A": "adjective", "RA": "article", "RD": "demonstrative pronoun", "RI": "interrogative or indefinite pronoun",
-    "RP": "personal pronoun", "RR": "relative pronoun", "RX": "indefinite relative pronoun", "C": "conjunction",
-    "X": "particle", "I": "interjection", "M": "numeral", "P": "preposition", "D": "adverb", "V": "verb"}
-CATSS_CASE = {"N": "nominative", "G": "genitive", "D": "dative", "A": "accusative", "V": "vocative"}
-CATSS_NUMBER = {"S": "singular", "D": "dual", "P": "plural"}
-CATSS_GENDER = {"M": "masculine", "F": "feminine", "N": "neuter"}
-CATSS_DEGREE = {"C": "comparative", "S": "superlative"}
-CATSS_TENSE = {"P": "present", "I": "imperfect", "F": "future", "A": "aorist", "X": "perfect", "Y": "pluperfect"}
-CATSS_VOICE = {"A": "active", "M": "middle", "P": "passive"}
-CATSS_MOOD = {"I": "indicative", "D": "imperative", "S": "subjunctive", "O": "optative", "N": "infinitive", "P": "participle"}
-CATSS_PERSON = {"1": "1st person", "2": "2nd person", "3": "3rd person"}
-
-
-def catss_morph(code):
-    """["verb", "aorist", "active", "indicative", "3rd person", "singular"] for V.AAI3S."""
-    types, _, parse = code.partition(".")
-    out = [" + ".join(CATSS_TYPE.get(t, t) for t in types.split("+"))]
-    if types == "N" and not parse:
-        return out + ["proper name, indeclinable"]
-
-    def cng(p):  # case, number, gender, degree
-        return [m[c] for m, c in zip((CATSS_CASE, CATSS_NUMBER, CATSS_GENDER, CATSS_DEGREE), p) if c in m]
-
-    if types.endswith("V") and len(parse) >= 3:
-        out += [m[c] for m, c in zip((CATSS_TENSE, CATSS_VOICE, CATSS_MOOD), parse) if c in m]
-        rest = parse[3:]
-        if parse[2] == "P":
-            out += cng(rest)
-        elif rest[:1] in CATSS_PERSON:
-            out += [CATSS_PERSON[rest[0]], *[CATSS_NUMBER[c] for c in rest[1:2] if c in CATSS_NUMBER]]
-    else:
-        out += cng(parse)
-    return out
-
-
-def letters(word):
-    """A word's letters, without accents or breathings, lowercase: Δαυίδ and Δαυιδ alike."""
-    return "".join(c for c in unicodedata.normalize("NFD", word.lower()) if unicodedata.category(c)[0] == "L")
-
-
-def postag_morph(postag):
-    """["verb", "3rd", "singular", "aorist", ...] for an AGDT postag, in word_json's order."""
-    m = {name: table.get(c) for c, (name, table) in zip((postag or "").ljust(9, "-"), POSTAG)}
-    order = (("pos", "person", "number", "tense", "mood", "voice", "gender", "gram_case", "degree") if m["person"]
-             else ("pos", "tense", "mood", "voice", "gender", "number", "gram_case", "degree"))
-    return [m[k] for k in order if m[k]]
-
-
-# Morpheus's abbreviations, spelled out as the treebanks' parsing is.
-MORPHEUS_WORDS = {
-    "pres": "present", "imperf": "imperfect", "fut": "future", "aor": "aorist", "perf": "perfect",
-    "plup": "pluperfect", "futperf": "future perfect", "ind": "indicative", "subj": "subjunctive",
-    "opt": "optative", "imperat": "imperative", "inf": "infinitive", "part": "participle",
-    "act": "active", "mid": "middle", "pass": "passive", "mp": "middle/passive", "sg": "singular",
-    "pl": "plural", "dual": "dual", "nom": "nominative", "gen": "genitive", "dat": "dative",
-    "acc": "accusative", "voc": "vocative", "masc": "masculine", "fem": "feminine", "neut": "neuter",
-    "comp": "comparative", "superl": "superlative", "indeclinable": None, "adverbial": "adverbial",
-}
-UPOS_WORDS = {
-    "NOUN": "noun", "PROPN": "proper noun", "VERB": "verb", "AUX": "verb", "ADJ": "adjective",
-    "ADV": "adverb", "PRON": "pronoun", "DET": "article", "ADP": "preposition", "CCONJ": "conjunction",
-    "SCONJ": "conjunction", "PART": "particle", "INTJ": "interjection", "NUM": "numeral",
-}
-
-
-def morpheus_morph(pos, readings):
-    """["verb", "aorist", "indicative", ...]: a part of speech and Morpheus's reading(s),
-    spelled out; readings the context couldn't decide between joined by "or"."""
-    out = [UPOS_WORDS[pos]] if pos in UPOS_WORDS else []
-    for k, reading in enumerate(r for rs in readings for r in rs.split(" | ")):
-        if k:
-            out.append("or")
-        out += [" or ".join(MORPHEUS_WORDS.get(p, p) for p in w.split("/")) for w in reading.split()
-                if MORPHEUS_WORDS.get(w, w) is not None]  # (nom/voc: nominative or vocative)
-    return out
 
 
 def automatic_parsing(slug, n, seq, index, table="auto_words", lang=None, con=None):
@@ -1999,171 +1435,12 @@ def word_groups(sharer_sets):
     return out
 
 
-# Reading plans: a text (or a collection: a Testament) read in so many days. It's split
-# into that many readings of about the same length (in words), each ending where a chapter
-# or book ends if one is near, else at a verse, line or section; a reading a day from the
-# day it starts. Worked out here (/api/plans/preview); each device keeps its own plans,
-# and its bookmarks, in its browser (shared.js).
-VERSE_REF = re.compile(r"\d+(?::\d+)?[a-z]?")  # a ref a selection can name (read.html ?v=)
-
-
 def plan_target(con, target):
-    """(title, [(slug, title, cite, books)], text) of a plan's texts, in order: a category
-    ("category:<name>": all its texts), a collection ("collection:<name>"), a text (its slug)
-    or some of its books ("<slug>:3-5"; books, (from, to), else None for all); text: the
-    title of the one text a plan is of, else None. None if there's no such."""
-    shown = listed(con)
-    for kind, column in (("category:", "category"), ("collection:", collection_of(con))):
-        if target.startswith(kind):
-            name = target[len(kind):]
-            rows = con.execute(f"SELECT slug, title, cite FROM texts WHERE {column} = ? AND {shown} "
-                               "ORDER BY sort", (name,)).fetchall()
-            if not rows:
-                return None
-            # (a category's name is in Greek and English, "Ὅμηρος · Homer": the Greek)
-            return name.split(" · ")[0], [(*r, None) for r in rows], rows[0][1] if len(rows) == 1 else None
-    m = re.fullmatch(r"([\w-]+)(?::(\d+)(?:-(\d+))?)?", target)
-    row = m and con.execute(f"SELECT slug, title, cite FROM texts WHERE slug = ? AND {shown}", (m[1],)).fetchone()
-    if not row:
-        return None
-    if not m[2]:
-        return row[1], [(*row, None)], row[1]
-    books = (int(m[2]), int(m[3] or m[2]))
-    labels = dict(con.execute("SELECT n, label FROM divisions WHERE text = ?", (row[0],)).fetchall())
-    if books[0] > books[1] or books[0] not in labels or books[1] not in labels:
-        return None
-    if len(labels) == 1:
-        return row[1], [(*row, None)], row[1]
-    name = lambda n: shortLabel(labels[n], n)  # noqa: E731  (Α, or 5)
-    span = name(books[0]) if books[0] == books[1] else f"{name(books[0])}–{name(books[1])}"
-    return f"{row[1]} {span}", [(*row, books)], row[1]
-
-
-def plan_units(con, slug, cite):
-    """A text's units, in order, that a plan's readings are made of: a verse of the Bible
-    (with its additions, 12a, 12b), a line of Homer, a Stephanus section. Each
-    {book, first, last (refs), words, open, close}: whether a reading may begin with it (its
-    first ref can be named, or it begins its chapter) and end with it."""
-    rows = con.execute("SELECT div, ref, content FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq",
-                       (slug,)).fetchall()
-    units, section = [], None
-    for book, ref, content in rows:
-        ref = ref or ""
-        if cite == "section":
-            ref = section = ref or section or ""
-        named = cite != "verse" or bool(VERSE_REF.fullmatch(ref))
-        key = re.sub(r"[a-z]$", "", ref) if cite == "verse" else ref
-        last = units[-1] if units else None
-        if last and last["book"] == book and (last["key"] == key or not named):  # (one that can't be named goes with the one before)
-            last.update(last=ref, words=last["words"] + len(content.split()), close=named)
-        else:
-            units.append({"book": book, "key": key, "first": ref, "last": ref, "words": len(content.split()),
-                          "open": named or not last or last["book"] != book, "close": named})
-    return units
+    return plans.plan_target(con, target, listed(con), collection_of(con))
 
 
 def split_plan(con, target, days):
-    """A plan's readings: [{label, words, parts: [{text, book, v, label}]}], one a day."""
-    found = plan_target(con, target)
-    if not found:
-        return None
-    title, texts, one = found
-    units = []
-    for slug, text_title, cite, books in texts:
-        labels = dict(con.execute("SELECT n, label FROM divisions WHERE text = ?", (slug,)).fetchall())
-        for u in plan_units(con, slug, cite):
-            if not books or books[0] <= u["book"] <= books[1]:
-                units.append({**u, "text": slug, "title": text_title, "cite": cite, "label": labels.get(u["book"]),
-                              "multi": len(labels) > 1})
-    if not units:
-        return None
-    days = max(1, min(days, len(units)))
-    total = sum(u["words"] for u in units)
-    before = [0]  # words before each unit
-    for u in units:
-        before.append(before[-1] + u["words"])
-    # Each reading's end: near where its share of the words ends, at the end of a book
-    # (or a text) if one is within half a day's reading, else of a chapter within a third.
-    share = total / days
-    cuts = [0]
-    for k in range(1, days):
-        ideal, best = k * share, None
-        lo = max(cuts[-1] + 1, 1)
-        hi = len(units) - (days - k)  # (room for the readings after)
-        for i in range(lo, hi + 1):
-            if before[i] < ideal - share / 2:
-                continue
-            if before[i] > ideal + share / 2:
-                break
-            a, b = units[i - 1], units[i]
-            if not (b["open"] and (a["close"] or a["book"] != b["book"] or a["text"] != b["text"])):
-                continue
-            bonus = 0.5 if a["text"] != b["text"] else 0.3 if a["book"] != b["book"] else 0
-            score = abs(before[i] - ideal) / share - bonus
-            if best is None or score < best[0]:
-                best = (score, i)
-        cuts.append(best[1] if best else min(max(lo, round(ideal / share)), hi))
-    cuts.append(len(units))
-    first_of, last_of = {}, {}  # (text, book) -> index of its first and last unit
-    for i, u in enumerate(units):
-        first_of.setdefault((u["text"], u["book"]), i)
-        last_of[u["text"], u["book"]] = i
-    portions = []
-    for a, b in zip(cuts, cuts[1:]):
-        parts, names, i = [], [], a
-        while i < b:  # a part: a page of the reader (a chapter of the Bible; a book of Homer; a dialogue)
-            u = units[i]
-            j = i
-            while j + 1 < b and units[j + 1]["text"] == u["text"] and units[j + 1]["book"] == u["book"]:
-                j += 1
-            parts.append(plan_part(units, i, j, first_of, last_of))
-            # The day's name: a text's chapters as one span ("Γένεσις 2:10–4:7"); a text's
-            # name once ("Ἰλιάς Α 448–611 · Β 1–299").
-            if u["cite"] == "verse" and names and names[-1][0] == u["text"]:
-                names[-1][2] = j
-            else:
-                names.append([u["text"], i, j])
-            i = j + 1
-        labels = []
-        for k, (text, i, j) in enumerate(names):
-            if units[i]["cite"] == "verse":
-                name = plan_part(units, i, j, first_of, last_of)["label"]
-            else:
-                name = next(p["label"] for p in parts if p["text"] == text and p["book"] == units[i]["book"])
-            if k and names[k - 1][0] == text:
-                name = name[len(units[i]["title"]) + 1:]
-            labels.append(name)
-        label = " · ".join(labels)
-        portions.append({"label": label, "words": before[b] - before[a], "parts": parts})
-    return {"title": title, "portions": portions, **({"text": one} if one else {})}
-
-
-def plan_part(units, i, j, first_of, last_of):
-    """A reading's part, units[i..j] of one text: where the reader shows it (?v=) and its name."""
-    u, w = units[i], units[j]
-    whole_from = first_of[u["text"], u["book"]] == i
-    whole_to = last_of[w["text"], w["book"]] == j
-    if u["cite"] == "verse":  # a selection, across chapters: 3.start-5.12 (start, end: of the chapter)
-        v = f"{u['book']}.{'start' if whole_from else u['first']}-{w['book']}.{'end' if whole_to else w['last']}"
-        if whole_from and whole_to:
-            span = str(u["book"]) if u["book"] == w["book"] else f"{u['book']}–{w['book']}"
-        else:
-            p = f"{u['book']}:{u['key']}" if VERSE_REF.fullmatch(u["first"]) else str(u["book"])
-            q = w["key"] if u["book"] == w["book"] else f"{w['book']}:{w['key']}"
-            span = f"{p}–{q}" if (u["book"], u["key"]) != (w["book"], w["key"]) else p
-        label = f"{u['title']} {span}"
-    else:  # a range in a book: 40-60, 17a-18c
-        v = f"{u['first']}-{w['last']}"
-        book = shortLabel(u["label"], u["book"]) if u["multi"] else None
-        name = " ".join(x for x in (u["title"], book) if x)
-        label = name if whole_from and whole_to else f"{name} {u['first']}–{w['last']}"
-    return {"text": u["text"], "book": u["book"], "v": v, "label": label}
-
-
-def shortLabel(label, n):
-    """A book's short name, as shared.js has it: the numeral letter of "Ῥαψῳδία Α", else its number."""
-    m = re.search(r"\s(\w{1,2})$", label or "")
-    return m[1] if m and not m[1].isdigit() else str(n)
+    return plans.split_plan(con, target, days, listed(con), collection_of(con))
 
 
 def plan_preview(query):
@@ -2174,9 +1451,8 @@ def plan_preview(query):
         return None
     if not LIBRARY.exists() or not 1 <= days <= 3660:
         return None
-    con = sqlite3.connect(LIBRARY)
-    split = split_plan(con, target, days)
-    con.close()
+    with open_db(LIBRARY) as con:
+        split = split_plan(con, target, days)
     return split and {**split, "days": len(split["portions"])}
 
 
@@ -2845,72 +2121,58 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         return self.rfile.read(length)
 
+    _GET_ROUTES = (
+        (re.compile(r"/api/text/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(text_json, (m[1],), (m[2],))),
+        (re.compile(r"/api/notes/([\w-]+)/(\d+)/(\d+)-(\d+)"), lambda h, m: h._send_int_json(notes_json, (m[1],), m.groups()[1:])),
+        (re.compile(r"/api/book/(\d+)"), lambda h, m: h._send_int_json(book_json, (), (m[1],))),
+        (re.compile(r"/api/lexword/([\w-]+)/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(lexword_json, (m[1],), m.groups()[1:])),
+        (re.compile(r"/api/word/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(word_json, (), m.groups())),
+        (re.compile(r"/api/scholia/(\d+)/(\d+)"), lambda h, m: h._send_int_json(scholia_json, (), m.groups())),
+        (re.compile(r"/api/words/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(words_json, (m[1],), (m[2],))),
+        (re.compile(r"/api/images/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(images_json, (m[1],), (m[2],), compress=True)),
+        (re.compile(r"/api/offline/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(offline_json, (m[1],), (m[2],))),
+        (re.compile(r"/api/lectionary/(\d{4}-\d\d-\d\d)"), lambda h, m: h.send_json(lectionary_json(m[1]))),
+        (re.compile(r"/api/lemmas(?:\?(.*))?"), lambda h, m: h.send_json(lemmas_json(m[1] or ""))),
+        (re.compile(r"/api/paraword/([\w-]+)/(\d+)/([\w-]+)/(\d+)/(\d+)"), lambda h, m: h._send_paraword(m)),
+        (re.compile(r"/api/lookup\?(.*)"), lambda h, m: h.send_json(lookup_json(m[1]))),
+        (re.compile(r"/api/references/([^/?]+)(?:\?(.*))?"), lambda h, m: h.send_json(references_json(urllib.parse.unquote(m[1]), m[2] or ""))),
+    )
+
+    def _send_int_json(self, fn, prefix, raw_nums, compress=False):
+        nums = [_safe_int(x) for x in raw_nums]
+        self.send_json(None if any(x is None for x in nums) else fn(*prefix, *nums), compress=compress)
+
+    def _send_paraword(self, m):
+        nums = [_safe_int(m[2]), _safe_int(m[4]), _safe_int(m[5])]
+        self.send_json(None if any(x is None for x in nums) else paraword_json(m[1], nums[0], m[3], nums[1], nums[2]))
+
     def do_GET(self):
         if "\x00" in self.path:
             return self.send_error(HTTPStatus.BAD_REQUEST)
         if self.path == "/api/compact":
-            self.send_compact()
-        elif self.path == "/api/compact/manifest":
+            return self.send_compact()
+        if self.path == "/api/compact/manifest":
             m = compact_manifest()
-            self.send_json(m, compress=True, extra={"Cache-Control": "no-cache", **({"X-Version": m["version"]} if m else {})})
-        elif self.path == "/api/compact/sizes":
-            self.send_json(recording_sizes())
-        elif self.path == "/api/library":
-            self.send_json(library_json())
-        elif m := re.fullmatch(r"/api/text/([\w-]+)/(\d+)", self.path):
-            n = _safe_int(m[2])
-            self.send_json(None if n is None else text_json(m[1], n))
-        elif m := re.fullmatch(r"/api/notes/([\w-]+)/(\d+)/(\d+)-(\d+)", self.path):
-            nums = [_safe_int(x) for x in m.groups()[1:]]
-            self.send_json(None if any(x is None for x in nums) else notes_json(m[1], *nums))
-        elif m := re.fullmatch(r"/api/book/(\d+)", self.path):
-            n = _safe_int(m[1])
-            self.send_json(None if n is None else book_json(n))
-        elif m := re.fullmatch(r"/api/lexword/([\w-]+)/(\d+)/(\d+)/(\d+)", self.path):
-            nums = [_safe_int(x) for x in m.groups()[1:]]
-            self.send_json(None if any(x is None for x in nums) else lexword_json(m[1], *nums))
-        elif m := re.fullmatch(r"/api/word/(\d+)/(\d+)/(\d+)", self.path):
-            nums = [_safe_int(x) for x in m.groups()]
-            self.send_json(None if any(x is None for x in nums) else word_json(*nums))
-        elif m := re.fullmatch(r"/api/scholia/(\d+)/(\d+)", self.path):
-            nums = [_safe_int(x) for x in m.groups()]
-            self.send_json(None if any(x is None for x in nums) else scholia_json(*nums))
-        elif m := re.fullmatch(r"/api/words/([\w-]+)/(\d+)", self.path):
-            n = _safe_int(m[2])
-            self.send_json(None if n is None else words_json(m[1], n))
-        elif m := re.fullmatch(r"/api/images/([\w-]+)/(\d+)", self.path):
-            n = _safe_int(m[2])
-            self.send_json(None if n is None else images_json(m[1], n), compress=True)
-        elif self.path.startswith("/lemma-images/"):
-            # A lemma's picture (images_json), under data/lemma_images/, never above it or from hidden sources.
-            self._serve_under(LEMMA_IMAGES, self.path[len("/lemma-images/"):],
-                              {"Cache-Control": "public, max-age=604800"}, allowlist=allowed_lemma_images())
-        elif m := re.fullmatch(r"/api/offline/([\w-]+)/(\d+)", self.path):
-            n = _safe_int(m[2])
-            self.send_json(None if n is None else offline_json(m[1], n))
-        elif m := re.fullmatch(r"/api/lectionary/(\d{4}-\d\d-\d\d)", self.path):
-            self.send_json(lectionary_json(m[1]))
-        elif m := re.fullmatch(r"/api/lemmas(?:\?(.*))?", self.path):
-            self.send_json(lemmas_json(m[1] or ""))
-        elif m := re.fullmatch(r"/api/paraword/([\w-]+)/(\d+)/([\w-]+)/(\d+)/(\d+)", self.path):
-            nums = [_safe_int(m[2]), _safe_int(m[4]), _safe_int(m[5])]
-            self.send_json(None if any(x is None for x in nums) else paraword_json(m[1], nums[0], m[3], nums[1], nums[2]))
-        elif m := re.fullmatch(r"/api/lookup\?(.*)", self.path):
-            self.send_json(lookup_json(m[1]))
-        elif m := re.fullmatch(r"/api/references/([^/?]+)(?:\?(.*))?", self.path):
-            self.send_json(references_json(urllib.parse.unquote(m[1]), m[2] or ""))
-        elif self.path.startswith("/api/anki/preview?"):
-            self.send_json(anki_preview(self.path.split("?", 1)[1]))
-        elif self.path.startswith("/api/anki?"):
-            self.send_package(anki_package(self.path.split("?", 1)[1]))
-        elif self.path.startswith("/api/plans/preview?"):
-            self.send_json(plan_preview(self.path.split("?", 1)[1]))
-        elif self.path.startswith("/audio/"):
-            # Any file under recordings/ (a library text's recordings stay in their folders),
-            # never above it.
-            self._serve_under(RECORDINGS, self.path[len("/audio/"):])
-        else:
-            super().do_GET()
+            return self.send_json(m, compress=True, extra={"Cache-Control": "no-cache", **({"X-Version": m["version"]} if m else {})})
+        if self.path == "/api/compact/sizes":
+            return self.send_json(recording_sizes())
+        if self.path == "/api/library":
+            return self.send_json(library_json())
+        if self.path.startswith("/lemma-images/"):
+            return self._serve_under(LEMMA_IMAGES, self.path[len("/lemma-images/"):],
+                                     {"Cache-Control": "public, max-age=604800"}, allowlist=allowed_lemma_images())
+        if self.path.startswith("/audio/"):
+            return self._serve_under(RECORDINGS, self.path[len("/audio/"):])
+        if self.path.startswith("/api/anki/preview?"):
+            return self.send_json(anki_preview(self.path.split("?", 1)[1]))
+        if self.path.startswith("/api/anki?"):
+            return self.send_package(anki_package(self.path.split("?", 1)[1]))
+        if self.path.startswith("/api/plans/preview?"):
+            return self.send_json(plan_preview(self.path.split("?", 1)[1]))
+        for pattern, handler in self._GET_ROUTES:
+            if m := pattern.fullmatch(self.path):
+                return handler(self, m)
+        super().do_GET()
 
     def do_POST(self):
         if self.path == "/api/compact/items":

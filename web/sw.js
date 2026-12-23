@@ -17,7 +17,7 @@
 // pieces in a cache of its own. The API's books, word cards and notes are then made here,
 // from the file (local/library.js, reading only the pages it needs: local/sqlite.js),
 // before the network is asked; anything not made here, or failing, goes to the server.
-const VERSION = "v228";
+const VERSION = "v229";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -26,7 +26,7 @@ const FONTS = "fonts";  // kept across versions
 const OFFLINE = "offline";  // downloaded texts' books (and their records), kept across versions
 const AUDIO = "audio";  // downloaded recordings, in pieces, kept across versions
 const LOCAL = "local-library";  // the whole library's metadata/sizes (local/manager.js), kept across versions
-const SHELL_FILES = ["./", "index.html", "boot.js", "home.js", "read.html", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/idb.js", "local/sqlite.js",
+const SHELL_FILES = ["./", "index.html", "boot.js", "fonts.css", "home.js", "read.html", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/idb.js", "local/sqlite.js",
                      "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png", "icons/icon-32.png"];
 
 self.addEventListener("install", (e) => {

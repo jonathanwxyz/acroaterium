@@ -142,9 +142,7 @@ const RESUME_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden
 const BIN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13M10 10v6M14 10v6"/></svg>';
 function openPanel() {
   if (!panel) {
-    panel = el("dialog");
-    panel.id = "dl-panel";
-    panel.addEventListener("click", (e) => { if (e.target === panel) panel.close(); });  // (the backdrop)
+    panel = createDialog("dl-panel");
     document.body.append(panel);
   }
   fillPanel();
@@ -176,17 +174,10 @@ function fillPanel() {
       bin.innerHTML = BIN_ICON;
       bin.title = tr("Remove the texts from this device");
       bin.setAttribute("aria-label", bin.title);
-      let armed = null;
-      bin.addEventListener("click", () => {
-        if (!armed) {  // (a second tap, within a few seconds, to be sure)
-          bin.classList.add("armed");
-          row.classList.add("armed");
-          bin.textContent = tr("Tap again to remove {size}", { size: formatSize(texts) });
-          armed = setTimeout(() => { armed = null; bin.classList.remove("armed"); row.classList.remove("armed"); bin.innerHTML = BIN_ICON; }, 4000);
-          return;
-        }
-        clearTimeout(armed);
-        loadLocalManager().then((m) => m.remove());
+      wireArmedAction(bin, {
+        onArm: () => { row.classList.add("armed"); bin.textContent = tr("Tap again to remove {size}", { size: formatSize(texts) }); },
+        onReset: () => { row.classList.remove("armed"); bin.innerHTML = BIN_ICON; },
+        onConfirm: () => loadLocalManager().then((m) => m.remove()),
       });
       row.append(bin);
     }
@@ -242,16 +233,10 @@ function fillPanel() {
   if (keys.length) {
     const label = texts ? tr("Remove all recordings") : tr("Remove all");  // (the texts aren't among them)
     const all = el("button", "remove-all", label);
-    let armed = null;
-    all.addEventListener("click", () => {
-      if (!armed) {  // (a second tap, within a few seconds, to be sure)
-        all.classList.add("armed");
-        all.textContent = tr("Tap again to remove {size}", { size: formatSize(total) });
-        armed = setTimeout(() => { armed = null; all.classList.remove("armed"); all.textContent = label; }, 4000);
-        return;
-      }
-      clearTimeout(armed);
-      offline.remove(keys);
+    wireArmedAction(all, {
+      onArm: () => { all.textContent = tr("Tap again to remove {size}", { size: formatSize(total) }); },
+      onReset: () => { all.textContent = label; },
+      onConfirm: () => offline.remove(keys),
     });
     foot.append(all);
   }
@@ -616,30 +601,24 @@ function planEntry(plan) {
 function planDelete(plan) {
   const b = el("button", "plan-delete");
   const idle = () => {
-    b.classList.remove("armed");
     b.innerHTML = BIN_ICON;
     b.title = tr("Delete the plan for {title}", { title: plan.title });
     b.setAttribute("aria-label", b.title);
   };
   idle();
-  let armed = null;
-  b.addEventListener("click", async () => {
-    if (!armed) {
-      b.classList.add("armed");
-      b.textContent = tr("Delete?");
-      b.title = tr("Tap again to delete this plan");
-      armed = setTimeout(() => { armed = null; idle(); }, 4000);
-      return;
-    }
-    clearTimeout(armed);
-    b.disabled = true;
-    try {
-      await plansApi.remove(plan.id);
-      renderPlans(plans.filter((p) => p !== plan));
-    } catch {
-      b.disabled = false;
-      b.textContent = tr("Offline?");
-    }
+  wireArmedAction(b, {
+    onArm: () => { b.textContent = tr("Delete?"); b.title = tr("Tap again to delete this plan"); },
+    onReset: idle,
+    onConfirm: async () => {
+      b.disabled = true;
+      try {
+        await plansApi.remove(plan.id);
+        renderPlans(plans.filter((p) => p !== plan));
+      } catch {
+        b.disabled = false;
+        b.textContent = tr("Offline?");
+      }
+    },
   });
   return b;
 }
@@ -718,9 +697,7 @@ function openPlanDialog() {
   planDialog.update();
 }
 function buildPlanDialog() {
-  const d = el("dialog");
-  d.id = "plan-dialog";
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  const d = createDialog("plan-dialog");
   const head = el("div", "dl-head");
   const close = el("button", "dl-close", "×");
   close.setAttribute("aria-label", tr("Close"));
@@ -829,9 +806,7 @@ function openAnkiDialog() {
   ankiDialog.update();
 }
 function buildAnkiDialog() {
-  const d = el("dialog");
-  d.id = "anki-dialog";
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  const d = createDialog("anki-dialog");
   const head = el("div", "dl-head");
   const close = el("button", "dl-close", "×");
   close.setAttribute("aria-label", tr("Close"));

@@ -79,6 +79,31 @@ function el(tag, cls, text) {
   return e;
 }
 
+// Create a modal <dialog> with backdrop click-to-close and standard header/close button.
+function createDialog(id) {
+  const d = el("dialog");
+  if (id) d.id = id;
+  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  return d;
+}
+
+// Two-tap destructive button confirmation: first click arms the button for timeoutMs,
+// second click executes onConfirm.
+function wireArmedAction(btn, { onArm, onReset, onConfirm, timeoutMs = 4000 }) {
+  let armed = null;
+  btn.addEventListener("click", () => {
+    if (!armed) {
+      btn.classList.add("armed");
+      onArm();
+      armed = setTimeout(() => { armed = null; btn.classList.remove("armed"); onReset(); }, timeoutMs);
+      return;
+    }
+    clearTimeout(armed);
+    armed = null;
+    onConfirm();
+  });
+}
+
 // Same-origin HTTP(S) URL validation for API-provided media/image paths.
 function safeLocalUrl(u) {
   if (typeof u !== "string" || !u) return null;
