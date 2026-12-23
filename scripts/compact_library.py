@@ -11,11 +11,11 @@ v1 format. The server goes on using the full databases; this is the last step of
     python3 scripts/compact_library.py --no-check
 
 Format (v2; scripts/compact_read.py and web/local/library.js read it):
-  Two SQLite tables (4 KB pages), every payload zlib(UTF-8 JSON) with a 12-hex-char
+  Two SQLite tables (1 KB pages), every payload zlib(UTF-8 JSON) with a 12-hex-char
   SHA-256 hash of its uncompressed JSON (for incremental sync via /api/compact/manifest):
     blobs(key TEXT PRIMARY KEY, hash TEXT NOT NULL, data BLOB NOT NULL)
         Metadata, small tables, and block-compressed lookup tables (suda in 64-row blocks,
-        Monro's grammar in blocks of 8 sections,
+        Monro's grammar in blocks of 32 sections,
         lemmas+lemma_notes in 128 FNV-1a hash buckets, stable dicts and lexicon in 512-row
         blocks; deduplicated lemma_aliases, lemma_defs_diff, auto.lemma).
     chunks(kind TEXT NOT NULL, text TEXT NOT NULL, div_end INTEGER NOT NULL, hash TEXT NOT NULL,
@@ -212,7 +212,7 @@ def build(out=OUT, repack=False):
 
 
 def _build_into(dst, tmp, out, prev_dicts):
-    dst.execute("PRAGMA page_size = 4096")
+    dst.execute("PRAGMA page_size = 1024")
     dst.execute("CREATE TABLE blobs (key TEXT PRIMARY KEY, hash TEXT NOT NULL, data BLOB NOT NULL)")
     dst.execute(
         "CREATE TABLE chunks (kind TEXT NOT NULL, text TEXT NOT NULL, div_end INTEGER NOT NULL, "
@@ -357,7 +357,7 @@ def _build_into(dst, tmp, out, prev_dicts):
             suda_keys[k] = [id_to_dense[int(x)] for x in entries.split(",") if int(x) in id_to_dense]
         put_blob("suda_keys", suda_keys)
 
-    # 4b. The grammars (Monro's; Benner's from 1001, Smyth's from 10001) -> blocks of 8 sections "G:<n // 8>", each section with those before and after it.
+    # 4b. The grammars (Monro's; Benner's from 1001, Smyth's from 10001) -> blocks of 32 sections "G:<n // 32>", each section with those before and after it.
     if table_exists(lib_con, "grammar"):
         from serve import grammar_of
         bsize = BLOCK_SIZES["grammar"]

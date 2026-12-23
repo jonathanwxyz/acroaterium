@@ -29,7 +29,7 @@ Format (v2, device-optimized columnar JSON + zlib):
                            optional_notes: [homer, bible, homer_n, bible_n]
         "S:<block>"        64 suda entries (by dense index):
                            [[adler, headword, greek, english, translator_idx], ...]
-        "G:<block>"        Monro's grammar, sections by n // 8:
+        "G:<block>"        the grammars, sections by n // 32:
                            {"<n>": [heading, slug, body, previous n, next n], ...}
         "X:<block>"        lexicon entries by strongs // 512:
                            {"<strongs>": [lemma, gloss, definition], ...}
@@ -60,7 +60,7 @@ BLOCK_SIZES = {
     "dicts": 512,
     "lemmas": 128,   # number of FNV-1a hash buckets (L:0 .. L:127)
     "suda": 64,
-    "grammar": 8,
+    "grammar": 32,
     "lexicon": 512,
 }
 
