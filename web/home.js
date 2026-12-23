@@ -751,12 +751,6 @@ function buildPlanDialog() {
   return d;
 }
 
-// The marks of the round buttons (the guide's ?, Leave out's i), drawn as the search button's
-// icon is (24 units, strokes of 2), centred whatever the fonts; the circle is the button's border.
-const QUESTION_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.8 8.3a4.2 4.2 0 1 1 6.3 3.64'
-  + 'c-1.27.73-2.1 1.68-2.1 3.1v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-  + 'stroke-linejoin="round"/><circle cx="12" cy="19.4" r="1.3" fill="currentColor"/></svg>';
-
 // Flashcards: the words of part of the library, a text or some of its books, and of a text
 // some of its verses, as a deck for Anki (/api/anki: an .apkg), a card per lemma, in the
 // order they're first met, with its meaning, where asked its picture and on the back the
@@ -777,15 +771,15 @@ function buildAnkiDialog() {
   const close = el("button", "dl-close", "×");
   close.setAttribute("aria-label", tr("Close"));
   close.addEventListener("click", () => d.close());
-  // How to get Anki and bring the decks in: a guide that folds out above the choices (?).
+  // How to get Anki and bring the decks in: a guide that folds out above the choices (an i).
   const helpButton = el("button", "dl-help round-icon");
-  helpButton.innerHTML = QUESTION_ICON;
+  helpButton.innerHTML = INFO_ICON;
   helpButton.type = "button";
   helpButton.title = tr("How to use these decks in Anki");
   helpButton.setAttribute("aria-label", tr("How to use these decks in Anki"));
   helpButton.setAttribute("aria-expanded", "false");
   head.append(el("h2", null, tr("Flashcards for Anki")), helpButton, close);
-  // (The guide takes the panel's place while it's open: ? again, or Back, brings the choices back.)
+  // (The guide takes the panel's place while it's open: the i again, or Back, brings the choices back.)
   const help = ankiHelp(() => showHelp(false));
   const showHelp = (yes) => {
     help.hidden = !yes;
