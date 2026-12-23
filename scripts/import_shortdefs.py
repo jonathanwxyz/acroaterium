@@ -17,9 +17,10 @@ The list has no licence statement; its README asks for credit to Perseus and Log
 import re
 import sqlite3
 import unicodedata
-import urllib.request
 from collections import defaultdict
 from pathlib import Path
+
+from net import fetch_cached
 
 URL = "https://raw.githubusercontent.com/helmadik/shortdefs/master/shortdefsGreekEnglishLogeion"
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,12 +52,8 @@ def final_accent(s):
 
 
 def load_list():
-    if not RAW.exists():
-        RAW.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(URL, timeout=60) as r:
-            RAW.write_bytes(r.read())
     defs = {}
-    for line in RAW.read_text(encoding="utf-8").splitlines():
+    for line in fetch_cached(URL, RAW).read_text(encoding="utf-8").splitlines():
         lemma, _, definition = line.partition("\t")
         if definition and re.search(r"[Ͱ-Ͽἀ-῿]", lemma):  # skip numeral entries
             defs.setdefault(nfc(lemma.strip()), definition.strip())

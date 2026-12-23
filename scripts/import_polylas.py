@@ -17,8 +17,9 @@ import sqlite3
 import sys
 import unicodedata
 import urllib.parse
-import urllib.request
 from pathlib import Path
+
+from net import fetch_cached
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "polylas"
@@ -30,15 +31,9 @@ BOOK_LETTERS = "αβγδεζηθικλμνξοπρστυφχψω"
 
 
 def fetch(book):
-    path = RAW / f"{book:02d}.txt"
-    if not path.exists():
-        RAW.mkdir(parents=True, exist_ok=True)
-        title = urllib.parse.quote(PAGE.format(BOOK_LETTERS[book - 1]))
-        url = f"https://el.wikisource.org/w/index.php?title={title}&action=raw"
-        req = urllib.request.Request(url, headers={"User-Agent": "acroaterium/1.0 (personal study tool)"})
-        with urllib.request.urlopen(req) as r:
-            path.write_bytes(r.read())
-    return path.read_text(encoding="utf-8")
+    title = urllib.parse.quote(PAGE.format(BOOK_LETTERS[book - 1]))
+    url = f"https://el.wikisource.org/w/index.php?title={title}&action=raw"
+    return fetch_cached(url, RAW / f"{book:02d}.txt").read_text(encoding="utf-8")
 
 
 def verse_lines(wikitext):

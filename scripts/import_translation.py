@@ -13,9 +13,10 @@ the Perseus encoding is CC BY-SA 4.0. The raw file is cached in data/raw/.
 """
 import re
 import sqlite3
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from net import fetch_cached
 
 URL = ("https://raw.githubusercontent.com/PerseusDL/canonical-greekLit/master/"
        "data/tlg0012/tlg001/tlg0012.tlg001.perseus-eng3.xml")
@@ -87,11 +88,7 @@ def marker_at_line_end(book, found, greek):
 
 
 def main():
-    if not RAW.exists():
-        RAW.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(URL, timeout=60) as r:
-            RAW.write_bytes(r.read())
-    root = ET.parse(RAW).getroot()
+    root = ET.parse(fetch_cached(URL, RAW)).getroot()
 
     con = sqlite3.connect(DB)
     last_line = dict(con.execute("SELECT book, max(line) FROM verses GROUP BY book"))

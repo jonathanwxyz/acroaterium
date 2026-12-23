@@ -92,32 +92,45 @@ def save(path, entries):
         tmp.replace(path)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("slugs", nargs="*")
     ap.add_argument("--paraphrases", action="store_true", help="every paraphrase (iliad.psellos, ...)")
+    ap.add_argument("--hymns", action="store_true", help="the days' hymns (hymns table -> hymns.json)")
     ap.add_argument("--all-words", action="store_true", help="also the words with gold parsing")
     ap.add_argument("--redo", action="store_true", help="lemmatise again what was done already")
     ap.add_argument("--books", help="only these divisions (13-24, or 5)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     first, last = (lambda b: (b[0], b[-1]))(list(map(int, args.books.split("-")))) if args.books else (0, float("inf"))
     con = sqlite3.connect(LIBRARY)
     lem = None
     if args.paraphrases:
         args.slugs += [name for name in paraphrases.names(con) if name not in args.slugs]
+    if args.hymns and "hymns" not in args.slugs:
+        args.slugs.append("hymns")
     if not args.slugs:
         ap.error("no texts named")
     for slug in args.slugs:
         path = OUT / f"{slug}.json"
         done = json.loads(path.read_text()) if path.exists() and not args.redo else {}
-        gold = set() if args.all_words else gold_words(con, slug)
+        gold = set() if (args.all_words or slug == "hymns") else gold_words(con, slug)
         divs = {}
-        for div, seq, content in paraphrases.segments(con, slug) if "." in slug else con.execute(
-                "SELECT div, seq, content FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq", (slug,)):
+        if slug == "hymns":
+            rows_iter = con.execute(
+                "SELECT d.n, h.seq, h.text FROM hymns h JOIN hymn_days d USING (day) ORDER BY d.n, h.seq"
+            )
+        elif "." in slug:
+            rows_iter = paraphrases.segments(con, slug)
+        else:
+            rows_iter = con.execute(
+                "SELECT div, seq, content FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq", (slug,)
+            )
+        for div, seq, content in rows_iter:
             if first <= div <= last:
                 divs.setdefault(div, []).append((seq, content))
-        t0, words = time.time(), 0
-        for div, rows in divs.items():
+        t0, words, pending = time.time(), 0, {}
+        batch = 20 if slug == "hymns" else 1
+        for k, (div, rows) in enumerate(divs.items(), 1):
             # Not wanted (every word has gold parsing), or done already from this text.
             if all((div, seq, i) in gold for seq, c in rows for i in range(len(c.split()))):
                 continue
@@ -128,15 +141,18 @@ def main():
             wanted = {(seq, i) for seq, c in rows for i in range(len(c.split()))
                       if seq in stale and (div, seq, i) not in gold}
             result = lemmatise_division(lem, rows, wanted)
-            entries = {}
             for seq, c in rows:  # (a segment not stale: only its words in the sentences done again)
                 if seq in stale or seq in result:
                     words_now = {} if seq in stale else {int(i): r for i, r in done[f"{div}:{seq}"]["words"].items()}
                     words_now.update(result.get(seq, {}))
-                    entries[f"{div}:{seq}"] = {"text": c, "words": {str(i): r for i, r in sorted(words_now.items())}}
-            save(path, entries)
+                    pending[f"{div}:{seq}"] = {"text": c, "words": {str(i): r for i, r in sorted(words_now.items())}}
             words += sum(len(r) for r in result.values())
             print(f"  {slug} {div}: {len(stale)} of {len(rows)} segments", flush=True)
+            if k % batch == 0:
+                save(path, pending)
+                pending.clear()
+        if pending:
+            save(path, pending)
         took = time.time() - t0
         print(f"{slug}: {words} words lemmatised in {took:.0f} s -> {path.relative_to(ROOT)}"
               + (f" ({words / took:.0f} words/s)" if words else ""), flush=True)

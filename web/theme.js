@@ -98,6 +98,7 @@
     // The phone's status bar (installed app) takes the page's background colour: the theme's,
     // which in the dark theme depends on the accent too.
     const dark = mode === "dark" || (mode === "auto" && !!systemDark?.matches);
+    document.documentElement.classList.toggle("dark", dark);
     const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || (dark ? "#1d1a16" : "#fdf6e3");
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
     window.nativeApp?.systemBars(dark, bg);  // (the Android app: its status bar's icons and colour)

@@ -1045,75 +1045,31 @@
   }
 
   // ---- Grammar, spelled out ----
-  // AGDT dependency labels; suffixes _CO (coordinated) and _AP (in apposition).
-  const RELATIONS = {
-    PRED: "predicate", SBJ: "subject", OBJ: "object", ATR: "attribute",
-    ADV: "adverbial", ATV: "complement", AtvV: "complement", PNOM: "predicate nominal",
-    OCOMP: "object complement", COORD: "coordinator", APOS: "apposition",
-    AuxP: "preposition", AuxC: "subordinating conjunction", AuxY: "sentence particle",
-    AuxZ: "emphasizing particle", AuxV: "auxiliary verb", AuxX: "comma", AuxK: "end punctuation",
-    AuxG: "bracket", ExD: "external (e.g. vocative, ellipsis)", XSEG: "word fragment",
-  };
+  // Static lookup tables live in web/local/morph.json (shared with scripts/morph.py).
+  // Node loads them synchronously via require(); the Service Worker passes them via LocalApi.setMorph().
+  let MORPH = typeof require === "function" ? require("./morph.json") : null;
+  LocalApi.setMorph = (tables) => { MORPH = tables; };
+  LocalApi.hasMorph = () => !!MORPH;
+
+  const get = (table, k) => (Object.hasOwn(table, k) ? table[k] : undefined);
   function relationLabel(rel) {
     if (!rel) return null;
     const parts = rel.split("_");
-    let label = RELATIONS[parts[0]] ?? parts[0];
+    let label = get(MORPH.RELATIONS, parts[0]) ?? parts[0];
     if (parts.slice(1).includes("AP")) label += ", in apposition";
     if (parts.slice(1).includes("CO")) label += ", coordinated";
     return label;
   }
 
-  const POSTAG = [
-    ["pos", { n: "noun", v: "verb", a: "adjective", d: "adverb", l: "article", g: "particle", c: "conjunction",
-              r: "preposition", p: "pronoun", m: "numeral", i: "interjection", e: "exclamation", u: "punctuation",
-              x: "irregular" }],
-    ["person", { 1: "1st", 2: "2nd", 3: "3rd" }],
-    ["number", { s: "singular", p: "plural", d: "dual" }],
-    ["tense", { p: "present", i: "imperfect", r: "perfect", l: "pluperfect", t: "future perfect", f: "future", a: "aorist" }],
-    ["mood", { i: "indicative", s: "subjunctive", o: "optative", n: "infinitive", m: "imperative", p: "participle" }],
-    ["voice", { a: "active", p: "passive", m: "middle", e: "medio-passive" }],
-    ["gender", { m: "masculine", f: "feminine", n: "neuter" }],
-    ["gram_case", { n: "nominative", g: "genitive", d: "dative", a: "accusative", v: "vocative", l: "locative" }],
-    ["degree", { c: "comparative", s: "superlative" }],
-  ];
   function postagMorph(postag) {
     const s = (postag ?? "").padEnd(9, "-");
     const m = {};
-    POSTAG.forEach(([name, table], i) => { m[name] = Object.hasOwn(table, s[i]) ? table[s[i]] : null; });
+    MORPH.POSTAG.forEach(([name, table], i) => { m[name] = Object.hasOwn(table, s[i]) ? table[s[i]] : null; });
     const order = m.person
       ? ["pos", "person", "number", "tense", "mood", "voice", "gender", "gram_case", "degree"]
       : ["pos", "tense", "mood", "voice", "gender", "number", "gram_case", "degree"];
     return order.filter((k) => m[k]).map((k) => m[k]);
   }
-
-  const get = (table, k) => (Object.hasOwn(table, k) ? table[k] : undefined);
-  const ROBINSON_POS = {
-    N: "noun", A: "adjective", T: "article", V: "verb", P: "personal pronoun",
-    R: "relative pronoun", C: "reciprocal pronoun", D: "demonstrative pronoun",
-    K: "correlative pronoun", I: "interrogative pronoun", X: "indefinite pronoun",
-    Q: "correlative or interrogative pronoun", F: "reflexive pronoun", S: "possessive pronoun",
-    ADV: "adverb", CONJ: "conjunction", COND: "conditional", PRT: "particle",
-    PREP: "preposition", INJ: "interjection", ARAM: "Aramaic word", HEB: "Hebrew word",
-  };
-  const ROBINSON_CASE = { N: "nominative", G: "genitive", D: "dative", A: "accusative", V: "vocative" };
-  const ROBINSON_NUMBER = { S: "singular", P: "plural" };
-  const ROBINSON_GENDER = { M: "masculine", F: "feminine", N: "neuter" };
-  const ROBINSON_PERSON = { 1: "1st person", 2: "2nd person", 3: "3rd person" };
-  const ROBINSON_TENSE = { P: "present", I: "imperfect", F: "future", A: "aorist", R: "perfect", L: "pluperfect" };
-  const ROBINSON_VOICE = {
-    A: "active", M: "middle", P: "passive", E: "middle or passive",
-    D: "middle deponent", O: "passive deponent", N: "middle or passive deponent",
-    Q: "impersonal active", X: "no voice",
-  };
-  const ROBINSON_MOOD = {
-    I: "indicative", S: "subjunctive", O: "optative", M: "imperative",
-    N: "infinitive", P: "participle", R: "imperative participle",
-  };
-  const ROBINSON_SUFFIX = {
-    C: "comparative", S: "superlative", N: "negative", I: "interrogative",
-    K: "crasis", ATT: "Attic form", ABB: "abbreviated", PRI: "proper name, indeclinable",
-    NUI: "numeral, indeclinable", LI: "letter, indeclinable", OI: "indeclinable",
-  };
 
   function cng(part, maps) {
     const out = [];
@@ -1125,24 +1081,25 @@
   }
 
   function robinsonMorph(code) {
+    const R = MORPH.ROBINSON;
     const pieces = code.split("-");
     const head = pieces[0], rest = pieces.slice(1);
-    const out = [get(ROBINSON_POS, head) ?? head];
-    const cngMaps = [ROBINSON_CASE, ROBINSON_NUMBER, ROBINSON_GENDER];
+    const out = [get(R.POS, head) ?? head];
+    const cngMaps = [R.CASE, R.NUMBER, R.GENDER];
     if (head === "V" && rest.length) {
       let tvm = rest[0];
       const second = tvm.startsWith("2");
       if (second) tvm = tvm.slice(1);
       if (tvm.length >= 3) {
-        out.push((second ? "second " : "") + (get(ROBINSON_TENSE, tvm[0]) ?? tvm[0]),
-                 get(ROBINSON_VOICE, tvm[1]) ?? tvm[1], get(ROBINSON_MOOD, tvm[2]) ?? tvm[2]);
+        out.push((second ? "second " : "") + (get(R.TENSE, tvm[0]) ?? tvm[0]),
+                 get(R.VOICE, tvm[1]) ?? tvm[1], get(R.MOOD, tvm[2]) ?? tvm[2]);
       }
       for (const part of rest.slice(1)) {
-        if (get(ROBINSON_PERSON, part.slice(0, 1)) !== undefined) {
-          out.push(ROBINSON_PERSON[part[0]]);
-          for (const c of part.slice(1)) if (get(ROBINSON_NUMBER, c) !== undefined) out.push(ROBINSON_NUMBER[c]);
-        } else if (get(ROBINSON_SUFFIX, part) !== undefined) {
-          out.push(ROBINSON_SUFFIX[part]);
+        if (get(R.PERSON, part.slice(0, 1)) !== undefined) {
+          out.push(R.PERSON[part[0]]);
+          for (const c of part.slice(1)) if (get(R.NUMBER, c) !== undefined) out.push(R.NUMBER[c]);
+        } else if (get(R.SUFFIX, part) !== undefined) {
+          out.push(R.SUFFIX[part]);
         } else {
           out.push(...cng(part, cngMaps));
         }
@@ -1150,13 +1107,13 @@
       return out;
     }
     for (const part of rest) {
-      if (get(ROBINSON_SUFFIX, part) !== undefined) {
-        out.push(ROBINSON_SUFFIX[part]);
-      } else if (head === "S" && get(ROBINSON_PERSON, part.slice(0, 1)) !== undefined) {
-        const num = part.length > 1 ? get(ROBINSON_NUMBER, part[1]) ?? "" : "";
-        out.push(ROBINSON_PERSON[part[0]], `${num} possessor`.trim(), ...cng(part.length > 2 ? part.slice(2) : "", cngMaps));
-      } else if (get(ROBINSON_PERSON, part.slice(0, 1)) !== undefined) {
-        out.push(ROBINSON_PERSON[part[0]], ...cng(part.slice(1), cngMaps));
+      if (get(R.SUFFIX, part) !== undefined) {
+        out.push(R.SUFFIX[part]);
+      } else if (head === "S" && get(R.PERSON, part.slice(0, 1)) !== undefined) {
+        const num = part.length > 1 ? get(R.NUMBER, part[1]) ?? "" : "";
+        out.push(R.PERSON[part[0]], `${num} possessor`.trim(), ...cng(part.length > 2 ? part.slice(2) : "", cngMaps));
+      } else if (get(R.PERSON, part.slice(0, 1)) !== undefined) {
+        out.push(R.PERSON[part[0]], ...cng(part.slice(1), cngMaps));
       } else {
         out.push(...cng(part, cngMaps));
       }
@@ -1164,35 +1121,21 @@
     return out;
   }
 
-  const CATSS_TYPE = {
-    N: "noun", A: "adjective", RA: "article", RD: "demonstrative pronoun",
-    RI: "interrogative or indefinite pronoun", RP: "personal pronoun", RR: "relative pronoun",
-    RX: "indefinite relative pronoun", C: "conjunction", X: "particle", I: "interjection", M: "numeral",
-    P: "preposition", D: "adverb", V: "verb",
-  };
-  const CATSS_CASE = { N: "nominative", G: "genitive", D: "dative", A: "accusative", V: "vocative" };
-  const CATSS_NUMBER = { S: "singular", D: "dual", P: "plural" };
-  const CATSS_GENDER = { M: "masculine", F: "feminine", N: "neuter" };
-  const CATSS_DEGREE = { C: "comparative", S: "superlative" };
-  const CATSS_TENSE = { P: "present", I: "imperfect", F: "future", A: "aorist", X: "perfect", Y: "pluperfect" };
-  const CATSS_VOICE = { A: "active", M: "middle", P: "passive" };
-  const CATSS_MOOD = { I: "indicative", D: "imperative", S: "subjunctive", O: "optative", N: "infinitive", P: "participle" };
-  const CATSS_PERSON = { 1: "1st person", 2: "2nd person", 3: "3rd person" };
-
   function catssMorph(code) {
+    const C = MORPH.CATSS;
     const dot = code.indexOf(".");
     const types = dot < 0 ? code : code.slice(0, dot), parse = dot < 0 ? "" : code.slice(dot + 1);
-    const out = [types.split("+").map((t) => get(CATSS_TYPE, t) ?? t).join(" + ")];
+    const out = [types.split("+").map((t) => get(C.TYPE, t) ?? t).join(" + ")];
     if (types === "N" && !parse) return [...out, "proper name, indeclinable"];
-    const cngMaps = [CATSS_CASE, CATSS_NUMBER, CATSS_GENDER, CATSS_DEGREE];
+    const cngMaps = [C.CASE, C.NUMBER, C.GENDER, C.DEGREE];
     if (types.endsWith("V") && parse.length >= 3) {
-      out.push(...cng(parse.slice(0, 3), [CATSS_TENSE, CATSS_VOICE, CATSS_MOOD]));
+      out.push(...cng(parse.slice(0, 3), [C.TENSE, C.VOICE, C.MOOD]));
       const rest = parse.slice(3);
       if (parse[2] === "P") {
         out.push(...cng(rest, cngMaps));
-      } else if (get(CATSS_PERSON, rest.slice(0, 1)) !== undefined) {
-        out.push(CATSS_PERSON[rest[0]]);
-        if (rest.length > 1 && get(CATSS_NUMBER, rest[1]) !== undefined) out.push(CATSS_NUMBER[rest[1]]);
+      } else if (get(C.PERSON, rest.slice(0, 1)) !== undefined) {
+        out.push(C.PERSON[rest[0]]);
+        if (rest.length > 1 && get(C.NUMBER, rest[1]) !== undefined) out.push(C.NUMBER[rest[1]]);
       }
     } else {
       out.push(...cng(parse, cngMaps));
@@ -1200,24 +1143,9 @@
     return out;
   }
 
-  // Morpheus's abbreviations, spelled out as the treebanks' parsing is (null: left out).
-  const MORPHEUS_WORDS = {
-    pres: "present", imperf: "imperfect", fut: "future", aor: "aorist", perf: "perfect",
-    plup: "pluperfect", futperf: "future perfect", ind: "indicative", subj: "subjunctive",
-    opt: "optative", imperat: "imperative", inf: "infinitive", part: "participle",
-    act: "active", mid: "middle", pass: "passive", mp: "middle/passive", sg: "singular",
-    pl: "plural", dual: "dual", nom: "nominative", gen: "genitive", dat: "dative",
-    acc: "accusative", voc: "vocative", masc: "masculine", fem: "feminine", neut: "neuter",
-    comp: "comparative", superl: "superlative", indeclinable: null, adverbial: "adverbial",
-  };
-  const UPOS_WORDS = {
-    NOUN: "noun", PROPN: "proper noun", VERB: "verb", AUX: "verb", ADJ: "adjective",
-    ADV: "adverb", PRON: "pronoun", DET: "article", ADP: "preposition", CCONJ: "conjunction",
-    SCONJ: "conjunction", PART: "particle", INTJ: "interjection", NUM: "numeral",
-  };
-  const morpheus = (w) => (Object.hasOwn(MORPHEUS_WORDS, w) ? MORPHEUS_WORDS[w] : w);
+  const morpheus = (w) => (Object.hasOwn(MORPH.MORPHEUS_WORDS, w) ? MORPH.MORPHEUS_WORDS[w] : w);
   function morpheusMorph(pos, readings) {
-    const out = Object.hasOwn(UPOS_WORDS, pos ?? "") ? [UPOS_WORDS[pos]] : [];
+    const out = Object.hasOwn(MORPH.UPOS_WORDS, pos ?? "") ? [MORPH.UPOS_WORDS[pos]] : [];
     let k = 0;
     for (const rs of readings) {
       for (const reading of rs.split(" | ")) {

@@ -1,0 +1,86 @@
+{
+  "RELATIONS": {
+    "PRED": "predicate", "SBJ": "subject", "OBJ": "object", "ATR": "attribute",
+    "ADV": "adverbial", "ATV": "complement", "AtvV": "complement", "PNOM": "predicate nominal",
+    "OCOMP": "object complement", "COORD": "coordinator", "APOS": "apposition",
+    "AuxP": "preposition", "AuxC": "subordinating conjunction", "AuxY": "sentence particle",
+    "AuxZ": "emphasizing particle", "AuxV": "auxiliary verb", "AuxX": "comma", "AuxK": "end punctuation",
+    "AuxG": "bracket", "ExD": "external (e.g. vocative, ellipsis)", "XSEG": "word fragment"
+  },
+  "POSTAG": [
+    ["pos", {"n": "noun", "v": "verb", "a": "adjective", "d": "adverb", "l": "article",
+             "g": "particle", "c": "conjunction", "r": "preposition", "p": "pronoun",
+             "m": "numeral", "i": "interjection", "e": "exclamation", "u": "punctuation",
+             "x": "irregular"}],
+    ["person", {"1": "1st", "2": "2nd", "3": "3rd"}],
+    ["number", {"s": "singular", "p": "plural", "d": "dual"}],
+    ["tense", {"p": "present", "i": "imperfect", "r": "perfect", "l": "pluperfect",
+               "t": "future perfect", "f": "future", "a": "aorist"}],
+    ["mood", {"i": "indicative", "s": "subjunctive", "o": "optative", "n": "infinitive",
+              "m": "imperative", "p": "participle"}],
+    ["voice", {"a": "active", "p": "passive", "m": "middle", "e": "medio-passive"}],
+    ["gender", {"m": "masculine", "f": "feminine", "n": "neuter"}],
+    ["gram_case", {"n": "nominative", "g": "genitive", "d": "dative", "a": "accusative",
+                   "v": "vocative", "l": "locative"}],
+    ["degree", {"c": "comparative", "s": "superlative"}]
+  ],
+  "ROBINSON": {
+    "POS": {
+      "N": "noun", "A": "adjective", "T": "article", "V": "verb", "P": "personal pronoun",
+      "R": "relative pronoun", "C": "reciprocal pronoun", "D": "demonstrative pronoun",
+      "K": "correlative pronoun", "I": "interrogative pronoun", "X": "indefinite pronoun",
+      "Q": "correlative or interrogative pronoun", "F": "reflexive pronoun", "S": "possessive pronoun",
+      "ADV": "adverb", "CONJ": "conjunction", "COND": "conditional", "PRT": "particle",
+      "PREP": "preposition", "INJ": "interjection", "ARAM": "Aramaic word", "HEB": "Hebrew word"
+    },
+    "CASE": {"N": "nominative", "G": "genitive", "D": "dative", "A": "accusative", "V": "vocative"},
+    "NUMBER": {"S": "singular", "P": "plural"},
+    "GENDER": {"M": "masculine", "F": "feminine", "N": "neuter"},
+    "PERSON": {"1": "1st person", "2": "2nd person", "3": "3rd person"},
+    "TENSE": {"P": "present", "I": "imperfect", "F": "future", "A": "aorist", "R": "perfect", "L": "pluperfect"},
+    "VOICE": {
+      "A": "active", "M": "middle", "P": "passive", "E": "middle or passive",
+      "D": "middle deponent", "O": "passive deponent", "N": "middle or passive deponent",
+      "Q": "impersonal active", "X": "no voice"
+    },
+    "MOOD": {
+      "I": "indicative", "S": "subjunctive", "O": "optative", "M": "imperative",
+      "N": "infinitive", "P": "participle", "R": "imperative participle"
+    },
+    "SUFFIX": {
+      "C": "comparative", "S": "superlative", "N": "negative", "I": "interrogative",
+      "K": "crasis", "ATT": "Attic form", "ABB": "abbreviated", "PRI": "proper name, indeclinable",
+      "NUI": "numeral, indeclinable", "LI": "letter, indeclinable", "OI": "indeclinable"
+    }
+  },
+  "CATSS": {
+    "TYPE": {
+      "N": "noun", "A": "adjective", "RA": "article", "RD": "demonstrative pronoun",
+      "RI": "interrogative or indefinite pronoun", "RP": "personal pronoun", "RR": "relative pronoun",
+      "RX": "indefinite relative pronoun", "C": "conjunction", "X": "particle", "I": "interjection",
+      "M": "numeral", "P": "preposition", "D": "adverb", "V": "verb"
+    },
+    "CASE": {"N": "nominative", "G": "genitive", "D": "dative", "A": "accusative", "V": "vocative"},
+    "NUMBER": {"S": "singular", "D": "dual", "P": "plural"},
+    "GENDER": {"M": "masculine", "F": "feminine", "N": "neuter"},
+    "DEGREE": {"C": "comparative", "S": "superlative"},
+    "TENSE": {"P": "present", "I": "imperfect", "F": "future", "A": "aorist", "X": "perfect", "Y": "pluperfect"},
+    "VOICE": {"A": "active", "M": "middle", "P": "passive"},
+    "MOOD": {"I": "indicative", "D": "imperative", "S": "subjunctive", "O": "optative", "N": "infinitive", "P": "participle"},
+    "PERSON": {"1": "1st person", "2": "2nd person", "3": "3rd person"}
+  },
+  "MORPHEUS_WORDS": {
+    "pres": "present", "imperf": "imperfect", "fut": "future", "aor": "aorist", "perf": "perfect",
+    "plup": "pluperfect", "futperf": "future perfect", "ind": "indicative", "subj": "subjunctive",
+    "opt": "optative", "imperat": "imperative", "inf": "infinitive", "part": "participle",
+    "act": "active", "mid": "middle", "pass": "passive", "mp": "middle/passive", "sg": "singular",
+    "pl": "plural", "dual": "dual", "nom": "nominative", "gen": "genitive", "dat": "dative",
+    "acc": "accusative", "voc": "vocative", "masc": "masculine", "fem": "feminine", "neut": "neuter",
+    "comp": "comparative", "superl": "superlative", "indeclinable": null, "adverbial": "adverbial"
+  },
+  "UPOS_WORDS": {
+    "NOUN": "noun", "PROPN": "proper noun", "VERB": "verb", "AUX": "verb", "ADJ": "adjective",
+    "ADV": "adverb", "PRON": "pronoun", "DET": "article", "ADP": "preposition", "CCONJ": "conjunction",
+    "SCONJ": "conjunction", "PART": "particle", "INTJ": "interjection", "NUM": "numeral"
+  }
+}

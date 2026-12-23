@@ -1111,62 +1111,31 @@ audio.addEventListener("seeked", update);
 audio.addEventListener("timeupdate", update);
 audio.addEventListener("pause", update);
 
-// Paraphrase toggle, remembered per browser (storage may be unavailable).
-function applyParaphrase() {
-  document.body.classList.toggle("hide-paraphrase", !showParaphrase.checked);
-  gloss.hidden = true;
-  try { localStorage.setItem("showParaphrase", showParaphrase.checked ? "1" : "0"); } catch {}
+// Companion text toggles, remembered per browser (storage may be unavailable).
+function bindToggle(box, key, cls, { defaultOn = false, invert = false, onApply } = {}) {
+  const saved = store.get(key);
+  box.checked = defaultOn ? saved !== "0" : saved === "1";
+  const apply = (changed) => {
+    if (cls) document.body.classList.toggle(cls, invert ? !box.checked : box.checked);
+    if (changed) store.set(key, box.checked ? "1" : "0");
+    onApply?.(changed);
+  };
+  box.addEventListener("change", () => apply(true));
+  apply(false);
 }
-try { if (localStorage.getItem("showParaphrase") === "0") showParaphrase.checked = false; } catch {}
-
-function applyTranslation() {
-  document.body.classList.toggle("show-translation", showTranslation.checked);
-  try { localStorage.setItem("showTranslation", showTranslation.checked ? "1" : "0"); } catch {}
-}
-try { showTranslation.checked = localStorage.getItem("showTranslation") === "1"; } catch {}
-showTranslation.addEventListener("change", applyTranslation);
-applyTranslation();
-
-function applyModern() {
-  document.body.classList.toggle("show-modern", showModern.checked);
-  try { localStorage.setItem("showModern", showModern.checked ? "1" : "0"); } catch {}
-}
-try { showModern.checked = localStorage.getItem("showModern") === "1"; } catch {}
-showModern.addEventListener("change", applyModern);
-applyModern();
-
-function applyLatin() {
-  document.body.classList.toggle("show-latin", showLatin.checked);
-  try { localStorage.setItem("showLatin", showLatin.checked ? "1" : "0"); } catch {}
-}
-try { showLatin.checked = localStorage.getItem("showLatin") === "1"; } catch {}
-showLatin.addEventListener("change", applyLatin);
-applyLatin();
-
-function applyPsellos() {
-  document.body.classList.toggle("show-psellos", showPsellos.checked);
-  try { localStorage.setItem("showPsellos", showPsellos.checked ? "1" : "0"); } catch {}
-}
-try { showPsellos.checked = localStorage.getItem("showPsellos") === "1"; } catch {}
-showPsellos.addEventListener("change", applyPsellos);
-applyPsellos();
-
 // A paraphrase's passages (and its summary) go with its toggle: Doukas's own, where he is
 // beside a paraphrase line by line (the Iliad's Gaza).
-function passagesBox() {
-  return document.body.classList.contains("no-doukas") ? showParaphrase : showDoukas;
-}
-function applyPassages() {
-  document.body.classList.toggle("hide-passages", !passagesBox().checked);
-}
-try { showDoukas.checked = localStorage.getItem("showDoukas") === "1"; } catch {}
-showDoukas.addEventListener("change", () => {
-  try { localStorage.setItem("showDoukas", showDoukas.checked ? "1" : "0"); } catch {}
-  applyPassages();
+const passagesBox = () => (document.body.classList.contains("no-doukas") ? showParaphrase : showDoukas);
+const applyPassages = () => document.body.classList.toggle("hide-passages", !passagesBox().checked);
+
+bindToggle(showParaphrase, "showParaphrase", "hide-paraphrase", {
+  defaultOn: true, invert: true, onApply: (changed) => { gloss.hidden = true; if (changed) applyPassages(); },
 });
-showParaphrase.addEventListener("change", applyPassages);
-showParaphrase.addEventListener("change", applyParaphrase);
-applyParaphrase();
+bindToggle(showTranslation, "showTranslation", "show-translation");
+bindToggle(showModern, "showModern", "show-modern");
+bindToggle(showLatin, "showLatin", "show-latin");
+bindToggle(showPsellos, "showPsellos", "show-psellos");
+bindToggle(showDoukas, "showDoukas", null, { onApply: (changed) => { if (changed) applyPassages(); } });
 
 // The text itself can be hidden, but only while something else shows in its place: a
 // paraphrase or translation the text has. Otherwise the toggle is off limits and shown on
@@ -1176,8 +1145,7 @@ applyParaphrase();
 const paraButton = document.getElementById("para-view");
 const paraMenu = document.getElementById("para-menu");
 const paraRoom = window.matchMedia?.("(min-width: 56rem)");
-let paraView = "lines";
-try { if (localStorage.getItem("paraView") === "side") paraView = "side"; } catch {}
+let paraView = store.get("paraView") === "side" ? "side" : "lines";
 function nameParaView() {
   for (const li of paraMenu.children) li.setAttribute("aria-selected", String(li.dataset.view === paraView));
   paraMenu.querySelector('[data-view="side"] button').textContent = tr(paraRoom?.matches ? "Side by side" : "In paragraphs");
@@ -1204,7 +1172,7 @@ paraMenu.addEventListener("click", (e) => {
   closeParaMenu();
   keepView();
   paraView = view;
-  try { localStorage.setItem("paraView", view); } catch {}
+  store.set("paraView", view);
   nameParaView();
   const box = passagesBox();  // (choosing a view shows it)
   if (!box.checked) { box.checked = true; box.dispatchEvent(new Event("change")); }
@@ -1229,8 +1197,7 @@ window.addEventListener("resize", closeParaMenu);
 document.querySelector(".controls").addEventListener("scroll", closeParaMenu, { passive: true });
 paraRoom?.addEventListener?.("change", () => { nameParaView(); applyMain(); });
 
-let mainWanted = true;
-try { mainWanted = localStorage.getItem("showMain") !== "0"; } catch {}
+let mainWanted = store.get("showMain") !== "0";
 function applyMain() {
   const b = document.body.classList;
   const alt = [[showParaphrase, "paraphrase"], [showPsellos, "psellos"], [showDoukas, "doukas"], [showModern, "modern"],
@@ -1252,7 +1219,7 @@ function applyMain() {
 }
 showMain.addEventListener("change", () => {
   mainWanted = showMain.checked;
-  try { localStorage.setItem("showMain", mainWanted ? "1" : "0"); } catch {}
+  store.set("showMain", mainWanted ? "1" : "0");
   applyMain();
 });
 for (const box of [showParaphrase, showPsellos, showDoukas, showModern, showLatin, showTranslation]) box.addEventListener("change", applyMain);

@@ -17,9 +17,10 @@ import re
 import sqlite3
 import sys
 import unicodedata
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from net import fetch_cached
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "tlg5026.tlg001.1st1K-grc1.xml"
@@ -45,12 +46,7 @@ RUN_ON = re.compile(r"(?:^|(?<=[\s\]·.,;]))(\d{1,3})[ab]?\. (?=[*∗⌈〈⟨(]
 
 
 def fetch():
-    if not RAW.exists():
-        RAW.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(URL, headers={"User-Agent": "acroaterium/1.0 (personal study tool)"})
-        with urllib.request.urlopen(req) as r:
-            RAW.write_bytes(r.read())
-    return ET.parse(RAW).getroot()
+    return ET.parse(fetch_cached(URL, RAW)).getroot()
 
 
 def flatten(el, out):

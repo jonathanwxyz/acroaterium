@@ -27,9 +27,10 @@ import sqlite3
 import sys
 import tarfile
 import unicodedata
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from net import fetch_cached
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "perseus"
@@ -49,14 +50,11 @@ def fetch():
     files = [f for fs in COMMENTARIES.values() for f in fs]
     if all((RAW / f).exists() for f in files):
         return
-    RAW.mkdir(parents=True, exist_ok=True)
     archive = RAW / "hopper-texts-GreekRoman.tar.gz"
     if not archive.exists():
         print("downloading Perseus's Greek and Roman texts (125 MB) ...")
-        req = urllib.request.Request(ARCHIVE_URL, headers={"User-Agent": "Mozilla/5.0 (acroaterium; personal study tool)"})
-        with urllib.request.urlopen(req) as r, archive.open("wb") as out:
-            while chunk := r.read(1 << 20):
-                out.write(chunk)
+        fetch_cached(ARCHIVE_URL, archive, headers={"User-Agent": "Mozilla/5.0 (acroaterium; personal study tool)"},
+                     timeout=300, stream=True)
     with tarfile.open(archive) as tar:
         for f in files:
             (RAW / f).write_bytes(tar.extractfile(MEMBER.format(f)).read())

@@ -68,10 +68,13 @@
   }
 
   // Theme, accent, clamped sizes, script, and font applied before first paint.
-  try {
-    const t = localStorage.getItem("theme");
+  {
+    let t = null;
+    try { t = localStorage.getItem("theme"); } catch {}
     if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-  } catch {}
+    const dark = t === "dark" || (t !== "light" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+    document.documentElement.classList.toggle("dark", dark);
+  }
   try {
     const a = localStorage.getItem("accent");
     if (["red", "purple", "blue"].includes(a)) document.documentElement.dataset.accent = a;

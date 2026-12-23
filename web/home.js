@@ -638,53 +638,21 @@ function planField(label, ...inputs) {
 // rows(label): the dialog's rows for it; target(): what's chosen, as /api/plans names it;
 // inputs: its selects, to listen to.
 function textPicker() {
-  const pick = () => el("select", "plan-pick");
-  const cat = pick(), item = pick(), member = pick(), from = pick(), to = pick();
-  const cats = libraryData.categories.filter((c) => c.texts.length);
-  cats.forEach((c, i) => cat.append(new Option(categoryName(c.name), i)));
-  const fillItems = () => {
-    const c = cats[cat.value];
-    item.replaceChildren(new Option(tr("All"), `category:${c.name}`),
-                         ...c.texts.map((t) => new Option(t.title, t.collection ? `collection:${t.collection}` : slugOf(t))));
-  };
-  const chosenText = () => {  // the text chosen, if it's one (not a category or collection)
-    const c = cats[cat.value];
-    const t = c.texts.find((x) => !x.collection && slugOf(x) === item.value);
-    if (t) return t;
-    const col = c.texts.find((x) => x.collection && `collection:${x.collection}` === item.value);
-    return col?.texts.find((x) => slugOf(x) === member.value) ?? null;
-  };
-  const fillMembers = () => {
-    const col = cats[cat.value].texts.find((x) => x.collection && `collection:${x.collection}` === item.value);
-    memberRow.hidden = !col;
-    if (col) member.replaceChildren(new Option(tr("All"), item.value), ...col.texts.map((t) => new Option(t.title, slugOf(t))));
-  };
-  const fillBooks = () => {
-    const t = chosenText();
-    booksRow.hidden = !(t?.books.length > 1);
-    if (booksRow.hidden) return;
-    const chapters = t.books.every((b) => /\d$/.test(b.label ?? ""));
-    booksRow.querySelector(".plan-label").textContent = chapters ? tr("Chapters") : tr("Books");
-    for (const s of [from, to]) s.replaceChildren(...t.books.map((b) => new Option(chapters ? String(b.n) : shortLabel(b.label, b.n), b.n)));
-    to.value = t.books.at(-1).n;
-  };
-  const target = () => {
-    const t = chosenText();
-    if (!t) return memberRow.hidden ? item.value : member.value;
-    if (t.books.length < 2 || (Number(from.value) === t.books[0].n && Number(to.value) === t.books.at(-1).n)) return slugOf(t);
-    return `${slugOf(t)}:${from.value}-${to.value}`;
-  };
-  const memberRow = planField("", member), booksRow = planField(tr("Books"), from, el("span", "plan-to", tr("to")), to);
-  const rows = (label) => [planField(label, cat), planField("", item), memberRow, booksRow];
-  fillItems();
-  fillMembers();
-  fillBooks();
-  cat.addEventListener("change", () => { fillItems(); fillMembers(); fillBooks(); });
-  item.addEventListener("change", () => { fillMembers(); fillBooks(); });
-  member.addEventListener("change", fillBooks);
-  from.addEventListener("change", () => { if (Number(to.value) < Number(from.value)) to.value = from.value; });
-  to.addEventListener("change", () => { if (Number(to.value) < Number(from.value)) from.value = to.value; });
-  return { rows, target, chosenText, inputs: [cat, item, member, from, to] };
+  let memberRow, booksRow;
+  const picked = createLibraryPicker(libraryData.categories, {
+    selectClass: "plan-pick",
+    onMemberToggle: (hidden) => { if (memberRow) memberRow.hidden = hidden; },
+    onBooksChange: ({ hidden, chapters }) => {
+      if (!booksRow) return;
+      booksRow.hidden = hidden;
+      if (!hidden) booksRow.querySelector(".plan-label").textContent = chapters ? tr("Chapters") : tr("Books");
+    },
+  });
+  memberRow = planField("", picked.member);
+  booksRow = planField(tr("Books"), picked.from, el("span", "plan-to", tr("to")), picked.to);
+  picked.sync();
+  const rows = (label) => [planField(label, picked.cat), planField("", picked.item), memberRow, booksRow];
+  return { ...picked, rows };
 }
 
 // The new plan dialog: what to read (a text, or the whole of a Testament), in how long (days,

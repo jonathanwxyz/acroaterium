@@ -176,97 +176,19 @@ function partsOf(library) {
 function buildFilter(library) {
   const cats = partsOf(library);
   if (!cats.length) return;
-  const pick = (label) => {
-    const s = el("select", "refs-pick");
-    s.setAttribute("aria-label", label);
-    return s;
-  };
-  const cat = pick(tr("Where")), item = pick(tr("Where")), member = pick(tr("Where"));
-  const from = pick(tr("Books")), to = pick(tr("Books"));
-  const option = (label, n, value) => new Option(`${label} (${num(n)})`, value);
   const total = cats.reduce((a, c) => a + c.n, 0);
-  cat.append(option(tr("All"), total, ""), ...cats.map((c, i) => option(categoryName(c.name), c.n, i)));
   const books = el("span", "refs-books");
-  books.append(from, el("span", "refs-to", tr("to")), to);
-
-  const category = () => cats[cat.value];
-  const chosenItem = () => category()?.items.find((x) => (x.collection ? `collection:${x.collection}` : x.text.slug) === item.value);
-  // The text chosen, if one is (not a category or collection).
-  const chosenText = () => {
-    const x = chosenItem();
-    if (!x) return null;
-    if (x.text) return x.text;
-    return x.members.find((m) => m.text.slug === member.value)?.text ?? null;
-  };
-  const fillItems = () => {
-    const c = category();
-    item.hidden = !c;
-    if (c) {
-      item.replaceChildren(option(tr("All"), c.n, `category:${c.name}`),
-                           ...c.items.map((x) => (x.collection ? option(x.collection, x.n, `collection:${x.collection}`)
-                             : option(x.text.title, x.n, x.text.slug))));
-    }
-  };
-  const fillMembers = () => {
-    const x = chosenItem();
-    member.hidden = !x?.collection;
-    if (x?.collection) member.replaceChildren(option(tr("All"), x.n, item.value), ...x.members.map((m) => option(m.text.title, m.n, m.text.slug)));
-  };
-  const fillBooks = () => {
-    const t = chosenText();
-    books.hidden = !(t?.books.length > 1);
-    if (books.hidden) return;
-    const chapters = t.books.every((b) => /\d$/.test(b.label ?? ""));
-    for (const s of [from, to]) s.replaceChildren(...t.books.map((b) => new Option(chapters ? String(b.n) : shortLabel(b.label, b.n), b.n)));
-    from.value = t.books[0].n;
-    to.value = t.books.at(-1).n;
-  };
-  // The part chosen, named as a plan's target (null: all).
-  const target = () => {
-    if (!category()) return null;
-    const t = chosenText();
-    if (!t) return member.hidden ? item.value : member.value;
-    if (books.hidden || (Number(from.value) === t.books[0].n && Number(to.value) === t.books.at(-1).n)) return t.slug;
-    return `${t.slug}:${from.value}-${to.value}`;
-  };
-
-  // The part the page opened with (?in=), shown as chosen.
-  const start = (part) => {
-    if (!part) return;
-    const [, kind, name] = part.match(/^(category|collection):(.*)$/) ?? [];
-    const [, slug, a, b] = kind ? [] : part.match(/^([\w-]+)(?::(\d+)(?:-(\d+))?)?$/) ?? [];
-    const has = (x) => (kind === "collection" ? x.collection === name
-      : x.text?.slug === slug || x.members?.some((m) => m.text.slug === slug));
-    const k = cats.findIndex((c) => (kind === "category" ? c.name === name : c.items.some(has)));
-    if (k < 0) return;
-    cat.value = k;
-    fillItems();
-    if (kind === "category") return;
-    const x = category().items.find(has);
-    item.value = x.collection ? `collection:${x.collection}` : x.text.slug;
-    fillMembers();
-    if (x.collection && !kind) member.value = slug;
-    fillBooks();
-    if (a && !books.hidden) {
-      from.value = a;
-      to.value = b ?? a;
-    }
-  };
-
-  fillItems();
-  fillMembers();
-  fillBooks();
-  start(within);
-  const changed = () => {
-    const part = target();
-    if (part !== within) choose(part);
-  };
-  cat.addEventListener("change", () => { fillItems(); fillMembers(); fillBooks(); changed(); });
-  item.addEventListener("change", () => { fillMembers(); fillBooks(); changed(); });
-  member.addEventListener("change", () => { fillBooks(); changed(); });
-  from.addEventListener("change", () => { if (Number(to.value) < Number(from.value)) to.value = from.value; changed(); });
-  to.addEventListener("change", () => { if (Number(to.value) < Number(from.value)) from.value = to.value; changed(); });
-  filter.append(cat, item, member, books);
+  const picked = createLibraryPicker(cats, {
+    selectClass: "refs-pick",
+    allTop: { label: tr("All"), n: total },
+    formatOption: (label, node) => `${label} (${num(node.n)})`,
+    ariaLabels: [tr("Where"), tr("Where"), tr("Where"), tr("Books"), tr("Books")],
+    onBooksChange: ({ hidden }) => { books.hidden = hidden; },
+    onChange: (part) => { if (part !== within) choose(part); },
+  });
+  books.append(picked.from, el("span", "refs-to", tr("to")), picked.to);
+  picked.select(within);
+  filter.append(picked.cat, picked.item, picked.member, books);
   filter.hidden = false;
 }
 

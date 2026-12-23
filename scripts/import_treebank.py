@@ -11,9 +11,10 @@ The raw file is cached in data/raw/ and only downloaded if missing.
 import re
 import sqlite3
 import unicodedata
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from net import fetch_cached
 
 URL = ("https://raw.githubusercontent.com/PerseusDL/treebank_data/master/"
        "v2.1/Greek/texts/tlg0012.tlg001.perseus-grc1.tb.xml")
@@ -23,24 +24,7 @@ DB = ROOT / "data" / "iliad.sqlite"
 
 CITE = re.compile(r"urn:cts:greekLit:tlg0012\.tlg001:(\d+)\.(\d+)")
 
-# AGDT 9-position postag, one table per position (positions 2..9; 1 is pos).
-POSTAG = [
-    ("pos", {"n": "noun", "v": "verb", "a": "adjective", "d": "adverb", "l": "article",
-             "g": "particle", "c": "conjunction", "r": "preposition", "p": "pronoun",
-             "m": "numeral", "i": "interjection", "e": "exclamation", "u": "punctuation",
-             "x": "irregular"}),
-    ("person", {"1": "1st", "2": "2nd", "3": "3rd"}),
-    ("number", {"s": "singular", "p": "plural", "d": "dual"}),
-    ("tense", {"p": "present", "i": "imperfect", "r": "perfect", "l": "pluperfect",
-               "t": "future perfect", "f": "future", "a": "aorist"}),
-    ("mood", {"i": "indicative", "s": "subjunctive", "o": "optative", "n": "infinitive",
-              "m": "imperative", "p": "participle"}),
-    ("voice", {"a": "active", "p": "passive", "m": "middle", "e": "medio-passive"}),
-    ("gender", {"m": "masculine", "f": "feminine", "n": "neuter"}),
-    ("gram_case", {"n": "nominative", "g": "genitive", "d": "dative", "a": "accusative",
-                   "v": "vocative", "l": "locative"}),
-    ("degree", {"c": "comparative", "s": "superlative"}),
-]
+from morph import POSTAG
 
 # Elision marks in the treebank vary (incl. a bare combining U+0313); unify to U+2019.
 ELISION = re.compile(r"[̓᾽ʼ'’]$")
@@ -62,11 +46,7 @@ def bare(s):
 
 
 def load_xml():
-    if not RAW.exists():
-        RAW.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(URL) as r:
-            RAW.write_bytes(r.read())
-    return ET.parse(RAW).getroot()
+    return ET.parse(fetch_cached(URL, RAW)).getroot()
 
 
 class Cursor:

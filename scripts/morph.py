@@ -1,17 +1,35 @@
 """Greek morphological tag decoders (AGDT treebank, Robinson NT, CATSS LXX, Morpheus)
-and dependency relation labels, shared by serve.py."""
-from greek import letters  # noqa: F401
-from import_treebank import POSTAG
+and dependency relation labels, shared by serve.py. Static lookup tables live in
+web/local/morph.json so Python and the offline JS API share one source of truth."""
+import json
+from pathlib import Path
 
-# AGDT dependency labels; suffixes _CO (coordinated) and _AP (in apposition).
-RELATIONS = {
-    "PRED": "predicate", "SBJ": "subject", "OBJ": "object", "ATR": "attribute",
-    "ADV": "adverbial", "ATV": "complement", "AtvV": "complement", "PNOM": "predicate nominal",
-    "OCOMP": "object complement", "COORD": "coordinator", "APOS": "apposition",
-    "AuxP": "preposition", "AuxC": "subordinating conjunction", "AuxY": "sentence particle",
-    "AuxZ": "emphasizing particle", "AuxV": "auxiliary verb", "AuxX": "comma", "AuxK": "end punctuation",
-    "AuxG": "bracket", "ExD": "external (e.g. vocative, ellipsis)", "XSEG": "word fragment",
-}
+from greek import letters  # noqa: F401
+
+_MORPH = json.loads((Path(__file__).resolve().parent.parent / "web" / "local" / "morph.json").read_text(encoding="utf-8"))
+
+RELATIONS = _MORPH["RELATIONS"]
+POSTAG = [(name, table) for name, table in _MORPH["POSTAG"]]
+ROBINSON_POS = _MORPH["ROBINSON"]["POS"]
+ROBINSON_CASE = _MORPH["ROBINSON"]["CASE"]
+ROBINSON_NUMBER = _MORPH["ROBINSON"]["NUMBER"]
+ROBINSON_GENDER = _MORPH["ROBINSON"]["GENDER"]
+ROBINSON_PERSON = _MORPH["ROBINSON"]["PERSON"]
+ROBINSON_TENSE = _MORPH["ROBINSON"]["TENSE"]
+ROBINSON_VOICE = _MORPH["ROBINSON"]["VOICE"]
+ROBINSON_MOOD = _MORPH["ROBINSON"]["MOOD"]
+ROBINSON_SUFFIX = _MORPH["ROBINSON"]["SUFFIX"]
+CATSS_TYPE = _MORPH["CATSS"]["TYPE"]
+CATSS_CASE = _MORPH["CATSS"]["CASE"]
+CATSS_NUMBER = _MORPH["CATSS"]["NUMBER"]
+CATSS_GENDER = _MORPH["CATSS"]["GENDER"]
+CATSS_DEGREE = _MORPH["CATSS"]["DEGREE"]
+CATSS_TENSE = _MORPH["CATSS"]["TENSE"]
+CATSS_VOICE = _MORPH["CATSS"]["VOICE"]
+CATSS_MOOD = _MORPH["CATSS"]["MOOD"]
+CATSS_PERSON = _MORPH["CATSS"]["PERSON"]
+MORPHEUS_WORDS = _MORPH["MORPHEUS_WORDS"]
+UPOS_WORDS = _MORPH["UPOS_WORDS"]
 
 
 def relation_label(rel):
@@ -24,36 +42,6 @@ def relation_label(rel):
     if "CO" in suffixes:
         label += ", coordinated"
     return label
-
-
-# Robinson's morphology codes (the New Testament's parsing).
-ROBINSON_POS = {
-    "N": "noun", "A": "adjective", "T": "article", "V": "verb", "P": "personal pronoun",
-    "R": "relative pronoun", "C": "reciprocal pronoun", "D": "demonstrative pronoun",
-    "K": "correlative pronoun", "I": "interrogative pronoun", "X": "indefinite pronoun",
-    "Q": "correlative or interrogative pronoun", "F": "reflexive pronoun", "S": "possessive pronoun",
-    "ADV": "adverb", "CONJ": "conjunction", "COND": "conditional", "PRT": "particle",
-    "PREP": "preposition", "INJ": "interjection", "ARAM": "Aramaic word", "HEB": "Hebrew word",
-}
-ROBINSON_CASE = {"N": "nominative", "G": "genitive", "D": "dative", "A": "accusative", "V": "vocative"}
-ROBINSON_NUMBER = {"S": "singular", "P": "plural"}
-ROBINSON_GENDER = {"M": "masculine", "F": "feminine", "N": "neuter"}
-ROBINSON_PERSON = {"1": "1st person", "2": "2nd person", "3": "3rd person"}
-ROBINSON_TENSE = {"P": "present", "I": "imperfect", "F": "future", "A": "aorist", "R": "perfect", "L": "pluperfect"}
-ROBINSON_VOICE = {
-    "A": "active", "M": "middle", "P": "passive", "E": "middle or passive",
-    "D": "middle deponent", "O": "passive deponent", "N": "middle or passive deponent",
-    "Q": "impersonal active", "X": "no voice",
-}
-ROBINSON_MOOD = {
-    "I": "indicative", "S": "subjunctive", "O": "optative", "M": "imperative",
-    "N": "infinitive", "P": "participle", "R": "imperative participle",
-}
-ROBINSON_SUFFIX = {
-    "C": "comparative", "S": "superlative", "N": "negative", "I": "interrogative",
-    "K": "crasis", "ATT": "Attic form", "ABB": "abbreviated", "PRI": "proper name, indeclinable",
-    "NUI": "numeral, indeclinable", "LI": "letter, indeclinable", "OI": "indeclinable",
-}
 
 
 def robinson_morph(code):
@@ -91,22 +79,6 @@ def robinson_morph(code):
     return out
 
 
-# CATSS's morphology codes (the Septuagint's parsing).
-CATSS_TYPE = {
-    "N": "noun", "A": "adjective", "RA": "article", "RD": "demonstrative pronoun", "RI": "interrogative or indefinite pronoun",
-    "RP": "personal pronoun", "RR": "relative pronoun", "RX": "indefinite relative pronoun", "C": "conjunction",
-    "X": "particle", "I": "interjection", "M": "numeral", "P": "preposition", "D": "adverb", "V": "verb",
-}
-CATSS_CASE = {"N": "nominative", "G": "genitive", "D": "dative", "A": "accusative", "V": "vocative"}
-CATSS_NUMBER = {"S": "singular", "D": "dual", "P": "plural"}
-CATSS_GENDER = {"M": "masculine", "F": "feminine", "N": "neuter"}
-CATSS_DEGREE = {"C": "comparative", "S": "superlative"}
-CATSS_TENSE = {"P": "present", "I": "imperfect", "F": "future", "A": "aorist", "X": "perfect", "Y": "pluperfect"}
-CATSS_VOICE = {"A": "active", "M": "middle", "P": "passive"}
-CATSS_MOOD = {"I": "indicative", "D": "imperative", "S": "subjunctive", "O": "optative", "N": "infinitive", "P": "participle"}
-CATSS_PERSON = {"1": "1st person", "2": "2nd person", "3": "3rd person"}
-
-
 def catss_morph(code):
     """["verb", "aorist", "active", "indicative", "3rd person", "singular"] for V.AAI3S."""
     types, _, parse = code.partition(".")
@@ -135,23 +107,6 @@ def postag_morph(postag):
     order = (("pos", "person", "number", "tense", "mood", "voice", "gender", "gram_case", "degree") if m["person"]
              else ("pos", "tense", "mood", "voice", "gender", "number", "gram_case", "degree"))
     return [m[k] for k in order if m[k]]
-
-
-# Morpheus's abbreviations, spelled out as the treebanks' parsing is.
-MORPHEUS_WORDS = {
-    "pres": "present", "imperf": "imperfect", "fut": "future", "aor": "aorist", "perf": "perfect",
-    "plup": "pluperfect", "futperf": "future perfect", "ind": "indicative", "subj": "subjunctive",
-    "opt": "optative", "imperat": "imperative", "inf": "infinitive", "part": "participle",
-    "act": "active", "mid": "middle", "pass": "passive", "mp": "middle/passive", "sg": "singular",
-    "pl": "plural", "dual": "dual", "nom": "nominative", "gen": "genitive", "dat": "dative",
-    "acc": "accusative", "voc": "vocative", "masc": "masculine", "fem": "feminine", "neut": "neuter",
-    "comp": "comparative", "superl": "superlative", "indeclinable": None, "adverbial": "adverbial",
-}
-UPOS_WORDS = {
-    "NOUN": "noun", "PROPN": "proper noun", "VERB": "verb", "AUX": "verb", "ADJ": "adjective",
-    "ADV": "adverb", "PRON": "pronoun", "DET": "article", "ADP": "preposition", "CCONJ": "conjunction",
-    "SCONJ": "conjunction", "PART": "particle", "INTJ": "interjection", "NUM": "numeral",
-}
 
 
 def morpheus_morph(pos, readings):

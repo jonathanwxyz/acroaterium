@@ -9,8 +9,9 @@ import html
 import re
 import sqlite3
 import unicodedata
-import urllib.request
 from pathlib import Path
+
+from net import fetch_cached
 
 URL = "https://vasilestancu.ro/iliad_{}-paraphrase_interlinear.html"
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,12 +34,7 @@ GREEK = r"[Ͱ-Ͽἀ-῿]"
 
 
 def fetch(book: int) -> str:
-    path = RAW / f"iliad_{book}.html"
-    if not path.exists():
-        RAW.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(URL.format(book)) as r:
-            path.write_bytes(r.read())
-    return path.read_text(encoding="utf-8")
+    return fetch_cached(URL.format(book), RAW / f"iliad_{book}.html").read_text(encoding="utf-8")
 
 
 def field(row: str, marker: str) -> str:

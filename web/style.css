@@ -24,20 +24,7 @@
 :root[data-font="decker"] { --greek: "GFS Decker", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 0.98; }  /* (uncial: its small letters are small capitals; Greek only) */
 :root[data-font="system"] { --greek: system-ui, "Noto Sans", Roboto, sans-serif; --font-scale: 0.82; }  /* (the device's own sans-serif, the interface's: nothing to download) */
 :root[data-font="porson"] { --greek: "GFS Porson", "Gentium Book Plus", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #1d1a16;
-    --text: #e9e2d6;
-    --muted: #8f8577;
-    --rule: #34302a;
-    --current-bg: #3d3220;
-    --current-bar: #d9a441;
-    --pause-bg: #2c271e;
-    --player-bg: rgba(29, 26, 22, 0.94);
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
+:root.dark {
   color-scheme: dark;
   --bg: #1d1a16;
   --text: #e9e2d6;
@@ -58,14 +45,7 @@
   --current-bar: #7f1d1d;
   --pause-bg: #f5e9d7;
 }
-@media (prefers-color-scheme: dark) {
-  :root[data-accent="red"]:not([data-theme="light"]) {
-    --current-bg: #412821;
-    --current-bar: #bf5a4a;
-    --pause-bg: #30221c;
-  }
-}
-:root[data-accent="red"][data-theme="dark"] {
+:root.dark[data-accent="red"] {
   --current-bg: #412821;
   --current-bar: #bf5a4a;
   --pause-bg: #30221c;
@@ -73,29 +53,20 @@
 /* Purple, the porphyry of the purple manuscripts, and blue, as lapis in illumination. In
    the dark theme these two have a neutral near-black rather than the warm one: brown
    muddies them. */
-:root[data-accent="purple"] {
-  --current-bg: #e9ded5;
-  --current-bar: #5a2a6e;
-  --pause-bg: #f3eadc;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-accent="purple"]:not([data-theme="light"]) {
-    --bg: #1b1b1d;
-    --text: #e5e5e7;
-    --muted: #8e8e93;
-    --rule: #323235;
-    --player-bg: rgba(27, 27, 29, 0.94);
-    --current-bg: #3a3041;
-    --current-bar: #a77bc0;
-    --pause-bg: #2c2731;
-  }
-}
-:root[data-accent="purple"][data-theme="dark"] {
+:root.dark[data-accent="purple"],
+:root.dark[data-accent="blue"] {
   --bg: #1b1b1d;
   --text: #e5e5e7;
   --muted: #8e8e93;
   --rule: #323235;
   --player-bg: rgba(27, 27, 29, 0.94);
+}
+:root[data-accent="purple"] {
+  --current-bg: #e9ded5;
+  --current-bar: #5a2a6e;
+  --pause-bg: #f3eadc;
+}
+:root.dark[data-accent="purple"] {
   --current-bg: #3a3041;
   --current-bar: #a77bc0;
   --pause-bg: #2c2731;
@@ -105,24 +76,7 @@
   --current-bar: #1f3f74;
   --pause-bg: #f0ebdc;
 }
-@media (prefers-color-scheme: dark) {
-  :root[data-accent="blue"]:not([data-theme="light"]) {
-    --bg: #1b1b1d;
-    --text: #e5e5e7;
-    --muted: #8e8e93;
-    --rule: #323235;
-    --player-bg: rgba(27, 27, 29, 0.94);
-    --current-bg: #2d3644;
-    --current-bar: #6f98cf;
-    --pause-bg: #252a32;
-  }
-}
-:root[data-accent="blue"][data-theme="dark"] {
-  --bg: #1b1b1d;
-  --text: #e5e5e7;
-  --muted: #8e8e93;
-  --rule: #323235;
-  --player-bg: rgba(27, 27, 29, 0.94);
+:root.dark[data-accent="blue"] {
   --current-bg: #2d3644;
   --current-bar: #6f98cf;
   --pause-bg: #252a32;
@@ -134,16 +88,10 @@
 .accent-choice[data-accent="amber"] { --swatch: #b07a1e; }
 .accent-choice[data-accent="purple"] { --swatch: #5a2a6e; }
 .accent-choice[data-accent="blue"] { --swatch: #1f3f74; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .accent-choice[data-accent="red"] { --swatch: #bf5a4a; }
-  :root:not([data-theme="light"]) .accent-choice[data-accent="amber"] { --swatch: #d9a441; }
-  :root:not([data-theme="light"]) .accent-choice[data-accent="purple"] { --swatch: #a77bc0; }
-  :root:not([data-theme="light"]) .accent-choice[data-accent="blue"] { --swatch: #6f98cf; }
-}
-:root[data-theme="dark"] .accent-choice[data-accent="red"] { --swatch: #bf5a4a; }
-:root[data-theme="dark"] .accent-choice[data-accent="amber"] { --swatch: #d9a441; }
-:root[data-theme="dark"] .accent-choice[data-accent="purple"] { --swatch: #a77bc0; }
-:root[data-theme="dark"] .accent-choice[data-accent="blue"] { --swatch: #6f98cf; }
+:root.dark .accent-choice[data-accent="red"] { --swatch: #bf5a4a; }
+:root.dark .accent-choice[data-accent="amber"] { --swatch: #d9a441; }
+:root.dark .accent-choice[data-accent="purple"] { --swatch: #a77bc0; }
+:root.dark .accent-choice[data-accent="blue"] { --swatch: #6f98cf; }
 
 * { box-sizing: border-box; }
 /* (What's scrolled to, the current line, kept clear of the bars: --topbar-h and

@@ -181,19 +181,11 @@ FIRST1K = "https://raw.githubusercontent.com/OpenGreekAndLatin/First1KGreek/mast
 
 def get(url, name):
     """url's body, cached as data/raw/library/<name>."""
-    if urllib.parse.urlparse(url).scheme not in ("http", "https"):
-        raise ValueError(f"unsupported URL scheme: {url!r}")
+    from net import fetch_cached
     path = (CACHE / name).resolve()
     if not path.is_relative_to(CACHE.resolve()):
         raise ValueError(f"cache path escapes cache dir: {name!r}")
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-            body = r.read()
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_bytes(body)
-        tmp.replace(path)
-    return path.read_text(encoding="utf-8")
+    return fetch_cached(url, path, headers=UA).read_text(encoding="utf-8")
 
 
 def safe(name):
@@ -518,22 +510,9 @@ def nt_numbers(words, content):
 PT_ZIP = "https://ebible.org/Scriptures/grcbyz_vpl.zip"
 PT_CODE = {"MT": "MAT", "MR": "MAR", "LU": "LUK", "AC": "ACT", "RO": "ROM", "GA": "GAL", "PHP": "PHI",
            "JAS": "JAM", "JUDE": "JUD", "RE": "REV"}
-_pt = None
-
-
 def pt_verses():
     """{(book, chapter, verse): text} of eBible's Patriarchal text."""
-    global _pt
-    if _pt is None:
-        path = CACHE / "grcbyz" / "grcbyz_vpl.zip"
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with urllib.request.urlopen(urllib.request.Request(PT_ZIP, headers=UA)) as r:
-                path.write_bytes(r.read())
-        with zipfile.ZipFile(path) as z:
-            text = z.read("grcbyz_vpl.txt").decode("utf-8")
-        _pt = {(m[1], int(m[2]), int(m[3])): m[4].strip() for m in re.finditer(r"^(\w+) (\d+):(\d+) (.*)$", text, re.M)}
-    return _pt
+    return vpl_verses(PT_ZIP, "grcbyz_vpl", subdir="grcbyz")
 
 
 # ---------------------------------------------------------------- hand-made treebanks
@@ -675,14 +654,11 @@ _vpl = {}
 _vamvas = None
 
 
-def vpl_verses(url, name):
+def vpl_verses(url, name, subdir="web"):
     """{(book, chapter, verse): text} of an eBible.org verse-per-line edition (zipped)."""
     if name not in _vpl:
-        path = CACHE / "web" / f"{name}.zip"
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA)) as r:
-                path.write_bytes(r.read())
+        from net import fetch_cached
+        path = fetch_cached(url, CACHE / subdir / f"{name}.zip", headers=UA)
         with zipfile.ZipFile(path) as z:
             text = z.read(f"{name}.txt").decode("utf-8")
         _vpl[name] = {(m[1], int(m[2]), int(m[3])): m[4].strip()
@@ -2317,14 +2293,11 @@ def perseus_members(members):
     if not missing:
         return
     import tarfile
-    PERSEUS_RAW.mkdir(parents=True, exist_ok=True)
+    from net import fetch_cached
     archive = PERSEUS_RAW / "hopper-texts-GreekRoman.tar.gz"
     if not archive.exists():
         print("downloading Perseus's Greek and Roman texts (125 MB) ...")
-        with urllib.request.urlopen(urllib.request.Request(PERSEUS_ARCHIVE_URL, headers=UA)) as r, \
-                archive.open("wb") as out:
-            while chunk := r.read(1 << 20):
-                out.write(chunk)
+        fetch_cached(PERSEUS_ARCHIVE_URL, archive, headers=UA, timeout=300, stream=True)
     with tarfile.open(archive) as tar:
         for m in missing:
             (PERSEUS_RAW / Path(m).name).write_bytes(tar.extractfile(m).read())

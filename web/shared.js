@@ -159,19 +159,134 @@ try {
   }
 } catch {}
 
+// Safe localStorage access (storage may be unavailable or refused).
+const store = {
+  get(k, fallback = null) { try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; } },
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+// Cascading 5-select picker for a part of the library (category -> text/collection ->
+// collection member -> book/chapter range), shared by home.js (plans, Anki) and refs.js.
+function createLibraryPicker(categories, {
+  selectClass = "",
+  allTop = null,
+  formatOption = (label) => label,
+  ariaLabels = null,
+  onChange = null,
+  onBooksChange = null,
+  onMemberToggle = null,
+} = {}) {
+  const cats = categories.map((c) => {
+    if (c.items) return c;
+    const items = c.texts.map((x) => (x.collection
+      ? { collection: x.collection, title: x.title ?? x.collection, members: x.texts.map((t) => ({ text: t })) }
+      : { text: x }));
+    return { name: c.name, items };
+  }).filter((c) => c.items.length);
+
+  const pick = (i) => {
+    const s = el("select", selectClass);
+    if (ariaLabels?.[i]) s.setAttribute("aria-label", ariaLabels[i]);
+    return s;
+  };
+  const [cat, item, member, from, to] = [0, 1, 2, 3, 4].map(pick);
+  const opt = (label, node, value) => new Option(formatOption(label, node), value);
+  if (allTop) cat.append(opt(allTop.label, allTop, ""));
+  cats.forEach((c, i) => cat.append(opt(categoryName(c.name), c, i)));
+
+  const category = () => cats[cat.value];
+  const chosenItem = () => category()?.items.find((x) => (x.collection ? `collection:${x.collection}` : x.text.slug) === item.value);
+  const chosenText = () => {
+    const x = chosenItem();
+    if (!x) return null;
+    if (x.text) return x.text;
+    return x.members.find((m) => m.text.slug === member.value)?.text ?? null;
+  };
+  const fillItems = () => {
+    const c = category();
+    item.hidden = !c;
+    if (c) {
+      item.replaceChildren(
+        opt(tr("All"), c, `category:${c.name}`),
+        ...c.items.map((x) => (x.collection
+          ? opt(x.title ?? x.collection, x, `collection:${x.collection}`)
+          : opt(x.text.title, x, x.text.slug))),
+      );
+    }
+  };
+  const fillMembers = () => {
+    const x = chosenItem();
+    const hidden = !x?.collection;
+    member.hidden = hidden;
+    onMemberToggle?.(hidden);
+    if (!hidden) {
+      member.replaceChildren(opt(tr("All"), x, item.value), ...x.members.map((m) => opt(m.text.title, m, m.text.slug)));
+    }
+  };
+  const syncBooks = () => {
+    const t = chosenText();
+    const hidden = !(t?.books.length > 1);
+    const chapters = !hidden && t.books.every((b) => /\d$/.test(b.label ?? ""));
+    onBooksChange?.({ hidden, chapters, text: t });
+    return { t, hidden, chapters };
+  };
+  const fillBooks = () => {
+    const { t, hidden, chapters } = syncBooks();
+    if (hidden) return;
+    for (const s of [from, to]) s.replaceChildren(...t.books.map((b) => new Option(chapters ? String(b.n) : shortLabel(b.label, b.n), b.n)));
+    from.value = t.books[0].n;
+    to.value = t.books.at(-1).n;
+  };
+  const target = () => {
+    if (!category()) return null;
+    const t = chosenText();
+    if (!t) return member.hidden ? item.value : member.value;
+    if (t.books.length < 2 || (Number(from.value) === t.books[0].n && Number(to.value) === t.books.at(-1).n)) return t.slug;
+    return `${t.slug}:${from.value}-${to.value}`;
+  };
+  const select = (part) => {
+    if (!part) return;
+    const [, kind, name] = part.match(/^(category|collection):(.*)$/) ?? [];
+    const [, slug, a, b] = kind ? [] : part.match(/^([\w-]+)(?::(\d+)(?:-(\d+))?)?$/) ?? [];
+    const has = (x) => (kind === "collection" ? x.collection === name
+      : x.text?.slug === slug || x.members?.some((m) => m.text.slug === slug));
+    const k = cats.findIndex((c) => (kind === "category" ? c.name === name : c.items.some(has)));
+    if (k < 0) return;
+    cat.value = k;
+    fillItems();
+    if (kind === "category") { fillMembers(); fillBooks(); return; }
+    const x = category().items.find(has);
+    item.value = x.collection ? `collection:${x.collection}` : x.text.slug;
+    fillMembers();
+    if (x.collection && !kind) member.value = slug;
+    fillBooks();
+    if (a && chosenText()?.books.length > 1) {
+      from.value = a;
+      to.value = b ?? a;
+    }
+  };
+
+  fillItems();
+  fillMembers();
+  fillBooks();
+  const sync = () => { onMemberToggle?.(member.hidden); syncBooks(); };
+  const notify = () => onChange?.(target());
+  cat.addEventListener("change", () => { fillItems(); fillMembers(); fillBooks(); notify(); });
+  item.addEventListener("change", () => { fillMembers(); fillBooks(); notify(); });
+  member.addEventListener("change", () => { fillBooks(); notify(); });
+  from.addEventListener("change", () => { if (Number(to.value) < Number(from.value)) to.value = from.value; notify(); });
+  to.addEventListener("change", () => { if (Number(to.value) < Number(from.value)) from.value = to.value; notify(); });
+  return { cat, item, member, from, to, inputs: [cat, item, member, from, to], target, chosenText, select, sync };
+}
+
 // The book last opened in each text, and the text last opened in each collection (a
 // Testament): the library's titles go back there. Kept per browser.
-function lastBook(slug) {
-  try { return Number(localStorage.getItem(`lastBook:${slug}`)) || null; } catch { return null; }
-}
-function lastText(collection) {
-  try { return localStorage.getItem(`lastText:${collection}`); } catch { return null; }
-}
+const lastBook = (slug) => Number(store.get(`lastBook:${slug}`)) || null;
+const lastText = (collection) => store.get(`lastText:${collection}`);
 function rememberVisit(slug, book, collection) {
-  try {
-    localStorage.setItem(`lastBook:${slug}`, String(book));
-    if (collection) localStorage.setItem(`lastText:${collection}`, slug);
-  } catch {}
+  store.set(`lastBook:${slug}`, book);
+  if (collection) store.set(`lastText:${collection}`, slug);
 }
 
 // Bookmarks and reading plans are kept on this device, in its browser: each device has
@@ -244,11 +359,9 @@ const plansApi = {
 // Where reading got to in a plan ({day, part, at}: at, the time in the recording, or
 // "scroll:<y>"), kept per browser: a day is opened again at it.
 function planPlace(id) {
-  try { return JSON.parse(localStorage.getItem(`planPlace:${id}`)); } catch { return null; }
+  try { return JSON.parse(store.get(`planPlace:${id}`)); } catch { return null; }
 }
-function setPlanPlace(id, place) {
-  try { localStorage.setItem(`planPlace:${id}`, JSON.stringify(place)); } catch {}
-}
+const setPlanPlace = (id, place) => store.set(`planPlace:${id}`, JSON.stringify(place));
 
 // A plan's day (1…) and part of it (0…) in the reader; without a part, the part reading got
 // to in that day (else its first).
@@ -334,13 +447,9 @@ window.usage = (() => {
       return Array.isArray(parsed) ? parsed : [];
     } catch { return memory; }
   };
-  const save = (q) => { memory = q; try { localStorage.setItem(QUEUE, JSON.stringify(q)); } catch {} };
-  let visitor = null;
-  try {
-    visitor = localStorage.getItem(ID);
-    if (!visitor) localStorage.setItem(ID, visitor = rand());
-  } catch {}
-  visitor ??= rand();
+  const save = (q) => { memory = q; store.set(QUEUE, JSON.stringify(q)); };
+  let visitor = store.get(ID);
+  if (!visitor) store.set(ID, visitor = rand());
   const page = window.readerAt ? "read" : location.pathname.replace(/^\/|\.html$/g, "") || "index";  // (readerAt: read.html)
 
   let sending = false, timer = 0;
