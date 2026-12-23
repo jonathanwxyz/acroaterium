@@ -1299,6 +1299,9 @@ function renderScholia(data) {
   scholiaBody.replaceChildren();
   scholiaBody.scrollTop = 0;
   if (!data.sources.length) scholiaBody.append(el("p", "note", tr("No notes here.")));
+  // A text with both: the Greek scholia and the English commentaries each folded under a
+  // heading of its own, closed until opened (and then as last left).
+  const trees = noteTrees(data.sources);
   for (const src of data.sources) {
     const box = el("details", "sch-src");
     box.open = !scholiaFolded.has(src.id);
@@ -1331,8 +1334,32 @@ function renderScholia(data) {
       box.open ? scholiaFolded.delete(src.id) : scholiaFolded.add(src.id);
       try { localStorage.setItem("scholiaFolded", JSON.stringify([...scholiaFolded])); } catch {}
     });
-    scholiaBody.append(box);
+    (trees?.[src.lang] ?? scholiaBody).append(box);
   }
+}
+
+let notesOpen = new Set();  // the languages whose tree is open
+try { notesOpen = new Set(JSON.parse(localStorage.getItem("notesOpen")) ?? []); } catch {}
+const NOTE_TREES = { grc: "Greek scholia", en: "English commentaries" };
+function noteTrees(sources) {
+  if (!HOMER.has(TEXT)) return null;
+  const trees = {};
+  for (const [lang, name] of Object.entries(NOTE_TREES)) {
+    const own = sources.filter((s) => s.lang === lang);
+    if (!own.length) continue;
+    const tree = trees[lang] = el("details", "sch-tree");
+    tree.open = notesOpen.has(lang);
+    const sum = el("summary", null, tr(name));
+    sum.append(el("span", "count", own.reduce((n, s) => n + s.notes.length, 0)));
+    tree.append(sum);
+    tree.addEventListener("toggle", (e) => {
+      if (e.target !== tree) return;
+      tree.open ? notesOpen.add(lang) : notesOpen.delete(lang);
+      try { localStorage.setItem("notesOpen", JSON.stringify([...notesOpen])); } catch {}
+    });
+    scholiaBody.append(tree);
+  }
+  return trees;
 }
 
 // Screens too narrow for the scholia column use the per-verse buttons and a popup instead
@@ -1738,6 +1765,11 @@ function renderCard(data, body = cardBody) {  // (or the Suda's card's)
                el("code", null, t.relation));
       box.append(r);
     }
+    // Homer's: the sections of Monro's grammar that bear on its form and use (grammar.js).
+    if (HOMER.has(TEXT) && body === cardBody && selected && !selected.classList.contains("lw")) {
+      const sections = grammarOf(t);
+      if (sections.length) box.append(grammarLine(sections, selected));
+    }
     if (MATCH_NOTES[t.match]) box.append(el("div", "note", tr(MATCH_NOTES[t.match])));
     if (t.note) box.append(el("div", "note auto", trNote(t.note)));  // (automatic parsing: says so)
     // Automatic parsing in doubt: the other readings it thinks possible, each in full.
@@ -1766,6 +1798,21 @@ function renderCard(data, body = cardBody) {  // (or the Suda's card's)
     }
     body.append(box);
   }
+}
+
+const HOMER = new Set(["iliad", "odyssey"]);
+function grammarLine(sections, w) {
+  const line = el("div", "monro");
+  line.append(el("span", "label", capitals(tr("Grammar"))));
+  const seq = Number(w.dataset.line), place = { w: TEXT, b: BOOK, from: seq, to: seq };
+  for (const [n, what] of sections) {
+    const b = grammarLink(n, `§ ${n}`, () => openGrammar(n, place));
+    const on = el("span", "on", ` ${what}`);
+    on.lang = "en";  // (as the grammar is)
+    b.append(on);
+    line.append(b);
+  }
+  return line;
 }
 
 // The Suda on the card: one line, its first entry (cut short where it runs longer), always ending
