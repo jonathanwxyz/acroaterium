@@ -239,20 +239,6 @@ main {
 #book-menu a:focus-visible, #title-menu a:focus-visible { background: var(--current-bg); outline: none; }
 @media (hover: hover) { #book-menu a:hover, #title-menu a:hover { background: var(--current-bg); outline: none; } }
 #book-menu [aria-selected="true"] a, #title-menu [aria-selected="true"] a { color: var(--current-bar); font-weight: 600; }
-#to-start {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font: 13px system-ui, sans-serif;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  height: 1.85rem;  /* as tall as the round buttons beside it */
-  padding: 0 0.7rem;
-  cursor: pointer;
-}
-@media (hover: hover) { #to-start:hover { color: var(--text); border-color: var(--current-bar); } }
 /* Bookmark the verse being read (filled when it is marked). */
 #bookmark {
   margin-left: auto;
@@ -276,7 +262,7 @@ main {
 
 /* Text size menu (Aa): text and interface, each stepped smaller or larger. */
 #size-picker { position: relative; flex: none; display: flex; }  /* flex: no line box (and descent) around the button */
-#size-button, #search-button, #anki-button {
+#size-button, #grammar-button, #search-button, #anki-button {
   height: 1.85rem;
   padding: 0 0.45rem;
   font: 15px var(--greek);
@@ -287,8 +273,11 @@ main {
   cursor: pointer;
 }
 #size-button[aria-expanded="true"], #search-button[aria-expanded="true"] { color: var(--text); border-color: var(--current-bar); }
-@media (hover: hover) { :is(#size-button, #search-button, #anki-button):hover { color: var(--text); border-color: var(--current-bar); } }
+@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button):hover { color: var(--text); border-color: var(--current-bar); } }
 #search-button, #anki-button { display: flex; align-items: center; }
+/* Homer's grammars: round, as the bookmark, and before it, so the others keep their places. */
+#grammar-button { flex: none; margin-left: auto; width: 1.85rem; padding: 0; font-size: 18px; line-height: 1; }
+#grammar-button:not([hidden]) + #bookmark { margin-left: 0; }
 #size-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -1251,8 +1240,6 @@ body.focused .verse.f-cur .seek-icon { display: none; }
 @media (max-width: 520px) {
   body { font-size: 21px; }
   .topbar-inner { gap: 0.4rem; }
-  .to-start-text { display: none; }  /* icon only */
-  #to-start { padding: 0; width: 1.85rem; height: 1.85rem; justify-content: center; flex-shrink: 0; }
   #home { flex-shrink: 0; }
   /* iPhones zoom in on any text box under 16px when it's tapped. */
   input, select, textarea { font-size: 16px !important; }
@@ -1621,11 +1608,9 @@ body.library { padding-top: env(safe-area-inset-top); }
 /* The book's own, in the reader's top bar: round, as the bookmark beside it. */
 #download-slot { flex: none; display: flex; }
 /* A narrow top bar (a large interface size on a phone): room for the title and book made
-   by leaving out, first, the way back to the beginning, then the download (which the
-   library has too). */
+   by leaving out the download (which the library has too) and the grammars (which the word card opens). */
 #topbar { container: topbar / inline-size; }
-@container topbar (max-width: 21rem) { #to-start { display: none; } }
-@container topbar (max-width: 17.5rem) { #download-slot { display: none; } }
+@container topbar (max-width: 17.5rem) { #download-slot, #grammar-button { display: none; } #grammar-button + #bookmark { margin-left: auto !important; } }
 #download-slot[hidden] { display: none; }
 #download-slot .download { width: 1.85rem; min-width: 0; height: 1.85rem; min-height: 0; }
 #download-slot .download[data-state="done"] { border-color: var(--rule); }
@@ -2209,7 +2194,11 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 .monro .grammar-link { grid-column: 2; text-align: left; justify-self: start; }
 .monro .label { margin-right: 0; }
 .monro .on { color: var(--muted); }
-.grammar-dialog { width: 40rem; max-width: min(40rem, calc(100vw - 2rem)); box-sizing: border-box; }
+/* (One height, whatever's in it: it doesn't jump as a section or a search's results come. The grey
+   lines only if they take a moment.) */
+.grammar-dialog { width: 40rem; max-width: min(40rem, calc(100vw - 2rem)); height: 80vh; box-sizing: border-box; }
+.grammar-dialog .sch-skel { animation: grammar-wait 0.2s 0.25s both; }
+@keyframes grammar-wait { from { opacity: 0; } }
 .grammar-here { background: var(--current-bg); color: inherit; border-radius: 3px; padding: 0 0.15em; }
 .sch-grammar .grammar-link { font-weight: 700; }
 .sch-grammar .heading { color: var(--muted); }
@@ -2225,6 +2214,7 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 @media (hover: hover) { .monro button.label:hover { color: var(--current-bar); } }
 .grammar-contents input { width: 100%; box-sizing: border-box; font: 16px system-ui, sans-serif; padding: 0.45rem 0.7rem; border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: inherit; }
 .grammar-contents input:focus { outline: none; border-color: var(--current-bar); }
+.grammar-contents h4 { margin: 0.8rem 0 0.2rem; font-size: 1em; font-weight: 600; color: var(--muted); }
 .grammar-tabs { display: flex; gap: 1.2rem; margin: 0.7rem 0 0.4rem; }
 .grammar-tabs button { appearance: none; border: 0; border-bottom: 2px solid transparent; background: none; padding: 0.2rem 0; font: 14px system-ui, sans-serif; color: var(--muted); cursor: pointer; }
 .grammar-tabs button[aria-pressed=true] { color: inherit; border-color: var(--current-bar); }

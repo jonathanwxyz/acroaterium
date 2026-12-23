@@ -150,6 +150,7 @@ function render(data) {
     }));
   } catch {}
   document.body.classList.remove("features-unknown");
+  document.getElementById("grammar-button").hidden = !HOMER.has(TEXT);
   const has = new Set(data.features ?? []);
   for (const f of FEATURES) document.body.classList.toggle(`no-${f}`, !has.has(f));
   document.body.classList.toggle("has-para-view", hasParagraphs(data));
@@ -2116,7 +2117,7 @@ async function showContents() {
   const close = el("button", "close", "×");
   close.setAttribute("aria-label", tr("Close"));
   close.addEventListener("click", () => grammarDialog.close());
-  const head = el("h3", null, tr("Contents"));
+  const head = el("h3", null, tr("Grammar"));
   const nav = el("p", "grammar-nav");
   if (grammarTrail.length > 1) {
     const b = el("button", "grammar-link", `← ${grammarNumber(grammarTrail.at(-2))}`);
@@ -2174,6 +2175,7 @@ function makeContents(sections) {
     b.addEventListener("click", () => open(n));
     return b;
   };
+  const title = el("h4", null, tr("Contents"));  // (over the chapters; a search's sections go without)
   const trees = GRAMMAR_PARTS.map(([, parts], g) => {
     const list = el("div");
     const own = sections.filter(([n]) => ofGrammar(n) === g);
@@ -2201,7 +2203,7 @@ function makeContents(sections) {
       b.setAttribute("aria-pressed", g === shown);
       b.replaceChildren(GRAMMAR_PARTS[g][0], ...(results ? [el("span", "count", results[g].length)] : []));
     });
-    lists.hidden = !!results;
+    title.hidden = lists.hidden = !!results;
     trees.forEach((t, g) => { t.hidden = g !== shown; });
     found.replaceChildren();
     if (!results) return;
@@ -2276,7 +2278,7 @@ function makeContents(sections) {
     for (const t of trees[shown].children) t.open = Number(t.dataset.first) === here;
     draw();
   };
-  box.append(input, tabs, lists, found);
+  box.append(input, tabs, title, lists, found);
   return self;
 }
 // A node of a section's tree (import_monro.py) as an element: only the tags it's made of.
@@ -2890,15 +2892,12 @@ showVolume();
 
 // Buttons don't keep keyboard focus after a click, so Space stays play/pause (rather
 // than pressing the last-clicked button again on top of it).
-for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #to-start, #size-button, .size-step, .toggle, #scholia-close")) {
+for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #size-button, #grammar-button, .size-step, .toggle, #scholia-close")) {
   b.addEventListener("mousedown", (e) => e.preventDefault());
 }
 
-// Back to the beginning of the book (keeps the play state).
-document.getElementById("to-start").addEventListener("click", () => {
-  seekTo(0);
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
+// Homer's: the grammars' contents (shown or not in render, as the text may change in place).
+document.getElementById("grammar-button").addEventListener("click", () => openGrammar(CONTENTS));
 
 // The top bar's title and book, each in the longest form that fits: "Ὁμήρου Ἰλιάς", then
 // "Ἰλιάς", then "Ἰλ."; "Ῥαψῳδία Α (1)", then "Α (1)", then "Α". The pairs are tried each
