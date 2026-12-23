@@ -5,6 +5,7 @@ with the period and kind of Greek of its text; an answer that is none of the rea
 that changes a lemma, is asked again of a stronger model, which hasn't seen the first one's.
 
     python3 scripts/resolve_lemmas.py ask hymns plato homer   -> data/raw/resolved/<group>.json
+    python3 scripts/resolve_lemmas.py ask paraphrases         (Gaza's, Psellos's and Doukas's: para_words)
     python3 scripts/resolve_lemmas.py ask ... --limit 3       (only the first batches, to try it)
 
     python3 scripts/resolve_lemmas.py keep hymns plato homer  puts the answers where the library takes them from:
@@ -20,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -27,6 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "data" / "library.sqlite"
 OUT = ROOT / "data" / "raw" / "resolved"
+REFUSED = threading.Event()  # set when a call is refused (a usage limit, no login): no more are made
 FIRST, SECOND = "claude-sonnet-5-6", "claude-opus-5-6"
 BATCH = 36  # questions in a call
 SKIP = {"apology:1"}  # (texts' words left open on purpose: Apology 36b's stray τ; matched with an "also")
@@ -39,6 +42,14 @@ REGISTERS = {
     "bible-nt": "Koine Greek: the New Testament",
     "bible-lxx": "Koine Greek: the Septuagint, with Hebraisms",
     "church": "Ecclesiastical and patristic Greek",
+}
+PARAPHRASES = {  # (names as in paraphrases.py)
+    "iliad.paraphrase": "Theodore Gaza's prose paraphrase of the Iliad (15th c.): classicising Attic/Koine prose, Homer's words put into ordinary Greek",
+    "iliad.psellos": "Byzantine prose paraphrase of the Iliad ascribed to Psellos: plain school Koine, Homer's words put into ordinary Greek",
+    "iliad.doukas": "Neophytos Doukas's prose paraphrase of the Iliad (early 19th c.): learned archaising Attic prose",
+    "iliad.doukas-argument": "Neophytos Doukas's summary of a book of the Iliad (early 19th c.): learned archaising Attic prose",
+    "odyssey.paraphrase": "Neophytos Doukas's prose paraphrase of the Odyssey (early 19th c.): learned archaising Attic prose",
+    "odyssey.argument": "Neophytos Doukas's summary of a book of the Odyssey (early 19th c.): learned archaising Attic prose",
 }
 
 SYSTEM = "You are a careful classicist and lexicographer, at home in Greek of every period."
@@ -90,8 +101,9 @@ def describe(q):
     return f"NO DEFINITION; automatic lemma: {q['lemma']}"
 
 
-def automatic(con, table, slugs, place):
-    """The questions on a table of the lemmatiser's (auto_words, hymn_words): passages [(head, words, {index: question})]."""
+def automatic(con, table, slugs, place, period=None):
+    """The questions on a table of the lemmatiser's (auto_words, hymn_words): passages [(head, words, {index: question})].
+    period: whose definitions their cards lead with, where it isn't the text's."""
     is_blank, periods = blank(con), dict(con.execute("SELECT text, period FROM text_periods"))
     asked = {}
     for text, div, seq, i, lemma, headword, definition, morph, also in con.execute(
@@ -101,7 +113,7 @@ def automatic(con, table, slugs, place):
         first = {"lemma": lemma, "headword": headword, "definition": definition, "morph": json.loads(morph or "[]")}
         if also and f"{text}:{div}" not in SKIP:
             asked.setdefault((text, div, seq), {})[i] = {"readings": [first] + [reading(a) for a in json.loads(also)], **first}
-        elif is_blank(lemma, definition, periods.get(text, "church")):
+        elif is_blank(lemma, definition, period or periods.get(text, "church")):
             asked.setdefault((text, div, seq), {})[i] = first
     for key, qs in asked.items():
         head, words, before, after = place(*key)
@@ -130,6 +142,26 @@ def questions(con, group):
             return (f"{REGISTERS.get(periods.get(text), REGISTERS['church'])} ({titles[text]})", segments[text, div, seq].split(),
                     " ".join(around[0].split()[-25:]) + " ", " " + " ".join(around[1].split()[:25]))
         yield from automatic(con, "auto_words", None, place)
+    elif group == "paraphrases":  # (each a text of its own, "iliad.psellos", as in paraphrases.py; with Homer's lines)
+        import paraphrases
+        import serve
+        segments = {(name, d, s): c for name in paraphrases.names(con) for d, s, c in paraphrases.segments(con, name)}
+        order = list(segments)
+        at = {k: n for n, k in enumerate(order)}
+        ends = {(f"{t}.{lang}", d, s): e for t, lang, d, s, e in con.execute(
+            "SELECT text, lang, div, seq_from, MAX(seq_to) FROM translation_passages GROUP BY 1, 2, 3, 4")}
+        homer = {(t, d, s): c for t, d, s, c in con.execute(
+            "SELECT text, div, seq, content FROM segments WHERE text IN ('iliad', 'odyssey')")}
+
+        def place(name, div, seq):
+            n, text = at[name, div, seq], name.split(".")[0]
+            near = lambda m: segments[order[m]] if 0 <= m < len(order) and order[m][:2] == (name, div) else ""
+            verse = "" if "argument" in name else " / ".join(
+                homer.get((text, div, s), "") for s in range(seq, ends.get((name, div, seq), seq) + 1))
+            return (f"{PARAPHRASES[name]}. Book {div}", segments[name, div, seq].split(), " ".join(near(n - 1).split()[-25:]) + " ",
+                    " " + " ".join(near(n + 1).split()[:25]) + (f"\nHomer's own words here: {verse}" if verse else ""))
+        table = "(SELECT text || '.' || lang AS text, div, seq, word_index, lemma, headword, definition, morph, also FROM para_words)"
+        yield from automatic(con, table, None, place, serve.PARAPHRASE_PERIOD)
     elif group == "homer":  # the treebanks' lemmas, once each, with two of their places
         is_blank, periods = blank(con), dict(con.execute("SELECT text, period FROM text_periods"))
         own = dict(con.execute("SELECT lemma, definition FROM lemma_defs"))
@@ -177,12 +209,19 @@ def call(model, batch):
     """{key: answer} of a batch, and what it cost."""
     text, ids = prompt(batch)
     for attempt in (1, 2):
+        if REFUSED.is_set():
+            return {}, 0
         run = subprocess.run(["claude", "-p", "--model", model, "--effort", "medium", "--tools", "", "--safe-mode",
                               "--no-session-persistence", "--system-prompt", SYSTEM, "--output-format", "json"],
                              input=text, capture_output=True, text=True, timeout=600, cwd=tempfile.gettempdir())
         try:
             d = json.loads(run.stdout)
             s = d["result"]
+            if d.get("is_error"):
+                if not REFUSED.is_set():
+                    REFUSED.set()
+                    print(f"  {model}: refused, stopping: {s[:300]}", file=sys.stderr, flush=True)
+                return {}, 0
             got = json.loads(s[s.index("{"):s.rindex("}") + 1])
             return {ids[n]["key"]: a for n, a in got.items() if n in ids and isinstance(a, dict)}, d.get("total_cost_usd") or 0
         except (ValueError, KeyError):
@@ -215,9 +254,11 @@ def settle(x, defs):
     morph = (r or {}).get("morph") or (q["morph"] if not readings and plain(q["lemma"]) == lemma else None) \
         or [m for m in [MORPH.sub("", a.get("morph") or "").strip()] if m]
     base = {"morph": morph, "misprint": a.get("misprint")}
+    if r and ("-" in r["lemma"] or (len(r["lemma"]) > 1 and r["lemma"].isupper())):
+        r = {**r, "lemma": lemma, "headword": lemma}  # (the lemmatiser's σύν-λέγω1, ΕΝ: found by no index)
     if r and r["definition"]:
         return {**base, "lemma": r["lemma"], "headword": r["headword"] or plain(r["lemma"]), "definition": r["definition"],
-                "picked": "lemmatiser" if r is readings[0] else "other"}
+                "picked": "lemmatiser" if r is (readings or [None])[0] else "other"}
     words = lambda d: [w for w in re.findall(r"[a-z]+", (d or "").lower()) if w not in ("a", "an", "the", "to", "be", "of", "in", "with")]
     listed = None if lemma[:1].isupper() else next((d for k in (lemma, *(f"{lemma}{i}" for i in range(1, 6)))
                                                     if (d := defs.get(k)) and ">" not in d and words(own)[:1] and words(own)[0] in words(d)), None)
@@ -264,7 +305,8 @@ def keep(groups):
                 for lemma, see in ((name, s["headword"] if re.sub(r"\d+$", "", name) != s["headword"] else ""), (s["headword"], "")):
                     if lemma in lines or lemma in aliases or (lemma == s["headword"] != name and lemma in defs) or not s["definition"]:
                         continue
-                    lines[lemma] = f"{lemma}\t{see}\t{s['definition']}"
+                    clean = lambda v: re.sub(r"[\t\r\n]+", " ", str(v)).strip()
+                    lines[lemma] = f"{clean(lemma)}\t{clean(see)}\t{clean(s['definition'])}"
             with open(ALIASES, "a", encoding="utf-8") as f:
                 f.write("# Lemmas without a short definition, settled by scripts/resolve_lemmas.py\n" + "".join(l + "\n" for l in lines.values()))
             added = len(lines)
@@ -284,7 +326,7 @@ def keep(groups):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=["ask", "keep"])
-    ap.add_argument("groups", nargs="+", choices=["hymns", "plato", "homer"])
+    ap.add_argument("groups", nargs="+", choices=["hymns", "plato", "homer", "paraphrases"])
     ap.add_argument("--limit", type=int, help="batches at most, for each group and model")
     ap.add_argument("--jobs", type=int, default=10)
     ap.add_argument("--check", type=int, default=0, help="also ask the second model about every n-th undoubted answer")
@@ -314,6 +356,8 @@ def main():
         order = {k: n for n, k in enumerate(flat)}
         ask(SECOND, "second", lambda q: (d := done.get(q["key"])) and "first" in d and "second" not in d
             and (doubtful(q, d["first"]) or (args.check and order[q["key"]] % args.check == 0)))
+        if REFUSED.is_set():
+            print("stopped early: run it again for the rest", flush=True)
         print(f"{group}: {sum('first' in d for d in done.values())} of {len(flat)} answered, {sum('second' in d for d in done.values())} twice", flush=True)
 
 
