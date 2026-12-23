@@ -1,4 +1,5 @@
 """Shared polytonic Greek Unicode normalization and Perseus Beta Code utilities."""
+import re
 import unicodedata
 
 BETA_LETTERS = dict(zip("abgdezhqiklmncoprstufxyw", "αβγδεζηθικλμνξοπρστυφχψω"))
@@ -68,3 +69,33 @@ def beta_to_unicode(text):
         out.append(BETA_PUNCT.get(c, c))
         i += 1
     return unicodedata.normalize("NFC", "".join(out))
+
+
+# Its v that is a misprint for n (dave/oisin, ve/mesin), not a digamma: before or after these letters.
+V_FOR_N = re.compile(r"(?<![a-z])v(?=eike/sw|e/mesi/?n|i/khs|ekr|ew/teron|ei=sqai|i/zeto|ai/ou|ai/oi|ikh/s|eikei/es|o/sfin)|(?<=\bmar)v(?=ame/n)|(?<=pa/li)v\b"
+                     r"|(?<=\*da)v(?=aoi)|(?<=fro)v(?=e/wn)|(?<=\*\)a)v(?=qemi/d)|(?<=faei)v(?=w=)")
+
+
+def perseus_beta(text):
+    """beta_to_unicode for Perseus's commentaries, which have more in their Beta Code: vowels
+    marked long or short (a_/, a^), v for digamma, and an elision's apostrophe often typed as a
+    breathing (a)/lge) e)/qhke): one after an accent, or ending a word with a consonant in it."""
+    text = V_FOR_N.sub("n", text)
+    text = re.sub(r"(?<=\s)\)(?=[b-df-gj-np-tx-z])", "'", text)  # ("tou= )neka")
+    # (after its accent: the breathing out of its order, if the word has none, "au=)te")
+    text = re.sub(r"(?<!\S)(\*?[aehiouw]{1,2})([/\\=])\)(?=(\s|$)?)", lambda m: m[1] + ")" + m[2] + ("'" if m[3] is not None else ""), text)
+    text = re.sub(r"(?<=[/\\=|])\)", "'", text)
+    text = re.sub(r"(?<!\S)(?!\()(\*?[^\s,.;:&\u2014]*[bcdfgjklmnpqrstvxyz][^\s,.;:&\u2014]*)(?<=[a-z_^])\)(?=[\s,.;:]|$)", r"\1'", text)
+    text = re.sub(r"s(?=')", "s1", text)
+    marks = r"[)(/\\=|+]*"
+    text = re.sub(rf"([a-z]{marks})([_^])({marks})", lambda m: m[1] + m[3] + {"_": "\ue000", "^": "\ue001"}[m[2]], text)
+    text = re.sub(r"(?<=[a-z/\\=)(+|])>(?=[a-z])", "", text)
+    out = beta_to_unicode(text.replace("v", "\u03dd").replace("V", "\u03dc"))
+    # (the length mark before the breathing and accent, as Unicode orders those of a letter)
+    out = re.sub(r"(.)([\u0300-\u036f]*)([\ue000\ue001])", lambda m: _with_length(m[1] + m[2], m[3]), out)
+    return unicodedata.normalize("NFC", out)
+
+
+def _with_length(letter, sign):
+    d = unicodedata.normalize("NFD", letter)
+    return d[0] + ("\u0304" if sign == "\ue000" else "\u0306") + d[1:]

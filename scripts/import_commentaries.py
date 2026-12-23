@@ -13,7 +13,7 @@ paragraph. The Greek is in Beta Code (mh=nin) and is converted to Unicode (μῆ
 Inline styling is kept as `parts`, a JSON list of [kind, text] with kind "l" (lemma:
 the words commented on, shown bold), "i" (italic: glosses, titles, emphasis) or "t".
 A paragraph opening "Vs. 1-7." covers those lines (line_to). Book introductions outside
-any commline, footnotes, and Benner's grammar appendix are left out.
+any commline, footnotes, and Benner's grammar appendix (import_benner.py) are left out.
 
 The files come from Perseus's bulk download (hopper-texts-GreekRoman.tar.gz, 125 MB);
 the four needed are kept in data/raw/perseus/ and the archive is deleted.
@@ -63,7 +63,7 @@ def fetch():
 
 # ---------------------------------------------------------------- Beta Code
 
-from greek import BETA_LETTERS, BETA_MARKS, BETA_PUNCT, MARK_ORDER, beta_to_unicode  # noqa: E402, F401
+from greek import BETA_LETTERS, BETA_MARKS, BETA_PUNCT, MARK_ORDER, beta_to_unicode, perseus_beta  # noqa: E402, F401
 
 
 # ---------------------------------------------------------------- XML
@@ -92,7 +92,7 @@ def parts_of(el, lang=None, kind="t", out=None):
         kind = "l"
     elif tag in ITALIC or (tag == "foreign" and lang != "greek"):
         kind = "i"
-    conv = beta_to_unicode if lang == "greek" else (lambda t: t)
+    conv = perseus_beta if lang == "greek" else (lambda t: t)
     quoted = tag == "quote"
     if quoted:
         out.append(("t", "“"))

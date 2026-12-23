@@ -357,14 +357,14 @@ def _build_into(dst, tmp, out, prev_dicts):
             suda_keys[k] = [id_to_dense[int(x)] for x in entries.split(",") if int(x) in id_to_dense]
         put_blob("suda_keys", suda_keys)
 
-    # 4b. Monro's grammar -> blocks of 8 sections "G:<n // 8>", each section with those before and after it.
+    # 4b. The grammars (Monro's; Benner's from 1001) -> blocks of 8 sections "G:<n // 8>", each section with those before and after it.
     if table_exists(lib_con, "grammar"):
         bsize = BLOCK_SIZES["grammar"]
         rows = lib_con.execute("SELECT n, heading, slug, body FROM grammar ORDER BY n").fetchall()
         blocks = defaultdict(dict)
         for i, (n, heading, slug, body) in enumerate(rows):
-            blocks[n // bsize][str(n)] = [heading, slug, json.loads(body), rows[i - 1][0] if i else None,
-                                          rows[i + 1][0] if i + 1 < len(rows) else None]
+            near = [rows[k][0] if 0 <= k < len(rows) and rows[k][0] // 1000 == n // 1000 else None for k in (i - 1, i + 1)]
+            blocks[n // bsize][str(n)] = [heading, slug, json.loads(body), *near]
         for bi, blk in sorted(blocks.items()):
             put_blob(f"G:{bi}", blk)
 
@@ -895,8 +895,8 @@ def check(out=OUT, samples=400, seed=1):
         line = rng.randint(1, 400)
         calls.append(("scholia_json", (b, line), f"/api/scholia/{b}/{line}"))
     if table_exists(con, "grammar"):
-        last = con.execute("SELECT MAX(n) FROM grammar").fetchone()[0]
-        calls += [("grammar_json", (n,), f"/api/grammar/{n}") for n in range(last + 2)]  # (none 0, nor after the last)
+        ns = {n + k for (n,) in con.execute("SELECT n FROM grammar") for k in (-1, 0, 1)}
+        calls += [("grammar_json", (n,), f"/api/grammar/{n}") for n in sorted(ns)]  # (none 0, nor after the last)
     con.close()
 
     def canonical_json(obj):

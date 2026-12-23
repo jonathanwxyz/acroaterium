@@ -31,8 +31,6 @@ RAW = ROOT / "data" / "raw" / "monro"
 DB = ROOT / "data" / "library.sqlite"
 CORRECTIONS = ROOT / "data" / "monro_corrections.tsv"  # section, as DCC has it, as it should read
 RETYPED = ROOT / "data" / "monro_sections.json"  # {section: blocks}: sections DCC has only as the OCR left them, from the scan
-RETYPED = ROOT / "data" / "monro_sections.json"  # {section: blocks}: sections DCC has only as the OCR left them, from the scan
-RETYPED = ROOT / "data" / "monro_sections.json"  # {section: blocks}: sections DCC has only as the OCR left them, from the scan
 CREDIT = "Monro: Dickinson College Commentaries, CC BY-SA 4.0"
 NOT_GRAMMAR = {"preface", "editors-note", "paradigm-charts"}
 
@@ -290,13 +288,13 @@ def main():
     found = [(n, h, s, monro_lines.mark(["root", {}, *b], exists)[0][2:]) for n, h, s, b in found]
     notes = monro_lines.index(con, found)
     with con:
-        con.execute("DROP TABLE IF EXISTS grammar")
-        con.execute("""CREATE TABLE grammar (   -- Monro's Homeric Grammar (scripts/import_monro.py)
-            n       INTEGER PRIMARY KEY,         -- the section
+        con.execute("""CREATE TABLE IF NOT EXISTS grammar (   -- Monro's Homeric Grammar (scripts/import_monro.py)
+            n       INTEGER PRIMARY KEY,         -- the section (Benner's from 1001: import_benner.py)
             heading TEXT NOT NULL,               -- of DCC's page it's on, and the page's name there
             slug    TEXT NOT NULL,
             body    TEXT NOT NULL)               -- JSON: [block, …], a block [tag, {attributes}, children…]
         """)
+        con.execute("DELETE FROM grammar WHERE n < 1000")
         con.executemany("INSERT INTO grammar VALUES (?, ?, ?, ?)",
                         [(n, h, s, json.dumps(b, ensure_ascii=False, separators=(",", ":"))) for n, h, s, b in found])
         con.execute("DELETE FROM notes WHERE source = ?", (monro_lines.SOURCE,))

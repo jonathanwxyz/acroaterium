@@ -1311,7 +1311,7 @@ function renderScholia(data) {
     sum.append(el("span", "siglum", src.siglum), src.name, el("span", "count", src.notes.length));
     box.append(sum);
     // (the English commentaries refer to Monro's Homeric Grammar: links to its sections)
-    const linked = src.lang === "en" ? withGrammarLinks : (runs) => runs;
+    const linked = src.lang === "en" ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;
     for (const n of src.notes) {
       const p = el("p", "sch");
       if (n.from != null) p.append(el("span", "range", `${n.from}–${n.to}`));
@@ -1910,10 +1910,16 @@ function openSuda(entries) {
 // what follows a comma another section).
 const GRAMMAR_REF = /(?:H\.\s?G\.?|Homeric Grammar(?:\^\{2\}|²|2)?)[,;]?\s*((?:§\s?)?(\d{1,3})(?!\d)|§§\s?\d{1,3}(?!\d)(?:(?:\s?\(\w+\)|\s[a-z](?![a-z])|\sfoll?\.)*(?:,|;|\sand|\s?[-–])\s?(?:§+\s?)?\d{1,3}(?!\d))*)/g;
 const GRAMMAR_LAST = 405;  // its last section
+// Benner's notes refer to the grammar at the end of his own book: "form, § 149 (5)", "§ 61; 62, 2".
+// Its sections are numbered from BENNER up (import_benner.py), after Monro's.
+const BENNER_REF = /§+\s?\d{1,3}(?!\d)(?:(?:\.\d+|\s?\(\w+\))*(?:,|;|\sand|,\sand|\s?[-–])\s?(?:§+\s?)?\d{1,3}(?!\d))*/g;
+const BENNER = 1000, BENNER_LAST = 213;
+const grammarNumber = (n) => `§ ${n > BENNER ? n - BENNER : n}`;
+const grammarTitle = (n) => (n > BENNER ? tr("Benner’s Short Homeric Grammar, § {n}", { n: n - BENNER }) : tr("Monro’s Homeric Grammar, § {n}", { n }));
 
 // A note's runs ([kind, text]), cut so that each such reference is a run of its own: [kind, text, section].
 // (Looked for in the whole note: its "H. G." and "§ 41" are often runs apart, one italic.)
-function withGrammarLinks(runs) {
+function withGrammarLinks(runs, benner = false) {
   const whole = runs.map((r) => r[1]).join(""), links = [];
   for (const m of whole.matchAll(GRAMMAR_REF)) {
     const from = m.index + m[0].length - m[1].length;
@@ -1921,6 +1927,16 @@ function withGrammarLinks(runs) {
       const at = m[2] ? from : from + s.index, n = Number(s[1]);
       if (n >= 1 && n <= GRAMMAR_LAST) links.push([at, at + s[0].length, n]);
     }
+  }
+  if (benner) {  // (but where he cites Monro)
+    const monro = [...links];
+    for (const m of whole.matchAll(BENNER_REF)) {
+      for (const s of grammarNumbers(m[0])) {
+        const at = m.index + s.index, end = at + s[0].length, n = Number(s[1]);
+        if (n >= 1 && n <= BENNER_LAST && !monro.some(([a, b]) => at < b && end > a)) links.push([at, end, BENNER + n]);
+      }
+    }
+    links.sort((a, b) => a[0] - b[0]);
   }
   if (!links.length) return runs;
   const out = [];
@@ -1944,7 +1960,8 @@ function withGrammarLinks(runs) {
 function grammarNumbers(text) {
   const found = [];
   for (const m of text.matchAll(/(?:§+\s?)?(?<![\d(])(\d{1,3})(?![\d)])/g)) {
-    if (found.length && Number(m[1]) <= Number(found.at(-1)[1])) continue;
+    // (a lower number is a part of the one before, "62, 2", unless it has a § of its own or a semicolon before it)
+    if (found.length && Number(m[1]) <= Number(found.at(-1)[1]) && m[0][0] !== "§" && !/;\s?$/.test(text.slice(0, m.index))) continue;
     found.push(m);
   }
   return found;
@@ -1953,7 +1970,7 @@ function grammarNumbers(text) {
 function grammarLink(n, text, open = openGrammar) {
   const b = el("button", "grammar-link", text);
   b.type = "button";
-  b.title = tr("Monro’s Homeric Grammar, § {n}", { n });
+  b.title = grammarTitle(n);
   b.addEventListener("click", (e) => { e.stopPropagation(); open(n); });
   return b;
 }
@@ -2003,7 +2020,8 @@ async function showGrammar() {
   close.addEventListener("click", () => grammarDialog.close());
   const skel = el("div", "sch-skel");
   for (let i = 0; i < 4; i++) skel.append(el("span"));
-  grammarDialog.replaceChildren(close, el("h3", null, `§ ${n}`), skel);
+  grammarDialog.setAttribute("aria-label", grammarTitle(n));
+  grammarDialog.replaceChildren(close, el("h3", null, grammarNumber(n)), skel);
   let data;
   try {
     data = await fetchGrammar(n);
@@ -2035,10 +2053,11 @@ async function showGrammar() {
   }
   const nav = el("p", "grammar-nav");
   const open = (to) => () => { grammarTrail.push(to); showGrammar(); };
-  if (grammarTrail.length > 1) nav.append(go(`← § ${grammarTrail.at(-2)}`, tr("Back"), () => { grammarTrail.pop(); showGrammar(); }));
-  if (data.previous) nav.append(go(`‹ § ${data.previous}`, tr("The section before"), open(data.previous)));
-  if (data.next) nav.append(go(`§ ${data.next} ›`, tr("The section after"), open(data.next)));
-  const credit = el("p", "credit", tr("D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from "));
+  if (grammarTrail.length > 1) nav.append(go(`← ${grammarNumber(grammarTrail.at(-2))}`, tr("Back"), () => { grammarTrail.pop(); showGrammar(); }));
+  if (data.previous) nav.append(go(`‹ ${grammarNumber(data.previous)}`, tr("The section before"), open(data.previous)));
+  if (data.next) nav.append(go(`${grammarNumber(data.next)} ›`, tr("The section after"), open(data.next)));
+  const benner = n > BENNER;
+  const credit = el("p", "credit", benner ? tr("A. R. Benner, “A Short Homeric Grammar,” in Selections from Homer’s Iliad (1903); the text from ") : tr("D. B. Monro, A Grammar of the Homeric Dialect (2nd ed., 1891); the text from "));
   const out = (text, href) => {
     const a = el("a", null, text);
     a.href = href;
@@ -2046,7 +2065,8 @@ async function showGrammar() {
     a.rel = "noopener noreferrer";
     return a;
   };
-  credit.append(out("Dickinson College Commentaries", `https://dcc.dickinson.edu/grammar/monro/${encodeURIComponent(data.slug)}`),
+  if (benner) credit.append(out("Perseus", "https://www.perseus.tufts.edu/hopper/"), " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/3.0/us/"), ").");
+  else credit.append(out("Dickinson College Commentaries", `https://dcc.dickinson.edu/grammar/monro/${encodeURIComponent(data.slug)}`),
     " (", out("CC BY-SA", "https://creativecommons.org/licenses/by-sa/4.0/"), ").");
   grammarDialog.replaceChildren(close, head, body, nav, credit);
   grammarDialog.scrollTop = 0;

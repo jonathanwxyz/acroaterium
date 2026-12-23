@@ -24,7 +24,7 @@ Routes:
                        "groups" id)
   /api/notes/<slug>/<n>/<a>-<b>  JSON: a library text's notes on its segments a..b (seq),
                        shaped like /api/scholia
-  /api/grammar/<n>     JSON: section n of Monro's Homeric Grammar, which the notes refer to
+  /api/grammar/<n>     JSON: section n of Monro's Homeric Grammar, which the notes refer to (1000 + n: Benner's)
                        ("H. G. § 41"): its page's heading, its body a tree (import_monro.py),
                        the sections before and after it
   /api/lexword/<slug>/<n>/<seq>/<i>  JSON: the parsing of word i (whitespace chunk) of a
@@ -708,14 +708,15 @@ def notes_json(slug, n, a, b):
 
 
 def grammar_json(n):
-    """A section of Monro's Homeric Grammar (scripts/import_monro.py), or None."""
+    """A section of Monro's Homeric Grammar (scripts/import_monro.py), or of Benner's, 1000 more
+    than its number (scripts/import_benner.py), or None."""
     if not LIBRARY.exists():
         return None
     con = sqlite3.connect(LIBRARY)
     try:
         row = con.execute("SELECT heading, slug, body FROM grammar WHERE n = ?", (n,)).fetchone()
-        near = con.execute("SELECT (SELECT MAX(n) FROM grammar WHERE n < ?), (SELECT MIN(n) FROM grammar WHERE n > ?)",
-                           (n, n)).fetchone()
+        near = con.execute("SELECT (SELECT MAX(n) FROM grammar WHERE n < ? AND n / 1000 = ? / 1000), "
+                           "(SELECT MIN(n) FROM grammar WHERE n > ? AND n / 1000 = ? / 1000)", (n, n, n, n)).fetchone()
     except sqlite3.OperationalError:  # (a library without it)
         return None
     finally:

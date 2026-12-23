@@ -201,6 +201,9 @@ another (link precision/recall, per-word agreement).
   source `HG`, by `scripts/monro_lines.py`; in the tree, `v` is such a line): rerun
   `import_monro.py` after `library.py` has rebuilt the notes or the Iliad. What the OCR left wrong is corrected in
   `monro_corrections.tsv`; `-v` lists the words still doubtful. In the compact library too.
+  Benner's *Short Homeric Grammar* is there with it, its 213 sections from `n` = 1001, by
+  `scripts/import_benner.py` from Perseus's XML: his notes' "§ 41" open it. The word card's
+  sections of Monro's are worked out from the word's parsing in the reader (`web/grammar.js`).
 - **translation_passages** `(translation, book, line_from)`: A. T. Murray's prose
   translation (Loeb, 1924; public domain) from Perseus (`perseus-eng3`, encoding CC BY-SA
   4.0). Perseus marks the Greek line numbers every 5 lines, so each row covers ~5 lines
@@ -252,8 +255,9 @@ another (link precision/recall, per-word agreement).
   lines. `Leaf`: Walter Leaf, *The Iliad* (1900–02), all 24 books. `Seymour`: T. D.
   Seymour, Books I–III and IV–VI (1891). `Benner`: A. R. Benner, *Selections* (1903),
   Books 1–3, 5, 6, 9, 15, 16, 18, 19, 22, 24. Greek converted from Beta Code. A paragraph
-  opening "Vs. 1-7." covers those lines. Benner's "§ 41" and Seymour's "§ 40 c" refer to
-  their grammar appendices, which are not imported. Seymour cites books by letter
+  opening "Vs. 1-7." covers those lines. Benner's "§ 41" refers to his grammar
+  appendix (`grammar`); Seymour's "§ 40 c" to his *Introduction to the Language and Verse of
+  Homer*, which is not imported. Seymour cites books by letter
   (α 1 = Od. 1.1, Π 842 = Il. 16.842).
 
 ## Known mismatches (expect these)
