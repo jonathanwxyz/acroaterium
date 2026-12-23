@@ -74,11 +74,14 @@ function drawCount(data) {
   // The definition (as on the flashcards: a Homeric word's labelled so), then how the Bible and
   // Homer use it, where that adds to it.
   definition.replaceChildren();
-  if (data.register) definition.append(sourceLabel(data.register, "refs-label register"));
+  if (data.register) definition.append(el("span", "refs-label register", capitals(tr(data.register))));
+  // (which period's it is, where others' follow; alone, unlabelled: it may hold for them all)
+  else if (data.period) definition.append(el("span", "refs-label", capitals(tr(data.period))));
   definition.append(data.definition ?? "");
+  if (data.definition) definition.append(" ", sourceInfo());
   for (const [label, text] of data.periods ?? []) {
     const p = el("span", "refs-period");
-    p.append(sourceLabel(label, "refs-label"), text);
+    p.append(el("span", "refs-label", capitals(tr(label))), text);
     definition.append(p);
   }
   definition.hidden = !data.definition;

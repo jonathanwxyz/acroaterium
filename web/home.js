@@ -753,8 +753,6 @@ function buildPlanDialog() {
 
 // The marks of the round buttons (the guide's ?, Leave out's i), drawn as the search button's
 // icon is (24 units, strokes of 2), centred whatever the fonts; the circle is the button's border.
-const INFO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.8" r="1.6" fill="currentColor"/>'
-  + '<path d="M12 10.2v9" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>';
 const QUESTION_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.8 8.3a4.2 4.2 0 1 1 6.3 3.64'
   + 'c-1.27.73-2.1 1.68-2.1 3.1v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
   + 'stroke-linejoin="round"/><circle cx="12" cy="19.4" r="1.3" fill="currentColor"/></svg>';

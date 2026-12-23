@@ -79,50 +79,56 @@ function el(tag, cls, text) {
   return e;
 }
 
+const INFO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.8" r="1.6" fill="currentColor"/>'
+  + '<path d="M12 10.2v9" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>';
+
 // The dictionaries a definition's lines come from (scripts/lemma_definitions.py), by their label.
 const DEFINITION_SOURCES = {
   Classical: "Liddell–Scott–Jones, A Greek–English Lexicon (LSJ), in the short definitions of Perseus and Logeion",
   Biblical: "Dodson’s Greek–English lexicon for the New Testament’s words; for others, STEPBible’s brief lexicon (Tyndale House, CC BY 4.0)",
   Homeric: "Cunliffe, A Lexicon of the Homeric Dialect (1924); for a few words, Autenrieth’s Homeric Dictionary or LSJ",
 };
-// Such a label (it looks as any other): its dictionary in a little box over it while it's hovered or
-// focused, or after a tap (until a tap elsewhere). One box for them all, a popover, so the word
-// card doesn't cut it off; within the dialog the label is in, if any.
-const sourceLabel = (() => {
-  let tip = null, shown = null, pinned = false, at = "";
-  const where = (label) => { const r = label.getBoundingClientRect(); return `${r.left},${r.top}`; };
+// An (i) by a word's definitions (the references page's; not the word card's, where it'd be in the
+// way each time for what's read once): those dictionaries in a little box by it, after a click or a
+// tap, not as it's hovered, until one elsewhere.
+const sourceInfo = (() => {
+  let tip = null, shown = null, at = "";
+  const where = (info) => { const r = info.getBoundingClientRect(); return `${r.left},${r.top}`; };
   function hide() {
     if (!shown) return;
     shown.removeAttribute("aria-describedby");
+    shown.setAttribute("aria-expanded", "false");
     shown = null;
-    pinned = false;
     try { tip.hidePopover(); } catch {}
     tip.hidden = true;
   }
-  function show(label) {
-    if (shown === label) return;
+  function show(info) {
     hide();
     if (!tip) {
       tip = el("div", "source-pop");
       tip.id = "source-tip";
       tip.setAttribute("role", "tooltip");
       tip.popover = "manual";
+      for (const [name, source] of Object.entries(DEFINITION_SOURCES)) {
+        const line = el("div");
+        line.append(el("span", "source-name", capitals(tr(name))), tr(source));
+        tip.append(line);
+      }
+      tip.append(el("div", "source-note", tr("A single definition without a label: the meaning is the same in every period where our texts use the word.")));
       document.addEventListener("pointerdown", (e) => { if (!shown?.contains(e.target)) hide(); }, true);
-      // (the label may go from under the pointer, its card drawn again)
-      document.addEventListener("pointerover", (e) => { if (!pinned && !shown?.contains(e.target)) hide(); }, true);
       document.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") hide(); }, true);
       document.addEventListener("scroll", () => { if (shown && where(shown) !== at) hide(); }, true);
       window.addEventListener("resize", hide);
     }
-    shown = label;
-    at = where(label);
-    tip.textContent = tr(DEFINITION_SOURCES[label.dataset.source]);
-    (label.closest("dialog") ?? document.body).append(tip);
+    shown = info;
+    at = where(info);
+    document.body.append(tip);
     tip.hidden = false;
     try { tip.showPopover(); } catch {}
-    label.setAttribute("aria-describedby", tip.id);
-    // Above the label, its pointer at it; below, where there's no room above.
-    const r = label.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    info.setAttribute("aria-describedby", tip.id);
+    info.setAttribute("aria-expanded", "true");
+    // Above the (i), its pointer at it; below, where there's no room above.
+    const r = info.getBoundingClientRect(), t = tip.getBoundingClientRect();
     const middle = r.left + r.width / 2, below = r.top - t.height - 10 < 8;
     const left = Math.max(8, Math.min(middle - t.width / 2, document.documentElement.clientWidth - t.width - 8));
     tip.classList.toggle("below", below);
@@ -130,21 +136,15 @@ const sourceLabel = (() => {
     tip.style.top = `${below ? r.bottom + 8 : r.top - t.height - 8}px`;
     tip.style.setProperty("--arrow", `${middle - left}px`);
   }
-  return (name, cls) => {
-    const text = capitals(tr(name));
-    if (!Object.hasOwn(DEFINITION_SOURCES, name)) return el("span", cls, text);
-    const label = el("button", `${cls} source`, text);
-    label.type = "button";
-    label.dataset.source = name;
-    label.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(label); });
-    label.addEventListener("focus", () => { if (label.matches(":focus-visible")) show(label); });
-    label.addEventListener("blur", () => { if (shown === label) hide(); });
-    label.addEventListener("click", () => {
-      if (shown === label && pinned) return hide();
-      show(label);
-      pinned = true;
-    });
-    return label;
+  return () => {
+    const info = el("button", "source-info round-icon");
+    info.type = "button";
+    info.innerHTML = INFO_ICON;
+    info.setAttribute("aria-label", tr("Where the definitions come from"));
+    info.setAttribute("aria-expanded", "false");
+    info.addEventListener("blur", () => { if (shown === info) hide(); });
+    info.addEventListener("click", () => (shown === info ? hide() : show(info)));
+    return info;
   };
 })();
 

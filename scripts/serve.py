@@ -1182,17 +1182,21 @@ def references_json(lemma, query):
 
 
 def lemma_periods(con, lemmas):
-    """{lemma: {"periods": [[label, text], …], "register": "Homeric"}}: how the Bible and Homer use
+    """{lemma: {"periods": [[label, text], …], "period": label, "register": "Homeric"}}: how the Bible and Homer use
     each lemma, as its flashcard has it (lemma_notes), and whether it's a Homeric word; for the
-    search and references, under the definition (as shown_definition gives it)."""
+    search and references, under the definition (as shown_definition gives it). Where there are any,
+    "period" is the definition's own: Classical, or the one whose line took its place (lemma_notes.card)."""
     out = {}
     try:
+        whose = ("CASE WHEN n.card IS NULL THEN 'classical' WHEN n.card = n.bible THEN 'bible' "
+                 "WHEN n.card = n.homer THEN 'homer' END" if "card" in table_columns(con, "lemma_notes") else "'classical'")
         for i in range(0, len(lemmas), 500):
             chunk = lemmas[i:i + 500]
-            for lemma, notes, epic in con.execute(
-                    f"SELECT l.lemma, n.notes, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
+            for lemma, notes, epic, period in con.execute(
+                    f"SELECT l.lemma, n.notes, n.epic, {whose} FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
                     f"WHERE l.lemma IN ({','.join('?' * len(chunk))}) AND (n.notes IS NOT NULL OR n.epic = 1)", chunk):
-                out[lemma] = {**({"periods": json.loads(notes)} if notes else {}), **({"register": "Homeric"} if epic else {})}
+                out[lemma] = {**({"periods": json.loads(notes)} if notes else {}),
+                              **({"period": PERIOD_LABELS[period]} if notes and period else {}), **({"register": "Homeric"} if epic else {})}
     except sqlite3.OperationalError:  # (a library built before lemma_definitions.py)
         pass
     return out
