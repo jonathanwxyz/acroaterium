@@ -233,7 +233,7 @@ _allowed_images = (None, frozenset())  # (LIBRARY mtime_ns, frozenset(relative f
 _TEXT_COLUMNS = frozenset({"collection", "short", "eyebrow", "hidden"})
 _KNOWN_TABLES = frozenset({"texts", "hymns", "auto_words", "hymn_words", "para_words", "treebank", "lemma_notes"})
 _AUTO_TABLES = frozenset({"auto_words", "hymn_words", "para_words"})
-MAX_COMPACT_ITEMS = 256
+MAX_COMPACT_ITEMS = 2048  # (a 4 MB batch of manager.js: up to 764; the bytes are the real limit)
 MAX_COMPACT_BYTES = 16 << 20
 MAX_INT_PARAM = 10**9
 
