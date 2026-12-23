@@ -45,7 +45,42 @@ public class PlaybackService extends MediaSessionService {
             .build();
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        session = new MediaSession.Builder(this, new ReaderPlayer(exo)).setSessionActivity(tap).build();
+        Player.Commands externalCommands = new Player.Commands.Builder()
+            .addAll(
+                Player.COMMAND_PLAY_PAUSE,
+                Player.COMMAND_STOP,
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_GET_METADATA,
+                Player.COMMAND_GET_TIMELINE,
+                Player.COMMAND_GET_AUDIO_ATTRIBUTES
+            )
+            .build();
+        MediaSession.Callback callback = new MediaSession.Callback() {
+            @NonNull
+            @Override
+            public MediaSession.ConnectionResult onConnect(
+                @NonNull MediaSession mediaSession,
+                @NonNull MediaSession.ControllerInfo controller
+            ) {
+                if (getPackageName().equals(controller.getPackageName())) {
+                    return MediaSession.Callback.super.onConnect(mediaSession, controller);
+                }
+                if (mediaSession.isMediaNotificationController(controller) || mediaSession.isAutoCompanionController(controller)) {
+                    return new MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
+                        .setAvailablePlayerCommands(externalCommands)
+                        .build();
+                }
+                return MediaSession.ConnectionResult.reject();
+            }
+        };
+        session = new MediaSession.Builder(this, new ReaderPlayer(exo))
+            .setSessionActivity(tap)
+            .setCallback(callback)
+            .build();
     }
 
     @Nullable

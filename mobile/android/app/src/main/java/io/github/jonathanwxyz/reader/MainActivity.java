@@ -38,16 +38,21 @@ public class MainActivity extends BridgeActivity {
     private void forgetOtherServers() {
         String own = origin(getBridge().getServerUrl());
         if (own == null) return;
-        new Thread(() -> new AudioFiles(this).removeNotFrom(own)).start();
+        new Thread(() -> AudioFiles.getInstance(this).removeNotFrom(own)).start();
     }
 
-    /** A URL's origin, scheme://host[:port], lower case; null if it hasn't one. */
+    /** A URL's origin, scheme://host[:port], lower case with default ports normalized; null if invalid. */
     static String origin(String url) {
-        if (url == null) return null;
+        if (url == null || url.contains("\\")) return null;
         Uri u = Uri.parse(url);
-        if (u.getScheme() == null || u.getHost() == null) return null;
-        String origin = u.getScheme() + "://" + u.getHost() + (u.getPort() != -1 ? ":" + u.getPort() : "");
-        return origin.toLowerCase(Locale.ROOT);
+        String scheme = u.getScheme();
+        String host = u.getHost();
+        if (scheme == null || host == null || host.isEmpty() || u.getUserInfo() != null) return null;
+        scheme = scheme.toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https")) return null;
+        int port = u.getPort();
+        boolean defaultPort = port == -1 || (scheme.equals("http") && port == 80) || (scheme.equals("https") && port == 443);
+        return scheme + "://" + host.toLowerCase(Locale.ROOT) + (defaultPort ? "" : ":" + port);
     }
 
     /**
@@ -81,7 +86,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private WebResourceResponse bundled(WebResourceRequest request) {
+        String own = origin(getBridge().getServerUrl());
+        String reqOrigin = request != null && request.getUrl() != null ? origin(request.getUrl().toString()) : null;
+        if (own == null || !own.equals(reqOrigin)) return null;
         WebResourceResponse r = BundledLibrary.intercept(this, request);
-        return r != null ? r : BundledFonts.intercept(this, request);
+        return r != null ? r : BundledFonts.intercept(this, request, own);
     }
 }

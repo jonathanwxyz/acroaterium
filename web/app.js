@@ -59,7 +59,7 @@ function linkCredit(p, text) {
     const a = el("a", null, m[1]);
     a.href = m[2];
     a.target = "_blank";
-    a.rel = "noopener";
+    a.rel = "noopener noreferrer";
     p.append(text.slice(at, m.index), a);
     at = m.index + m[0].length;
   }
@@ -176,7 +176,8 @@ function render(data) {
   hasScholia = has.has("scholia");
   document.querySelector(".sch-credit").textContent = data.notesCredit ?? "";
   // (The same recording, a chapter carried on in place: left playing as it is.)
-  if (data.audio && audio.src !== new URL(data.audio, location.href).href) audio.src = data.audio;
+  const audioUrl = safeLocalUrl(data.audio);
+  if (audioUrl && audio.src !== audioUrl) audio.src = audioUrl;
   showDownloadButton(data, bookLabel);
   if (data.form === "prose") renderProse(data, has);
   else renderVerse(data, has);
@@ -1084,10 +1085,7 @@ function jumpToTyped() {
   position.blur();
   if (target.entry) seekTo(verses.indexOf(target.entry), { play: false });
   centerRow(target.el, true);
-  target.el.classList.remove("located");
-  void target.el.offsetWidth;  // restart the highlight if it is still running
-  target.el.classList.add("located");
-  setTimeout(() => target.el.classList.remove("located"), 1800);
+  locate(target.el);
 }
 
 position.addEventListener("focus", () => { position.select(); });
@@ -1494,7 +1492,7 @@ function linkGroup(w, on) {
   if (w.dataset.group == null) return;
   // In focused mode only the current line lights up, not a linked word in a neighbour.
   const scope = on && focusedMode() ? list.querySelector(".f-cur") ?? list : list;
-  for (const el of scope.querySelectorAll(`.w[data-group="${w.dataset.group}"]`)) {
+  for (const el of scope.querySelectorAll(`.w[data-group="${CSS.escape(w.dataset.group)}"]`)) {
     el.classList.toggle("linked", on);
   }
 }
@@ -1567,8 +1565,10 @@ list.addEventListener("pointerover", (e) => {
   picTimer = setTimeout(async () => {
     const pics = await picturesOf(w).catch(() => null);
     if (picWord !== w || !pics) return;
+    const picSrc = safeLocalUrl(pics.images[0]?.src);
+    if (!picSrc) return;
     const img = wordPic.querySelector("img");
-    img.src = pics.images[0].src;
+    img.src = picSrc;
     img.alt = pics.lemma;
     wordPic.querySelector(".via").textContent = pics.via ? tr("by Gaza's {word}", { word: pics.via }) : "";
     await img.decode().catch(() => {});
@@ -1603,7 +1603,8 @@ async function cardPicture(w) {
   let at = 0;
   const show = () => {
     const p = pics.images[at], deck = pics.sources[p.source] ?? p.source;
-    img.src = p.src;
+    const picSrc = safeLocalUrl(p.src);
+    if (picSrc) img.src = picSrc;
     img.alt = pics.lemma;
     cap.textContent = [tr("Picture: {deck}", { deck }),
       pics.via && tr("by Gaza's {word}", { word: pics.via }),
@@ -1665,13 +1666,6 @@ document.getElementById("size-menu").addEventListener("click", (e) => {
 // Parsing card: clicking a word shows its treebank analysis (instead of seeking).
 let selected = null;
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
-
 // A link's mark that it leaves the site (Logeion, ReadSuda): a box with an arrow out of it.
 const EXTERNAL = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path fill="none" stroke="currentColor" '
   + 'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M9.5 2.5h4v4M13.5 2.5 8 8M7 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9"/></svg>';
@@ -1681,12 +1675,12 @@ function externalMark() {
   return m;
 }
 
-const MATCH_NOTES = {
+const MATCH_NOTES = Object.assign(Object.create(null), {
   orthographic: "Perseus spells it slightly differently",
   movable_nu: "Perseus prints it without movable ν",
   joined: "Perseus treats this and its neighbour as one word",
   variant: "Perseus has a different reading here",
-};
+});
 
 // The parsing's grammar terms (as the server spells them out, in English: "aorist", "3rd
 // person", "predicate, coordinated", "second aorist"), and its notes, translated.
@@ -1722,7 +1716,7 @@ function renderCard(data, body = cardBody) {  // (or the Suda's card's)
       a.append(externalMark());
       a.href = `https://logeion.uchicago.edu/${encodeURIComponent(t.lemma)}`;
       a.target = "_blank";
-      a.rel = "noopener";
+      a.rel = "noopener noreferrer";
       lemma.append(a);
     }
     // Every word of the lemma in the library's texts (refs.html), where the lemma index has it.
@@ -1781,7 +1775,7 @@ function renderCard(data, body = cardBody) {  // (or the Suda's card's)
         link.append(externalMark());
         link.href = `https://logeion.uchicago.edu/${encodeURIComponent(a.lemma)}`;
         link.target = "_blank";
-        link.rel = "noopener";
+        link.rel = "noopener noreferrer";
         lemma.append(link);
         row.append(lemma);
         if (a.definition) row.append(el("div", "definition", a.definition));
@@ -1801,12 +1795,12 @@ function renderCard(data, body = cardBody) {  // (or the Suda's card's)
 // The Suda on the card: one line, its first entry (cut short where it runs longer), always ending
 // in a chevron, opening them all in a dialog, the Suda On Line's English folded under each (a
 // click there counts as one on the card; its words can be looked up, the card then over it).
-const SUDA_LETTERS = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
+const SUDA_LETTERS = Object.assign(Object.create(null), { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
   iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", omicron: "ο", pi: "π", rho: "ρ", sigma: "σ",
-  tau: "τ", upsilon: "υ", phi: "φ", chi: "χ", psi: "ψ", omega: "ω" };
+  tau: "τ", upsilon: "υ", phi: "φ", chi: "χ", psi: "ψ", omega: "ω" });
 const sudaRef = (adler) => { const [letter, n] = adler.split(","); return `${SUDA_LETTERS[letter] ?? letter} ${n}`; };
 // (an entry on ReadSuda.org, which reads the Suda On Line's: /alpha/612)
-const sudaHref = (adler) => { const [letter, n] = adler.split(","); return `https://readsuda.org/${letter}/${n}`; };
+const sudaHref = (adler) => { const [letter, n] = adler.split(","); return `https://readsuda.org/${encodeURIComponent(letter ?? "")}/${encodeURIComponent(n ?? "")}`; };
 let sudaDialog = null;
 let sudaEnglish = false;  // the dialog's English shown, as last left
 try { sudaEnglish = !!localStorage.getItem("sudaEnglish"); } catch {}
@@ -1868,7 +1862,7 @@ function openSuda(entries) {
     link.append(externalMark());
     link.href = sudaHref(e.adler);
     link.target = "_blank";
-    link.rel = "noopener";
+    link.rel = "noopener noreferrer";
     entry.append(link);
     sudaDialog.append(entry);
   }
@@ -1878,11 +1872,11 @@ function openSuda(entries) {
   const sol = el("a", null, "Suda On Line");
   sol.href = "https://www.cs.uky.edu/~raphael/sol/sol-html/";
   sol.target = "_blank";
-  sol.rel = "noopener";
+  sol.rel = "noopener noreferrer";
   const licence = el("a", null, "CC BY-NC-SA");
   licence.href = "https://creativecommons.org/licenses/by-nc-sa/1.0/";
   licence.target = "_blank";
-  licence.rel = "noopener";
+  licence.rel = "noopener noreferrer";
   credit.append(sol, " (", licence, ").");
   sudaDialog.append(credit);
   sudaDialog.showModal();
@@ -2246,16 +2240,17 @@ holdOnHover.addEventListener("change", () => {
 // default rate too, so a recording loaded later (the next book) plays at it.
 const speed = document.getElementById("speed");
 function setSpeed(v) {
-  audio.defaultPlaybackRate = audio.playbackRate = v;
-  speed.value = String(v);
-  document.getElementById("speed-label").textContent = `${v}×`;
+  if (!Number.isFinite(v) || v <= 0) return;
+  const clamped = Math.min(2.5, Math.max(0.5, v));
+  audio.defaultPlaybackRate = audio.playbackRate = clamped;
+  speed.value = String(clamped);
+  document.getElementById("speed-label").textContent = `${clamped}×`;
 }
-try { const v = parseFloat(localStorage.getItem("speed")); if (v > 0) setSpeed(v); } catch {}
+try { const v = parseFloat(localStorage.getItem("speed")); if (Number.isFinite(v) && v > 0) setSpeed(v); } catch {}
 speed.addEventListener("change", () => {
   setSpeed(parseFloat(speed.value));
   try { localStorage.setItem("speed", speed.value); } catch {}
 });
-audio.addEventListener("ratechange", () => showPositionState());
 
 // The bars' heights, for focused mode to fit the verses between them (style.css). Their
 // size on screen, which includes the Interface size (CSS zoom).
@@ -2464,13 +2459,16 @@ audio.addEventListener("volumechange", () => {
 });
 try {
   const saved = JSON.parse(localStorage.getItem("volume"));
-  if (saved) { audio.volume = saved.v; audio.muted = saved.m; }
+  if (saved && typeof saved === "object") {
+    if (Number.isFinite(saved.v)) audio.volume = Math.min(1, Math.max(0, saved.v));
+    if (typeof saved.m === "boolean") audio.muted = saved.m;
+  }
 } catch {}
 showVolume();
 
 // Buttons don't keep keyboard focus after a click, so Space stays play/pause (rather
 // than pressing the last-clicked button again on top of it).
-for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #to-start, #theme, #size-button, .size-step, .toggle, #scholia-close, .sch-btn")) {
+for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #to-start, #size-button, .size-step, .toggle, #scholia-close")) {
   b.addEventListener("mousedown", (e) => e.preventDefault());
 }
 
@@ -2537,12 +2535,11 @@ function tinyLabel(label, n) {
 // their full names.
 function fillBooks(books) {
   bookMenu.replaceChildren(...books.map((b) => {
-    const q = new URLSearchParams({ text: TEXT, book: b.n });
     const li = document.createElement("li");
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(b.n === BOOK));
     const a = document.createElement("a");
-    a.href = `?${q}`;
+    a.href = readerHref(TEXT, b.n);
     a.textContent = longLabel(b.label, b.n);
     li.append(a);
     return li;
@@ -2670,7 +2667,7 @@ const END_MODES = {
 };
 const END_NEXT = { stop: "stop", continue: "go on to the next chapter or book", repeat: "play this chapter again" };
 let endChoice = "stop";
-try { const m = localStorage.getItem("endMode"); if (m in END_MODES) endChoice = m; } catch {}
+try { const m = localStorage.getItem("endMode"); if (m && Object.hasOwn(END_MODES, m)) endChoice = m; } catch {}
 const endModes = () => Object.keys(END_MODES).filter((m) => m !== "continue" || nextPlace());
 function showEndMode() {
   const modes = endModes();

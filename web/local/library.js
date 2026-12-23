@@ -541,30 +541,35 @@
 
   const PARAPHRASE_PERIOD = "classical";  // (as serve.py's)
 
+  const LOCAL_ROUTES = [
+    [/^\/api\/library$/, (api) => api.libraryJson()],
+    [/^\/api\/text\/([\w-]+)\/(\d+)$/, (api, m) => api.textJson(m[1], Number(m[2]))],
+    [/^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/, (api, m) => api.notesJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
+    [/^\/api\/book\/(\d+)$/, (api, m) => api.bookJson(Number(m[1]))],
+    [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
+    [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5]))],
+    [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3]))],
+    [/^\/api\/scholia\/(\d+)\/(\d+)$/, (api, m) => api.scholiaJson(Number(m[1]), Number(m[2]))],
+    [/^\/api\/words\/([\w-]+)\/(\d+)$/, (api, m) => api.wordsJson(m[1], Number(m[2]))],
+    [/^\/api\/offline\/([\w-]+)\/(\d+)$/, (api, m) => api.offlineJson(m[1], Number(m[2]))],
+  ];
+
   class LocalApi {
     constructor(lib, sizes) {
       this.db = lib;
-      this.sizes = sizes ?? {};  // recordings the server has: {file under recordings/: bytes}
+      this.sizes = Object.assign(Object.create(null), sizes ?? {});  // recordings the server has: {file under recordings/: bytes}
     }
 
     static handles(path) {
-      return /^\/api\/(library|text\/[\w-]+\/\d+|notes\/[\w-]+\/\d+\/\d+-\d+|book\/\d+|lexword\/[\w-]+\/\d+\/\d+\/\d+|paraword\/[\w-]+\/\d+\/[\w-]+\/\d+\/\d+|word\/\d+\/\d+\/\d+|scholia\/\d+\/\d+|words\/[\w-]+\/\d+|offline\/[\w-]+\/\d+)$/.test(path);
+      return LOCAL_ROUTES.some(([re]) => re.test(path));
     }
 
     // A path's JSON (null: not found, as the server's 404).
     route(path) {
-      let m;
-      const n = (k) => Number(m[k]);
-      if (path === "/api/library") return this.libraryJson();
-      if ((m = /^\/api\/text\/([\w-]+)\/(\d+)$/.exec(path))) return this.textJson(m[1], n(2));
-      if ((m = /^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/.exec(path))) return this.notesJson(m[1], n(2), n(3), n(4));
-      if ((m = /^\/api\/book\/(\d+)$/.exec(path))) return this.bookJson(n(1));
-      if ((m = /^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(path))) return this.lexwordJson(m[1], n(2), n(3), n(4));
-      if ((m = /^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/.exec(path))) return this.parawordJson(m[1], n(2), m[3], n(4), n(5));
-      if ((m = /^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/.exec(path))) return this.lexwordJson("iliad", n(1), n(2), n(3));
-      if ((m = /^\/api\/scholia\/(\d+)\/(\d+)$/.exec(path))) return this.scholiaJson(n(1), n(2));
-      if ((m = /^\/api\/words\/([\w-]+)\/(\d+)$/.exec(path))) return this.wordsJson(m[1], n(2));
-      if ((m = /^\/api\/offline\/([\w-]+)\/(\d+)$/.exec(path))) return this.offlineJson(m[1], n(2));
+      for (const [re, fn] of LOCAL_ROUTES) {
+        const m = re.exec(path);
+        if (m) return fn(this, m);
+      }
       throw new Error(`not made here: ${path}`);
     }
 
@@ -600,10 +605,10 @@
 
     // ---- The library ----
     async libraryJson() {
-      const books = {};
+      const books = Object.create(null);
       const divisions = [...await this.db.table("divisions")].sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : a.n - b.n));
       for (const r of divisions) (books[r.text] ??= []).push({ n: r.n, label: r.label });
-      const texts = {}, collections = {};
+      const texts = Object.create(null), collections = Object.create(null);
       const downloads = await this.downloadsOf();
       const all = (await this.db.table("texts")).filter((r) => r.hidden !== 1);
       for (const r of [...all].sort(bySeq("sort"))) {
@@ -633,7 +638,7 @@
     // What each text can be downloaded in, a recording at a time with the books it's for,
     // in book order; recordings the server has.
     async downloadsOf(slug = null) {
-      const out = {};
+      const out = Object.create(null);
       const recs = (await this.db.table("recordings")).filter((r) => slug == null || r.text === slug)
         .sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : a.div - b.div));
       for (const r of recs) {
@@ -684,7 +689,7 @@
       const sources = (await this.db.table("note_sources")).filter((s) => s.text === slug).sort(bySeq("sort"));
       const ref = new Map((await this.db.rows("segments", slug, n)).map((s) => [s.seq, s.ref]));
       const rows = (await this.db.rows("notes", slug, n)).filter((r) => r.pos_from <= b && r.pos_to >= a).sort(bySeq());
-      const notes = {};
+      const notes = Object.create(null);
       for (const r of rows) {
         const fa = ref.has(r.pos_from) ? ref.get(r.pos_from) : String(r.pos_from);
         const fb = ref.has(r.pos_to) ? ref.get(r.pos_to) : String(r.pos_to);
@@ -713,14 +718,16 @@
         .map((r) => ({ n: r.n, label: r.label }));
       // How many notes each segment has (a note covering several counts for each).
       const notes = new Map();
+      const minSeq = rows[0].seq, maxSeq = rows[rows.length - 1].seq;
       for (const r of await this.db.rows("notes", slug, n)) {
-        for (let seq = r.pos_from; seq <= r.pos_to; seq++) notes.set(seq, (notes.get(seq) ?? 0) + 1);
+        const lo = Math.max(minSeq, r.pos_from), hi = Math.min(maxSeq, r.pos_to);
+        for (let seq = lo; seq <= hi; seq++) notes.set(seq, (notes.get(seq) ?? 0) + 1);
       }
       const hasNotes = (await this.db.table("note_sources")).some((s) => s.text === slug);
       const hasWords = (await this.db.has("words", slug)) || (await this.db.has("treebank", slug)) || (await this.db.has("auto_words", slug));
-      const translated = { en: new Map(), el: new Map(), paraphrase: new Map() };
+      const translated = Object.assign(Object.create(null), { en: new Map(), el: new Map(), paraphrase: new Map() });
       for (const r of await this.db.rows("translations", slug, n)) (translated[r.lang] ??= new Map()).set(r.seq, r.content);
-      const translationCredits = {};
+      const translationCredits = Object.create(null);
       for (const r of await this.db.table("translation_credits")) if (r.text === slug) translationCredits[r.lang] = r.credit;
       const passageRows = await this.db.rows("translation_passages", slug, n);
       // (in the server's order: by last line, one ending within it first, by its word)

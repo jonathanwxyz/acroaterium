@@ -72,18 +72,44 @@ function longLabel(label, n) {
   return /\s\p{Script=Greek}{1,2}$/u.test(label) ? `${label} (${n})` : label;
 }
 
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// Same-origin HTTP(S) URL validation for API-provided media/image paths.
+function safeLocalUrl(u) {
+  if (typeof u !== "string" || !u) return null;
+  try {
+    const parsed = new URL(u, location.href);
+    return parsed.origin === location.origin && (parsed.protocol === "http:" || parsed.protocol === "https:") ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 // The reader's address for a text's book, /iliad/1, optionally at a verse or range
 // (?v=40, ?v=17a-18c), and with whatever else is given ({plan, day, part}).
 function readerHref(slug, book, v, extra = {}) {
+  const safeSlug = typeof slug === "string" && /^[\w-]+$/.test(slug) ? slug : "";
+  if (!safeSlug) return "./";
+  const parsedBook = Number(book);
+  const safeBook = Number.isInteger(parsedBook) && parsedBook > 0 ? String(parsedBook) : encodeURIComponent(String(book ?? 1));
   const q = new URLSearchParams({ ...(v ? { v } : {}), ...extra }).toString()
     .replace(/%2C/g, ",").replace(/%3A/g, ":");  // (as they're written: ?v=33-40,12.1-2)
-  return `/${encodeURIComponent(slug)}/${book}${q && `?${q}`}`;
+  return `/${encodeURIComponent(safeSlug)}/${safeBook}${q && `?${q}`}`;
 }
 // What a link to the reader in the old form (read.html?text=iliad&book=1&v=…: the API's,
-// for the day's readings) names: {text, book, v}.
+// for the day's readings) names: {text, book, v}, or null if invalid.
 function oldReaderLink(href) {
+  if (typeof href !== "string") return null;
   const q = new URLSearchParams(href.split("?")[1]);
-  return { text: q.get("text"), book: Number(q.get("book")), v: q.get("v") };
+  const text = q.get("text");
+  const book = Number(q.get("book"));
+  if (!text || !/^[\w-]+$/.test(text) || !Number.isInteger(book) || book < 1) return null;
+  return { text, book, v: q.get("v") };
 }
 // A category's name ("Ὅμηρος · Homer"): in Greek alone, in a Greek interface.
 const categoryName = (name) => (UI_LANG === "en" ? name : name.split(" · ")[0]);
@@ -128,7 +154,10 @@ function rememberVisit(slug, book, collection) {
 // as they were when the server kept them, and fail (throw) where the browser won't store.
 const deviceStore = {
   get(key) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? []; } catch { return []; }
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch { return []; }
   },
   set(key, items) {
     localStorage.setItem(key, JSON.stringify(items));  // (throws where storage is refused)
@@ -274,7 +303,12 @@ window.usage = (() => {
   const QUEUE = "usage:queue", ID = "usage:id", MAX = 500, BATCH = 100;
   const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
   let memory = [];  // (where storage is refused: this page's only)
-  const load = () => { try { return JSON.parse(localStorage.getItem(QUEUE)) ?? []; } catch { return memory; } };
+  const load = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(QUEUE));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch { return memory; }
+  };
   const save = (q) => { memory = q; try { localStorage.setItem(QUEUE, JSON.stringify(q)); } catch {} };
   let visitor = null;
   try {

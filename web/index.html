@@ -13,36 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Library - Acroaterium</title>
-<script>
-  // Old links to the reader (/?book=N) still work.
-  if (new URLSearchParams(location.search).has("book")) location.replace("read.html" + location.search);
-  try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
-  // And the accent (amber unless another was chosen).
-  try { const a = localStorage.getItem("accent"); if (["red", "purple", "blue"].includes(a)) document.documentElement.dataset.accent = a; } catch {}
-  // Text and interface sizes (the reader's Aa menu), likewise; the library uses the interface one.
-  try {
-    for (const [key, prop] of [["textScale", "--text-scale"], ["uiScale", "--ui-scale"]]) {
-      const v = parseFloat(localStorage.getItem(key));
-      if (v > 0) document.documentElement.style.setProperty(prop, v);
-    }
-  } catch {}
-  // The script: minuscule, as printed, or majuscule in scriptio continua (app.js turns the text).
-  try { if (localStorage.getItem("letters") === "capitals") document.documentElement.dataset.letters = "capitals"; } catch {}
-  // And the font for the Greek (Gentium unless another was chosen).
-  {
-    let font = "gentium";
-    try { const f = localStorage.getItem("font"); if (["garamond", "didot", "neohellenic", "porson", "alegreya", "complutum", "decker", "system"].includes(f)) document.documentElement.dataset.font = font = f; } catch {}
-    // Fetch its Greek at once, rather than once the stylesheet has been read.
-    const file = { gentium: "gentium-book-plus-400", garamond: "eb-garamond-400", didot: "gfs-didot-400", neohellenic: "gfs-neohellenic-400", porson: "gfs-porson-400", alegreya: "alegreya-400", decker: "gfs-decker2-400", complutum: "gfs-complutum-400" }[font];
-    for (const part of file ? ["greek", "greek-ext"] : []) {  // (the system's: none to fetch)
-      const link = Object.assign(document.createElement("link"),
-        { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: `fonts/${file}-${part}.woff2` });
-      document.head.append(link);
-    }
-  }
-  // Start fetching the library now, while the scripts load (home.js picks this up).
-  window.libraryRequest = fetch("/api/library");
-</script>
+<script src="boot.js" data-page="index"></script>
 <link rel="stylesheet" href="style.css">
 <script defer src="native.js"></script>
 <script defer src="i18n.js"></script>

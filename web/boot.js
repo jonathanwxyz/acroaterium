@@ -1,0 +1,141 @@
+// Synchronous first-paint bootstrap shared by index.html, read.html, and refs.html
+// (no inline scripts, enabling a strict script-src 'self' Content-Security-Policy).
+(() => {
+  const page = document.currentScript?.dataset.page;
+  const SLUG_RE = /^[\w-]+$/;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  if (page === "read-body") {
+    // The text's features as last seen (app.js keeps them): the player shows only its own
+    // toggles, and the top bar keeps the download button's place, from the first paint.
+    try {
+      const { text, book } = window.readerAt;
+      const meta = JSON.parse(localStorage.getItem(`meta:${text}`));
+      if (!meta || !Array.isArray(meta.features)) throw 0;
+      for (const f of ["audio", "paraphrase", "psellos", "doukas", "modern", "latin", "translation", "scholia", "words"]) {
+        document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));
+      }
+      document.body.classList.toggle("prose-text", meta.form === "prose");
+      document.body.classList.toggle("has-para-view", !!meta.paraView);
+      if (Array.isArray(meta.collectionTexts) && meta.collectionTexts.length) {
+        const sel = document.getElementById("title-select");
+        if (sel) sel.disabled = false;
+      }
+      if (meta.downloads?.[book]) {
+        const slot = document.getElementById("download-slot");
+        if (slot) {
+          const btn = document.createElement("button");
+          btn.className = "download compact";
+          btn.disabled = true;
+          btn.setAttribute("aria-hidden", "true");
+          slot.replaceChildren(btn);
+          slot.hidden = false;
+        }
+      }
+    } catch {
+      document.body.classList.add("features-unknown");
+    }
+    return;
+  }
+
+  // Old links to the reader (/?book=N) still work.
+  if (page === "index" && new URLSearchParams(location.search).has("book")) {
+    location.replace("read.html" + location.search);
+    return;
+  }
+
+  // The text and book asked for (read.html): /iliad/1, /iliad, or read.html?text=iliad&book=1.
+  if (page === "read") {
+    window.readerAt = (() => {
+      const q = new URLSearchParams(location.search);
+      const m = location.pathname.match(/^\/([\w-]+)(?:\/(\d+))?\/?$/);
+      if (!m) {
+        const rawText = q.get("text") || "iliad";
+        const text = SLUG_RE.test(rawText) ? rawText : "iliad";
+        const parsedBook = Number(q.get("book") || 1);
+        const book = Number.isInteger(parsedBook) && parsedBook > 0 ? parsedBook : 1;
+        return { text, book, full: false };
+      }
+      let last = null;
+      try {
+        const saved = !q.has("v") && Number(localStorage.getItem(`lastBook:${m[1]}`));
+        if (Number.isInteger(saved) && saved > 0) last = saved;
+      } catch {}
+      const parsed = m[2] != null ? Number(m[2]) : (last || 1);
+      const book = Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+      return { text: m[1], book, full: m[2] != null };
+    })();
+  }
+
+  // Theme, accent, clamped sizes, script, and font applied before first paint.
+  try {
+    const t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+  try {
+    const a = localStorage.getItem("accent");
+    if (["red", "purple", "blue"].includes(a)) document.documentElement.dataset.accent = a;
+  } catch {}
+  try {
+    const scales = page === "read"
+      ? [["textScale", "--text-scale"], ["uiScale", "--ui-scale"], ["pictureScale", "--picture-scale"]]
+      : [["textScale", "--text-scale"], ["uiScale", "--ui-scale"]];
+    for (const [key, prop] of scales) {
+      const v = parseFloat(localStorage.getItem(key));
+      if (Number.isFinite(v) && v > 0) document.documentElement.style.setProperty(prop, String(clamp(v, 0.8, 1.7)));
+    }
+  } catch {}
+  try {
+    if (localStorage.getItem("letters") === "capitals") document.documentElement.dataset.letters = "capitals";
+  } catch {}
+  {
+    let font = "gentium";
+    const FONTS = {
+      gentium: "gentium-book-plus-400",
+      garamond: "eb-garamond-400",
+      didot: "gfs-didot-400",
+      neohellenic: "gfs-neohellenic-400",
+      porson: "gfs-porson-400",
+      alegreya: "alegreya-400",
+      decker: "gfs-decker2-400",
+      complutum: "gfs-complutum-400",
+    };
+    try {
+      const f = localStorage.getItem("font");
+      if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
+    } catch {}
+    const file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
+    for (const part of file ? ["greek", "greek-ext"] : []) {
+      const link = Object.assign(document.createElement("link"), {
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+        href: `fonts/${file}-${part}.woff2`,
+      });
+      document.head.append(link);
+    }
+  }
+
+  if (page === "index") {
+    window.libraryRequest = fetch("/api/library");
+  } else if (page === "read") {
+    const isReader = (url) => {
+      try { return !!url && /^\/(read\.html|[\w-]+(\/\d+)?\/?)$/.test(new URL(url).pathname); }
+      catch { return false; }
+    };
+    const unname = () => {
+      for (const id of ["topbar", "player"]) document.getElementById(id)?.style.setProperty("view-transition-name", "none");
+    };
+    addEventListener("pageswap", (e) => { if (e.viewTransition && !isReader(e.activation?.entry?.url)) unname(); });
+    addEventListener("pagereveal", (e) => { if (e.viewTransition && !isReader(window.navigation?.activation?.from?.url)) unname(); });
+    const { text, book } = window.readerAt;
+    window.bookRequest = fetch(`/api/text/${encodeURIComponent(text)}/${book}`);
+  } else if (page === "refs") {
+    const q = new URLSearchParams(location.search);
+    const lemma = q.get("lemma") || "";
+    const within = q.get("in") || q.get("text");
+    window.refsRequest = fetch(`/api/references/${encodeURIComponent(lemma)}?${new URLSearchParams(within ? { in: within } : {})}`);
+    window.libraryRequest = fetch("/api/library");
+  }
+})();

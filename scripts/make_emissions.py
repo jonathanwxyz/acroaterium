@@ -80,52 +80,77 @@ def read_links(path):
 UA = {"User-Agent": "Mozilla/5.0 (make_emissions.py; audio for text alignment)"}
 
 
+def _require_http(url):
+    if urlparse(url).scheme.lower() not in ("http", "https"):
+        raise ValueError(f"unsupported URL scheme: {url!r}")
+    return url
+
+
 def fetch(url, dest):
     """Download url to dest (via dest.part, so a file is whole or absent)."""
+    _require_http(url)
     if dest.exists():
         return
     tmp = dest.with_name(dest.name + ".part")
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA)) as r, open(tmp, "wb") as f:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r, open(tmp, "wb") as f:
         shutil.copyfileobj(r, f, 1 << 20)
     tmp.replace(dest)
 
 
 def url_name(url):
-    return unquote(Path(urlparse(url).path).name)
+    raw = Path(unquote(urlparse(url).path)).name
+    safe = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', "_", raw).lstrip(".")
+    return safe or "audio"
+
+
+def _safe_dest(folder, filename):
+    dest = (folder / filename).resolve()
+    if not dest.is_relative_to(folder.resolve()):
+        raise ValueError(f"unsafe destination path: {filename!r}")
+    return dest
 
 
 def librivox_sections(url):
     """The mp3 of every section of a LibriVox book, in order, from its page or RSS feed."""
+    _require_http(url)
     if "/rss/" not in url:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA)) as r:
-            m = re.search(r"https?://librivox\.org/rss/\d+", r.read().decode("utf-8", "replace"))
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+            m = re.search(r"https?://librivox\.org/rss/\d+", r.read(2 << 20).decode("utf-8", "replace"))
         if not m:
             raise ValueError("no RSS feed found on the LibriVox page")
         url = m[0]
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA)) as r:
-        feed = ElementTree.fromstring(r.read())
-    return [e.get("url") for e in feed.iter("enclosure") if e.get("url")]
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        feed = ElementTree.fromstring(r.read(5 << 20))
+    return [_require_http(u) for e in feed.iter("enclosure") if (u := e.get("url"))]
 
 
 def download(links, root):
     """Fetch each link's audio into root/<name>/; returns the folders, in order."""
     ytdlp = [shutil.which("yt-dlp")] if shutil.which("yt-dlp") else [sys.executable, "-m", "yt_dlp"]
     folders, count = [], {}
+    root_resolved = root.resolve()
     for name, url in links:
-        folder = root / re.sub(r'[/\\:*?"<>|]', "_", name)
+        safe_name = re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", name).strip().lstrip(".")
+        if not safe_name:
+            raise ValueError(f"invalid folder name: {name!r}")
+        folder = (root / safe_name).resolve()
+        if not folder.is_relative_to(root_resolved) or folder == root_resolved:
+            raise ValueError(f"folder escapes root: {name!r}")
         folder.mkdir(parents=True, exist_ok=True)
         if folder not in folders:
             folders.append(folder)
         count[folder] = count.get(folder, 0) + 1
         archive = folder / "downloaded.txt"
         done = set(archive.read_text().split()) if archive.exists() else set()
-        host, path = urlparse(url).netloc.lower(), unquote(urlparse(url).path + "?" + urlparse(url).query).lower()
+        _require_http(url)
+        host = (urlparse(url).hostname or "").lower()
+        path = unquote(urlparse(url).path + "?" + urlparse(url).query).lower()
         print(f"download  {name}: {url}", flush=True)
         try:
-            if "librivox.org" in host:
+            if host == "librivox.org" or host.endswith(".librivox.org"):
                 for i, u in enumerate(librivox_sections(url), 1):
                     if u not in done:
-                        fetch(u, folder / f"{i:03d} - {url_name(u)}")
+                        fetch(u, _safe_dest(folder, f"{i:03d} - {url_name(u)}"))
                         done.add(u)
                         with open(archive, "a") as f:
                             print(u, file=f)
@@ -135,15 +160,21 @@ def download(links, root):
                     fetch(url, tmp)
                     with zipfile.ZipFile(tmp) as z:
                         members = sorted(m for m in z.namelist() if Path(m).suffix.lower() in AUDIO)
+                        extracted = 0
                         for i, m in enumerate(members, 1):
-                            with z.open(m) as src, open(folder / f"{i:03d} - {Path(m).name}", "wb") as dst:
+                            extracted += z.getinfo(m).file_size
+                            if extracted > 2 << 30:
+                                raise ValueError("zip archive exceeds 2 GiB safety cap")
+                            safe_member = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', "_", Path(m).name).lstrip(".") or f"track{i}"
+                            dest = _safe_dest(folder, f"{i:03d} - {safe_member}")
+                            with z.open(m) as src, open(dest, "wb") as dst:
                                 shutil.copyfileobj(src, dst, 1 << 20)
                     tmp.unlink()
                     with open(archive, "a") as f:
                         print(url, file=f)
             elif Path(urlparse(url).path).suffix.lower() in AUDIO:
                 if url not in done:
-                    fetch(url, folder / f"{count[folder]:03d} - {url_name(url)}")
+                    fetch(url, _safe_dest(folder, f"{count[folder]:03d} - {url_name(url)}"))
                     with open(archive, "a") as f:
                         print(url, file=f)
             else:
@@ -153,7 +184,7 @@ def download(links, root):
                     "--no-overwrites", "--ignore-errors", "--no-progress",
                     "--download-archive", str(archive),
                     "-o", str(folder / "%(playlist_index&{:03d} - |)s%(title)s [%(id)s].%(ext)s"),
-                    url])
+                    "--", url])
                 if r.returncode:
                     print(f"WARN  yt-dlp reported errors for {name} (exit {r.returncode}); "
                           "continuing with what was downloaded")

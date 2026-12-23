@@ -40,10 +40,11 @@ Format (v2, device-optimized columnar JSON + zlib):
       same (kind, text) and div_end >= div. Each rows blob is zlib(UTF-8 JSON) of
       {"<div1>": payload, ...}, where payload is columnar per kind (see unpack_* below).
 """
-import bisect
+import hashlib
 import json
 import sqlite3
 import unicodedata
+import urllib.parse
 import zlib
 
 
@@ -98,13 +99,12 @@ def fnv1a_32(s):
 
 def pack_with_hash(obj):
     """Return (sha256_12_of_json, zlib9_bytes) so item hashes are independent of zlib."""
-    import hashlib
     raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:12], zlib.compress(raw, 9)
 
 
 def pack(obj):
-    return zlib.compress(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"), 9)
+    return pack_with_hash(obj)[1]
 
 
 def unpack(blob):
@@ -152,16 +152,23 @@ def suda_key(word):
 
 class Compact:
     def __init__(self, path):
-        self.con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        self.con = sqlite3.connect(f"file:{urllib.parse.quote(str(path))}?mode=ro", uri=True)
         self._blobs = {}
         self._tables = {}
         self._buckets = {}
         self._meta = self.blob("meta")
         if not self._meta or self._meta.get("format") != 2:
+            self.con.close()
             raise ValueError(f"{path} is not a v2 compact library")
 
     def close(self):
         self.con.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     @property
     def meta(self):

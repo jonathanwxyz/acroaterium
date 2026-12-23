@@ -88,7 +88,8 @@ def marker_at_line_end(book, found, greek):
 
 def main():
     if not RAW.exists():
-        with urllib.request.urlopen(URL) as r:
+        RAW.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(URL, timeout=60) as r:
             RAW.write_bytes(r.read())
     root = ET.parse(RAW).getroot()
 

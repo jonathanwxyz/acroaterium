@@ -59,14 +59,18 @@ window.nativeApp = (() => {
       removeEventListener: (...a) => target.removeEventListener(...a),
       get src() { return src; },
       set src(value) {
-        src = new URL(value, location.href).href;
+        const resolved = sameOriginUrl(value);
+        if (!resolved) { fire("error"); return; }
+        src = resolved;
         duration = NaN; readyState = 0; ended = false;
         const meta = navigator.mediaSession?.metadata;
         call("load", { url: src, ...(meta ? titles(meta) : {}) }).then(report).catch(() => fire("error"));
       },
       get currentTime() { return clamp(now()); },
       set currentTime(t) {
-        base = Math.max(0, Number(t)); baseAt = performance.now();
+        const pos = Number(t);
+        if (!Number.isFinite(pos)) return;
+        base = Math.max(0, pos); baseAt = performance.now();
         ended = false;
         seeking++;
         fire("seeking");
@@ -99,16 +103,24 @@ window.nativeApp = (() => {
       },
       get playbackRate() { return rate; },
       set playbackRate(v) {
+        const next = Number(v);
+        if (!Number.isFinite(next) || next <= 0) return;
         base = now(); baseAt = performance.now();
-        rate = Number(v);
-        call("setRate", { rate });
+        rate = Math.max(0.25, Math.min(4, next));
+        call("setRate", { rate }).catch(() => {});
         fire("ratechange");
       },
       defaultPlaybackRate: 1,
       get volume() { return volume; },
-      set volume(v) { volume = Number(v); call("setVolume", { volume: muted ? 0 : volume }); fire("volumechange"); },
+      set volume(v) {
+        const next = Number(v);
+        if (!Number.isFinite(next)) return;
+        volume = Math.max(0, Math.min(1, next));
+        call("setVolume", { volume: muted ? 0 : volume }).catch(() => {});
+        fire("volumechange");
+      },
       get muted() { return muted; },
-      set muted(m) { muted = !!m; call("setVolume", { volume: muted ? 0 : volume }); fire("volumechange"); },
+      set muted(m) { muted = !!m; call("setVolume", { volume: muted ? 0 : volume }).catch(() => {}); fire("volumechange"); },
     };
     // Leaving the reader stops the recording, as in a browser. (A chapter carried on in
     // another page sets it playing again there.)
@@ -117,10 +129,15 @@ window.nativeApp = (() => {
   }
 
   // The notification's titles and controls, as navigator.mediaSession gives them.
-  const absolute = (u) => new URL(u, location.href).href;
+  const sameOriginUrl = (u) => {
+    try {
+      const parsed = new URL(u, location.href);
+      return parsed.origin === location.origin && (parsed.protocol === "http:" || parsed.protocol === "https:") ? parsed.href : null;
+    } catch { return null; }
+  };
   const titles = (m) => ({ title: m.title, artist: m.artist, album: m.album,
-                           artwork: m.artwork?.[0]?.src ? absolute(m.artwork[0].src) : undefined });
-  const handlers = {};
+                           artwork: m.artwork?.[0]?.src ? sameOriginUrl(m.artwork[0].src) ?? undefined : undefined });
+  const handlers = Object.create(null);
   let metadata = null;
   const session = {
     get metadata() { return metadata; },

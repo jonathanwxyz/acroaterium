@@ -25,12 +25,6 @@ const moreButton = document.getElementById("refs-more");
 keepCarved(document.querySelector("main"),
            (n) => n.parentElement.closest("#refs-lemma, .refs-text, .ref-cite, .ref-verse"), carveGreek);
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
 const num = (n) => n.toLocaleString(UI_LOCALE);
 
 heading.textContent = LEMMA;
@@ -38,7 +32,9 @@ document.title = `${LEMMA} - ${tr("References - Acroaterium")}`;
 
 // Back: to the page that opened this one (the reader, its card), else the library.
 document.getElementById("refs-back").addEventListener("click", (e) => {
-  if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
+  let sameOrigin = false;
+  try { sameOrigin = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {}
+  if (sameOrigin && history.length > 1) {
     e.preventDefault();
     history.back();
   }

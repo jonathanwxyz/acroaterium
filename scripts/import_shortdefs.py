@@ -52,7 +52,8 @@ def final_accent(s):
 
 def load_list():
     if not RAW.exists():
-        with urllib.request.urlopen(URL) as r:
+        RAW.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(URL, timeout=60) as r:
             RAW.write_bytes(r.read())
     defs = {}
     for line in RAW.read_text(encoding="utf-8").splitlines():

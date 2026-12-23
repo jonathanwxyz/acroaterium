@@ -28,6 +28,24 @@ import org.json.JSONObject;
  */
 class AudioFiles {
 
+    static final long MAX_PIECE = 16L << 20;
+    static final long MAX_SIZE = 2L << 30;
+    private static volatile AudioFiles instance;
+
+    static AudioFiles getInstance(Context context) {
+        AudioFiles inst = instance;
+        if (inst == null) {
+            synchronized (AudioFiles.class) {
+                inst = instance;
+                if (inst == null) {
+                    inst = new AudioFiles(context.getApplicationContext());
+                    instance = inst;
+                }
+            }
+        }
+        return inst;
+    }
+
     /** What is kept of one recording. */
     static class Entry {
         String url;
@@ -38,7 +56,8 @@ class AudioFiles {
         boolean done;
 
         int count() {
-            return (int) ((size + piece - 1) / piece);
+            if (size <= 0 || piece <= 0) return 0;
+            return (int) ((size - 1) / piece + 1);
         }
 
         JSONObject toJson() throws JSONException {
@@ -127,7 +146,7 @@ class AudioFiles {
     }
 
     /** The recording's file, if it has all been downloaded. */
-    File complete(String url) {
+    synchronized File complete(String url) {
         Entry e = get(url);
         File f = data(url);
         return e != null && e.done && f.length() == e.size ? f : null;
@@ -138,25 +157,55 @@ class AudioFiles {
      * it into place. A recording that has changed size since it was begun starts again.
      */
     Entry fetchPiece(String url, long size, long piece, int k) throws IOException {
-        Entry e = get(url);
-        if (e == null || e.size != size || e.piece != piece) {
-            remove(url);
-            e = new Entry();
-            e.url = url;
-            e.size = size;
-            e.piece = piece;
-            save(e);
+        if (size <= 0 || size > MAX_SIZE || piece <= 0 || piece > MAX_PIECE) {
+            throw new IOException("invalid download size or piece");
         }
-        if (e.pieces.contains(k)) return e;
-        long from = k * piece, to = Math.min(size, from + piece) - 1;
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        long count = (size - 1) / piece + 1;
+        if (k < 0 || k >= count) {
+            throw new IOException("piece index out of range");
+        }
+        long from;
+        try {
+            from = Math.multiplyExact((long) k, piece);
+        } catch (ArithmeticException ex) {
+            throw new IOException("piece offset overflow", ex);
+        }
+        long to = Math.min(size, from + piece) - 1;
+        Entry e;
+        synchronized (this) {
+            e = get(url);
+            if (e == null || e.size != size || e.piece != piece) {
+                remove(url);
+                e = new Entry();
+                e.url = url;
+                e.size = size;
+                e.piece = piece;
+                save(e);
+            }
+            if (e.pieces.contains(k)) return e;
+        }
+        URL parsed = new URL(url);
+        String proto = parsed.getProtocol();
+        if (!"http".equalsIgnoreCase(proto) && !"https".equalsIgnoreCase(proto)) {
+            throw new IOException("unsupported URL scheme");
+        }
+        HttpURLConnection conn = (HttpURLConnection) parsed.openConnection();
+        conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(30_000);
         conn.setReadTimeout(60_000);
         conn.setRequestProperty("Range", "bytes=" + from + "-" + to);
+        String contentType;
         try {
             int status = conn.getResponseCode();
             if (status != 206 && !(status == 200 && from == 0 && to == size - 1)) throw new IOException("HTTP " + status);
-            String type = conn.getContentType();
+            if (status == 206) {
+                String cr = conn.getHeaderField("Content-Range");
+                String expected = "bytes " + from + "-" + to + "/" + size;
+                if (cr != null && !cr.trim().equals(expected)) {
+                    throw new IOException("unexpected Content-Range");
+                }
+            }
+            contentType = conn.getContentType();
             try (InputStream in = conn.getInputStream(); RandomAccessFile out = new RandomAccessFile(data(url), "rw")) {
                 out.seek(from);
                 byte[] buf = new byte[64 * 1024];
@@ -167,17 +216,23 @@ class AudioFiles {
                 if (got != want) throw new IOException("the server sent the wrong part of the recording");
                 out.getFD().sync();
             }
-            if (e.type.isEmpty() && type != null) e.type = type.split(";")[0].trim();
         } finally {
             conn.disconnect();
         }
-        e.pieces.add(k);
-        save(e);
-        return e;
+        synchronized (this) {
+            Entry cur = get(url);
+            if (cur == null || cur.size != size || cur.piece != piece) {
+                throw new IOException("download state changed");
+            }
+            if (cur.type.isEmpty() && contentType != null) cur.type = contentType.split(";")[0].trim();
+            cur.pieces.add(k);
+            save(cur);
+            return cur;
+        }
     }
 
     /** Mark the recording whole, if every piece is there. */
-    Entry finish(String url) throws IOException {
+    synchronized Entry finish(String url) throws IOException {
         Entry e = get(url);
         if (e == null) throw new IOException("no such download");
         if (e.pieces.size() < e.count() || data(url).length() != e.size) throw new IOException("a piece of the recording is missing");

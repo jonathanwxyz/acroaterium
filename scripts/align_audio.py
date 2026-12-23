@@ -215,10 +215,10 @@ def main():
 
     name = MODELS[args.model]
     processor = AutoProcessor.from_pretrained(name)
-    cache = args.emissions or args.audio.parent / "cache" / f"{recording}.{args.model}.npy"  # e.g. iliad01.m4a.mms.npy
+    cache = args.emissions or args.audio.parent / "cache" / f"{args.audio.name}.{args.model}.npy"  # e.g. iliad01.m4a.mms.npy
     t0 = time.time()
     if cache.exists():
-        lp = np.load(cache)
+        lp = np.load(cache, allow_pickle=False)
         if args.emissions_only:
             print(f"emissions: already cached in {cache}")
             return
@@ -226,7 +226,7 @@ def main():
         device = pick_device(args.device)
         model = Wav2Vec2ForCTC.from_pretrained(name).eval().to(device)
         lp = emissions(load_audio(args.audio), model, processor, device)
-        cache.parent.mkdir(exist_ok=True)
+        cache.parent.mkdir(parents=True, exist_ok=True)
         np.save(cache, lp)
         print(f"emissions: {len(lp) * FRAME_S:.0f} s of audio in {time.time() - t0:.0f} s on {device}")
         if args.emissions_only:

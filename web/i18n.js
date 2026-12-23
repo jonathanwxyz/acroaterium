@@ -52,7 +52,7 @@ function capitals(text) {
   return text.normalize("NFD").replace(/[\u0300\u0301\u0313\u0314\u0342\u0345]/g, "").normalize("NFC").toUpperCase();
 }
 
-const I18N = { el: {}, grc: {} };  // filled below: {English phrase: its translation}
+const I18N = { el: Object.create(null), grc: Object.create(null) };  // filled below: {English phrase: its translation}
 
 // Modern Greek, and Ancient Greek: the interface's phrases, then the parsing's grammar terms (the word card).
 Object.assign(I18N.el, {
@@ -71,9 +71,7 @@ Object.assign(I18N.el, {
   "title": "τίτλος",
   "prologue": "πρόλογος",
   "held": "σε αναμονή",
-  "No scholia on this line.": "Δεν υπάρχουν σχόλια σε αυτόν τον στίχο.",
   "No notes here.": "Δεν υπάρχουν σημειώσεις εδώ.",
-  "The scholia begin at line 1.": "Τα σχόλια αρχίζουν από τον στίχο 1.",
   "Could not load: {error}": "Δεν φορτώθηκε: {error}",
   "second {tense}": "{tense} β΄",
   "Automatic parsing, uncertain: perhaps {other}.": "Αυτόματη ανάλυση, αβέβαιη: ίσως {other}.",
@@ -511,9 +509,7 @@ Object.assign(I18N.grc, {
   "title": "ἐπιγραφή",
   "prologue": "προοίμιον",
   "held": "ἐπέχεται",
-  "No scholia on this line.": "Οὐκ ἔστι σχόλια εἰς τόνδε τὸν στίχον.",
   "No notes here.": "Οὐκ ἔστι σημειώσεις ἐνθάδε.",
-  "The scholia begin at line 1.": "Ἄρχεται τὰ σχόλια ἀπὸ τοῦ πρώτου στίχου.",
   "Could not load: {error}": "Οὐκ ἐκομίσθη: {error}",
   "second {tense}": "{tense} βʹ",
   "Automatic parsing, uncertain: perhaps {other}.": "Ἀνάλυσις αὐτομάτη, ἀβέβαιος· τάχα {other}.",

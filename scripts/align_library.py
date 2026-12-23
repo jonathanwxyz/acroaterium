@@ -93,7 +93,7 @@ NAME_GAP = 3.0              # it this; a name heard otherwise is a stray match
 NAME_LEAD = 0.25            # seconds: an announced speech starts this before the name is heard
                             # (the model hears a letter a little after it begins to sound)
 WINDOW, KEEP = 30, 24       # units aligned per window / accepted from it
-SENTENCE_END = re.compile(r"(?<=[.;·;·!?])\s+")
+SENTENCE_END = re.compile(r"(?<=[.;\u037e·\u0387!?])\s+")
 
 
 def log(*a):
@@ -444,14 +444,22 @@ def reader_audio(parts, slug, div, make):
         sys.exit(f"{slug} {div}: parts in different formats ({', '.join(p.name for p in parts)}) can't be joined as they are")
     out = RECORDINGS / f"{slug}-{div:02d}{ext}"
     if make:
-        listing = out.with_suffix(".parts.txt")
-        quoted = (p.as_posix().replace("'", "'\\''") for p in parts)  # ffmpeg's concat list quoting
-        listing.write_text("".join(f"file '{q}'\n" for q in quoted))
-        tmp = out.with_name(out.stem + ".tmp" + ext)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
-                        "-map", "0:a", "-c", "copy", str(tmp)], check=True)
-        tmp.replace(out)
-        listing.unlink()
+        import tempfile
+        rec_root = RECORDINGS.resolve()
+        resolved_parts = []
+        for p in parts:
+            rp = p.resolve()
+            if not rp.is_relative_to(rec_root) or "\n" in rp.as_posix() or "\r" in rp.as_posix():
+                raise ValueError(f"unsafe audio part path: {p!r}")
+            resolved_parts.append(rp)
+        with tempfile.TemporaryDirectory(dir=RECORDINGS, prefix=f".{slug}-{div:02d}.") as td:
+            listing = Path(td) / "parts.txt"
+            quoted = (p.as_posix().replace("'", "'\\''") for p in resolved_parts)  # ffmpeg's concat list quoting
+            listing.write_text("".join(f"file '{q}'\n" for q in quoted))
+            tmp = Path(td) / f"out{ext}"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+                            "-map", "0:a", "-c", "copy", str(tmp)], check=True)
+            tmp.replace(out)
     return out.relative_to(RECORDINGS).as_posix()
 
 
@@ -528,26 +536,26 @@ def main():
     # Only this process writes to library_audio.sqlite, a recording's units as it's done.
     work.sort(key=lambda j: -sum(emissions_path(f).stat().st_size for f in j["files"] if emissions_path(f).exists()))
     jobs_n = max(1, min(args.jobs, len(work)))
-    if jobs_n == 1:
-        results = map(align_recording, work)
-    else:
-        pool = ProcessPoolExecutor(jobs_n)
-        results = (f.result() for f in as_completed([pool.submit(align_recording, j) for j in work]))
-    for r in results:
-        slug, divs = r["slug"], r["divs"]
-        heard = {row[1] for row in r["rows"]}  # chapters the recording reads (some or all of)
-        for div in divs:
-            out.execute("DELETE FROM units WHERE text = ? AND div = ?", (slug, div))
-            if div in heard:
-                out.execute("INSERT OR REPLACE INTO recordings VALUES (?, ?, ?, ?, ?)",
-                            (slug, div, r["name"], r["credit"], r["frames"]))
-            else:
-                out.execute("DELETE FROM recordings WHERE text = ? AND div = ?", (slug, div))
-        out.executemany("INSERT INTO units (text, div, seq, piece, content, start, speech_end, end, score, cut) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", r["rows"])
-        out.commit()
-        save_romanized(r["words"])
-        log(r["report"])
+    with ProcessPoolExecutor(jobs_n) if jobs_n > 1 else __import__("contextlib").nullcontext() as pool:
+        results = map(align_recording, work) if jobs_n == 1 else (
+            f.result() for f in as_completed([pool.submit(align_recording, j) for j in work])
+        )
+        for r in results:
+            slug, divs = r["slug"], r["divs"]
+            heard = {row[1] for row in r["rows"]}  # chapters the recording reads (some or all of)
+            for div in divs:
+                out.execute("DELETE FROM units WHERE text = ? AND div = ?", (slug, div))
+                if div in heard:
+                    out.execute("INSERT OR REPLACE INTO recordings VALUES (?, ?, ?, ?, ?)",
+                                (slug, div, r["name"], r["credit"], r["frames"]))
+                else:
+                    out.execute("DELETE FROM recordings WHERE text = ? AND div = ?", (slug, div))
+            out.executemany("INSERT INTO units (text, div, seq, piece, content, start, speech_end, end, score, cut) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", r["rows"])
+            out.commit()
+            save_romanized(r["words"])
+            log(r["report"])
+    out.close()
 
 
 def align_recording(job):
@@ -616,12 +624,12 @@ def align_recording(job):
                 speech = False
         rows[a][-1] = int(speech)
     name = reader_audio(files, slug, divs[0], make=job["make"])
-    scores = np.array([r[8] for r in rows])
-    weak = int((scores < -2.0).sum())
+    scores = np.array([r[8] for r in rows]) if rows else np.array([0.0])
+    weak = int((scores < -2.0).sum()) if rows else 0
     div = f"{divs[0]}" if len(divs) == 1 else f"{divs[0]}–{divs[-1]}"
+    span_desc = f"first at {rows[0][5]:.0f} s, last ends {rows[-1][6]:.0f} s" if rows else "no units aligned"
     report = (f"== {slug} {div}: {len(rows)} units over {len(lp) * FRAME_S / 60:.0f} min "
-              f"({len(files)} file{'s' if len(files) > 1 else ''}), first at {rows[0][5]:.0f} s, "
-              f"last ends {rows[-1][6]:.0f} s; score median {np.median(scores):.2f}, "
+              f"({len(files)} file{'s' if len(files) > 1 else ''}), {span_desc}; score median {np.median(scores):.2f}, "
               f"{weak} below -2, {skipped} passed over"
               + (f", {heard_names}/{sum(u[2] == -1 for u in units)} speakers heard" if any(u[2] == -1 for u in units) else "")
               + f" · {time.time() - t0:.0f} s")

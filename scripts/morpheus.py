@@ -14,6 +14,7 @@ import functools
 import os
 import re
 import subprocess
+import threading
 import unicodedata
 from pathlib import Path
 
@@ -27,6 +28,8 @@ LETTERS = dict(zip("αβγδεζηθικλμνξοπρστυφχψως", "abgdez
 MARKS = {"̓": ")", "̔": "(", "̈": "+", "́": "/", "̀": "/", "͂": "=", "ͅ": "|"}
 ORDER = ")(+/=|"  # (as Morpheus has them: breathing, diaeresis, accent, iota subscript)
 ELISION = "’ʼ᾽᾿'"
+MAX_WORD_LEN = 64
+_CRUNCH_SEM = threading.BoundedSemaphore(4)
 
 
 def available():
@@ -36,6 +39,8 @@ def available():
 def to_beta(word):
     """A Greek word in Beta Code (λόγου: lo/gou; Ἀχιλλεύς: *)axilleu/s; a grave as an acute,
     an elision mark as '), or None where it has what isn't a Greek letter."""
+    if not word or len(word) > MAX_WORD_LEN:
+        return None
     out = []
     for c in unicodedata.normalize("NFD", word):
         if c.lower() in LETTERS:
@@ -57,10 +62,13 @@ def marked(word):
 
 def crunch(beta, ignore_accents):
     """[(form or None, lemma, analysis, dialects)] in Beta Code, as Morpheus gives them."""
+    if not beta or len(beta) > MAX_WORD_LEN * 4:
+        return []
+    env = {"MORPHLIB": str(HOME / "stemlib"), "PATH": os.environ.get("PATH", "")}
     try:
-        proc = subprocess.run([str(CRUNCHER), "-S"] + (["-n"] if ignore_accents else []),
-                              input=beta + "\n", capture_output=True, text=True, timeout=5,
-                              env={**os.environ, "MORPHLIB": str(HOME / "stemlib")})
+        with _CRUNCH_SEM:
+            proc = subprocess.run([str(CRUNCHER), "-S"] + (["-n"] if ignore_accents else []),
+                                  input=beta + "\n", capture_output=True, text=True, timeout=5, env=env)
     except (OSError, subprocess.SubprocessError):
         return []
     out = []
@@ -72,17 +80,13 @@ def crunch(beta, ignore_accents):
 
 
 @functools.lru_cache(maxsize=4096)
-def analyse(word):
-    """[{lemma, form, parses}]: the lemmas a word (as typed: accents, where it has them, are
-    held to; capitals tried in small letters too) may be of, in Morpheus's order, each with
-    the word as accented and its analyses ("masc gen sg", "aor ind act 3rd sg (epic ionic)")."""
-    word = unicodedata.normalize("NFC", word.strip())
-    if not word or not available():
-        return []
+def _analyse_cached(word):
+    if not word or len(word) > MAX_WORD_LEN or not available():
+        return ()
     rows = []
     for w in dict.fromkeys([word, word.lower()]):
         if (beta := to_beta(w)) is None:
-            return []
+            return ()
         rows = (marked(w) and crunch(beta, False)) or crunch(beta, True)
         if rows:
             break
@@ -96,8 +100,18 @@ def analyse(word):
             had = x["parses"].setdefault(analysis, set())
             if had is not None:
                 x["parses"][analysis] = had | set(dialects.split()) if dialects else None
-    return [{**x, "parses": [a + (f" ({' '.join(sorted(d))})" if d else "") for a, d in x["parses"].items()]}
-            for x in found.values()]
+    return tuple((x["lemma"], x["form"], tuple(a + (f" ({' '.join(sorted(d))})" if d else "") for a, d in x["parses"].items()))
+                 for x in found.values())
+
+
+def analyse(word):
+    """[{lemma, form, parses}]: the lemmas a word (as typed: accents, where it has them, are
+    held to; capitals tried in small letters too) may be of, in Morpheus's order, each with
+    the word as accented and its analyses ("masc gen sg", "aor ind act 3rd sg (epic ionic)")."""
+    word = unicodedata.normalize("NFC", word.strip())
+    if not word or len(word) > MAX_WORD_LEN or not available():
+        return []
+    return [{"lemma": l, "form": f, "parses": list(p)} for l, f, p in _analyse_cached(word)]
 
 if __name__ == "__main__":
     import sys

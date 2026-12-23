@@ -114,7 +114,7 @@ def beta_to_unicode(text):
 def load_xml(path):
     """Parse a TEI P4 file without its DTD: named entities resolved by hand."""
     s = path.read_text(encoding="utf-8", errors="replace")
-    s = re.sub(r"<!DOCTYPE.*?\]>", "", s, count=1, flags=re.S)
+    s = re.sub(r"<!DOCTYPE(?:\s+[^\[]*\[.*?\]|[^>]*)>", "", s, count=1, flags=re.S)
 
     def entity(m):
         name = m[1]

@@ -155,9 +155,13 @@ def package(notes, media, start=0):
         json.dumps({str(MODEL_ID): model()}, ensure_ascii=False),
         json.dumps({"1": {**deck(), "id": 1, "name": "Default", "desc": ""}, str(DECK_ID): deck()}, ensure_ascii=False),
         json.dumps(DECK_CONF)))
+    used_nids = set()
     for pos, note in enumerate(notes, 1):
-        values = [note["fields"].get(name, "") for name in FIELDS]
+        values = [note["fields"].get(name, "").replace("\x1f", " ") for name in FIELDS]
         nid = note_id(note["lemma"])
+        while nid in used_nids:
+            nid += 2
+        used_nids.add(nid)
         tags = " ".join(note.get("tags", []))
         con.execute("INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, ?, 0, '')",
                     (nid, guid_of(note["lemma"]), MODEL_ID, FIXED_MOD, f" {tags} " if tags else "",

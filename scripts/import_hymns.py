@@ -240,10 +240,13 @@ def goarch_hymns():
         path = GOARCH_SAINTS / f"{i}.xml"
         if not path.exists():
             try:
-                req = urllib.request.Request(f"http://onlinechapel.goarch.org/saints.asp?contentid={i}&language=el",
+                req = urllib.request.Request(f"https://onlinechapel.goarch.org/saints.asp?contentid={i}&language=el",
                                              headers={"User-Agent": "Mozilla/5.0 (acroaterium)"})
                 with urllib.request.urlopen(req, timeout=30) as r:
-                    path.write_bytes(r.read())
+                    body = r.read(2 << 20)
+                tmp = path.with_suffix(".xml.tmp")
+                tmp.write_bytes(body)
+                tmp.replace(path)
             except OSError:
                 pass
     out = {}

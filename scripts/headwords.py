@@ -122,11 +122,15 @@ def generate(lemmas, dialects=False):
         if plain or lines:
             asked[beta] = (lemma, lines if dialects else plain or lines)
     todo = list(asked)
-    while todo:  # (the generator dies on the odd entry: on from the one after it)
+    stdbuf = os.environ.get("PATH") and __import__("shutil").which("stdbuf")
+    cmd = [stdbuf, "-oL", str(GENER)] if stdbuf else [str(GENER)]
+    env = {"MORPHLIB": str(morpheus.HOME / "stemlib"), "PATH": os.environ.get("PATH", "")}
+    for _ in range(20):  # (the generator dies on the odd entry: on from the one after it; bounded)
+        if not todo:
+            break
         text = "".join(f":le:{beta}\n" + "\n".join(asked[beta][1]) + "\n\n" for beta in todo)
         try:
-            proc = subprocess.run(["stdbuf", "-oL", str(GENER)], input=text, capture_output=True, text=True, timeout=120,
-                                  env={**os.environ, "MORPHLIB": str(morpheus.HOME / "stemlib")})
+            proc = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=120, env=env)
         except (OSError, subprocess.SubprocessError):
             break
         current, last = None, None
@@ -278,18 +282,21 @@ def headword(lemma, kind, forms, genders=None):
 def headwords(lemmas):
     """{lemma: headword} for [(lemma, kind, genders)] (kind: noun, adj, or another, for
     which there's none but a hand-listed word's), those it can make (cached)."""
-    for lemma, kind, _ in lemmas:  # (whole, however the library's parsing has them: πᾶς as a pronoun)
-        if lemma in IRREGULAR_NOUNS:
-            article, gen = IRREGULAR_NOUNS[lemma]
-            _cache[lemma, kind] = f"{article} {lemma}, {gen}"
-        elif lemma in IRREGULAR_ADJECTIVES:
-            _cache[lemma, kind] = IRREGULAR_ADJECTIVES[lemma]
-    todo = [x for x in lemmas if (x[0], x[1]) not in _cache and x[1] in ("noun", "adj")]
+    with _lock:
+        for lemma, kind, _ in lemmas:  # (whole, however the library's parsing has them: πᾶς as a pronoun)
+            if lemma in IRREGULAR_NOUNS:
+                article, gen = IRREGULAR_NOUNS[lemma]
+                _cache[lemma, kind] = f"{article} {lemma}, {gen}"
+            elif lemma in IRREGULAR_ADJECTIVES:
+                _cache[lemma, kind] = IRREGULAR_ADJECTIVES[lemma]
+        todo = [x for x in lemmas if (x[0], x[1]) not in _cache and x[1] in ("noun", "adj")]
     if todo and available():
         made = generate([x[0] for x in todo])
-        for lemma, kind, genders in todo:
-            _cache[lemma, kind] = made.get(lemma) and headword(lemma, kind, made[lemma], genders)
-    return {x[0]: _cache.get((x[0], x[1])) for x in lemmas if _cache.get((x[0], x[1]))}
+        with _lock:
+            for lemma, kind, genders in todo:
+                _cache[lemma, kind] = made.get(lemma) and headword(lemma, kind, made[lemma], genders)
+    with _lock:
+        return {x[0]: _cache.get((x[0], x[1])) for x in lemmas if _cache.get((x[0], x[1]))}
 
 
 if __name__ == "__main__":

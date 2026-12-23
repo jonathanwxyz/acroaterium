@@ -35,8 +35,10 @@ Matched to the library's lemmas (method):
 Rerun after rebuilding the lemma index (fast: pictures already made are kept).
 """
 import argparse
+import contextlib
 import html
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -58,22 +60,55 @@ DB = ROOT / "data" / "library.sqlite"
 DECKS = ROOT / "library" / "image_decks.json"  # local (as the catalogue): image_decks.example.json shows it
 
 SIZE = 480
+MAX_MEDIA_BYTES = 25 << 20
+MAX_DB_BYTES = 256 << 20
 GREEK = re.compile(r"[Ͱ-Ͽἀ-῿]")
 ARTICLES = {"ὁ", "ἡ", "τό", "τὸ", "οἱ", "αἱ", "τά", "τὰ", "ὀ", "η", "ῆ"}  # (and as some decks misspell them)
 
 
+def _sniff_image_format(data):
+    """Return explicit ImageMagick coder name for allowed raster image formats, or None."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data.startswith(b"BM"):
+        return "bmp"
+    return None
+
+
+def _read_zip_member(z, member, max_bytes):
+    info = z.getinfo(member)
+    if info.file_size > max_bytes:
+        raise ValueError(f"{member}: exceeds {max_bytes} bytes")
+    return z.read(member)
+
+
+@contextlib.contextmanager
 def open_deck(path):
-    """(collection db, {file name: media member})"""
+    """Yield (collection db, {file name: media member}) and clean up temp sqlite on exit."""
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         member = next(n for n in ("collection.anki21b", "collection.anki21", "collection.anki2") if n in names)
         if member.endswith("b"):
             sys.exit(f"{path.name}: the newest deck format (its media list) isn't read yet")
-        data, media = z.read(member), z.read("media")
+        data = _read_zip_member(z, member, MAX_DB_BYTES)
+        media = _read_zip_member(z, "media", MAX_MEDIA_BYTES)
     tmp = tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False)
-    tmp.write(data)
-    tmp.close()
-    return sqlite3.connect(tmp.name), {name: num for num, name in json.loads(media).items()}
+    try:
+        tmp.write(data)
+        tmp.close()
+        db = sqlite3.connect(tmp.name)
+        try:
+            yield db, {name: str(num) for num, name in json.loads(media).items() if str(num).isdigit()}
+        finally:
+            db.close()
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 
 
 def field_names(db):
@@ -195,11 +230,24 @@ def load_decks():
 
 def convert(job):
     deck, member, out = job
-    with zipfile.ZipFile(deck) as z, tempfile.NamedTemporaryFile() as tmp:
-        tmp.write(z.read(member))
+    with zipfile.ZipFile(deck) as z:
+        raw = _read_zip_member(z, member, MAX_MEDIA_BYTES)
+    fmt = _sniff_image_format(raw)
+    if not fmt:
+        return out, 1, "unsupported or non-raster image format"
+    with tempfile.NamedTemporaryFile() as tmp:
+        tmp.write(raw)
         tmp.flush()
-        r = subprocess.run(["magick", tmp.name + "[0]", "-auto-orient", "-resize", f"{SIZE}x{SIZE}>",
-                            "-strip", "-quality", "80", str(out)], capture_output=True, text=True)
+        r = subprocess.run([
+            "magick",
+            "-limit", "memory", "256MiB",
+            "-limit", "disk", "512MiB",
+            "-limit", "time", "15",
+            f"{fmt}:{tmp.name}[0]",
+            "-auto-orient", "-resize", f"{SIZE}x{SIZE}>",
+            "-strip", "-quality", "80",
+            f"webp:{out}",
+        ], capture_output=True, text=True, timeout=30)
     return out, r.returncode, r.stderr.strip()
 
 
@@ -208,85 +256,100 @@ def main():
     ap.add_argument("-v", action="store_true", help="list the notes not matched")
     args = ap.parse_args()
     con = sqlite3.connect(DB)
-    find = lemma_finder(con)
-    decks, overrides = load_decks()
-    rows, jobs = [], {}
-    for d in decks:
-        source, deck, greek_field = d["source"], d["file"], d.get("field")
-        path = DECKS_DIR / deck
-        if not path.exists():
-            print(f"{source}: {deck} not found, skipped")
-            continue
-        db, media = open_deck(path)
-        types = field_names(db)
-        (OUT / source).mkdir(parents=True, exist_ok=True)
-        counts, unmatched = {}, []
-        for note, ntid, flds in db.execute("SELECT id, mid, flds FROM notes ORDER BY id"):
-            fields = flds.split("\x1f")
-            pics = [html.unescape(p) for f in fields for p in re.findall(r"<img[^>]*\bsrc=\"([^\"]+)\"", f, re.I)]
-            pics = [p for p in dict.fromkeys(pics) if p in media]
-            if not pics:
+    try:
+        find = lemma_finder(con)
+        decks, overrides = load_decks()
+        rows, jobs = [], {}
+        out_root = OUT.resolve()
+        for d in decks:
+            source, deck, greek_field = d["source"], d["file"], d.get("field")
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", source):
+                sys.exit(f"invalid image source name: {source!r}")
+            path = (DECKS_DIR / deck).resolve()
+            if not path.is_relative_to(DECKS_DIR.resolve()) or not path.exists():
+                print(f"{source}: {deck} not found, skipped")
                 continue
-            names = types.get(ntid, [])
-            if greek_field in names:
-                text = (plain(fields[names.index(greek_field)]) or [""])[0]
-            else:
-                text = next((line for f in fields for line in plain(f) if GREEK.search(line)), "")
-            if not GREEK.search(text):
-                continue
-            text = unicodedata.normalize("NFC", text)
-            word, why = greek_word(text)
-            if (source, text) in overrides:
-                lemma, method = overrides[source, text], "hand"
-            else:
-                lemma, method = find(word) if word else (None, why)
-            counts[method] = counts.get(method, 0) + 1
-            if not lemma:
-                unmatched.append((method, text))
-            for i, pic in enumerate(pics):
-                file = f"{source}/{media[pic]}.webp"
-                rows.append((source, note, i, file, text, lemma, method))
-                if not (OUT / file).exists():
-                    jobs[file] = (path, media[pic], OUT / file)
-        print(f"{source}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])))
-        if args.v:
-            for method, text in unmatched:
-                print(f"    {method}: {text}")
-    if jobs:
-        print(f"making {len(jobs)} pictures…")
-        with ThreadPoolExecutor() as pool:
-            for out, code, err in pool.map(convert, jobs.values()):
-                if code:
-                    print(f"  {out.relative_to(ROOT)}: {err}")
-    made = [r for r in rows if (OUT / r[3]).exists()]
-    if len(made) < len(rows):
-        print(f"{len(rows) - len(made)} pictures not made, left out")
-    con.executescript("""
-        DROP TABLE IF EXISTS image_sources; DROP TABLE IF EXISTS lemma_images;
-        CREATE TABLE image_sources (     -- the Anki decks the lemmas' pictures come from
-            source TEXT PRIMARY KEY,
-            name   TEXT NOT NULL,
-            rank   INTEGER NOT NULL,     -- 1: the best; a lemma's pictures are shown in this order
-            deck   TEXT NOT NULL,        -- its file (under images/)
-            hidden INTEGER NOT NULL);    -- 1: its pictures kept but not shown
-        CREATE TABLE lemma_images (      -- a picture of a deck's note (scripts/import_anki_images.py)
-            source   TEXT NOT NULL REFERENCES image_sources,
-            note     INTEGER NOT NULL,   -- the note's id in the deck
-            ord      INTEGER NOT NULL,   -- the picture's place in the note
-            file     TEXT NOT NULL,      -- under data/lemma_images/
-            headword TEXT NOT NULL,      -- the note's Greek, as the deck has it
-            lemma    TEXT,               -- as in lemmas.lemma; NULL: not matched
-            method   TEXT NOT NULL,      -- how it was matched (or why not)
-            PRIMARY KEY (source, note, ord));
-        CREATE INDEX lemma_images_lemma ON lemma_images (lemma);
-    """)
-    con.executemany("INSERT INTO image_sources VALUES (?, ?, ?, ?, ?)",
-                    [(d["source"], d["name"], rank, d["file"], int(bool(d.get("hidden"))))
-                     for rank, d in enumerate(decks, 1)])
-    con.executemany("INSERT INTO lemma_images VALUES (?, ?, ?, ?, ?, ?, ?)", made)
-    con.commit()
-    lemmas = con.execute("SELECT count(DISTINCT lemma) FROM lemma_images").fetchone()[0]
-    print(f"{len(made)} pictures, {lemmas} lemmas")
+            source_dir = (OUT / source).resolve()
+            if not source_dir.is_relative_to(out_root):
+                sys.exit(f"invalid source path: {source!r}")
+            source_dir.mkdir(parents=True, exist_ok=True)
+            with open_deck(path) as (db, media):
+                types = field_names(db)
+                counts, unmatched = {}, []
+                for note, ntid, flds in db.execute("SELECT id, mid, flds FROM notes ORDER BY id"):
+                    fields = flds.split("\x1f")
+                    pics = [html.unescape(p) for f in fields for p in re.findall(r"<img[^>]*\bsrc=\"([^\"]+)\"", f, re.I)]
+                    pics = [p for p in dict.fromkeys(pics) if p in media]
+                    if not pics:
+                        continue
+                    names = types.get(ntid, [])
+                    if greek_field in names:
+                        text = (plain(fields[names.index(greek_field)]) or [""])[0]
+                    else:
+                        text = next((line for f in fields for line in plain(f) if GREEK.search(line)), "")
+                    if not GREEK.search(text):
+                        continue
+                    text = unicodedata.normalize("NFC", text)
+                    word, why = greek_word(text)
+                    if (source, text) in overrides:
+                        lemma, method = overrides[source, text], "hand"
+                    else:
+                        lemma, method = find(word) if word else (None, why)
+                    counts[method] = counts.get(method, 0) + 1
+                    if not lemma:
+                        unmatched.append((method, text))
+                    for i, pic in enumerate(pics):
+                        num = media[pic]
+                        if not re.fullmatch(r"\d+", num):
+                            continue
+                        file = f"{source}/{num}.webp"
+                        dest = (OUT / file).resolve()
+                        if not dest.is_relative_to(source_dir):
+                            continue
+                        rows.append((source, note, i, file, text, lemma, method))
+                        if not dest.exists():
+                            jobs[file] = (path, num, dest)
+                print(f"{source}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])))
+                if args.v:
+                    for method, text in unmatched:
+                        print(f"    {method}: {text}")
+        if jobs:
+            print(f"making {len(jobs)} pictures…")
+            with ThreadPoolExecutor() as pool:
+                for out, code, err in pool.map(convert, jobs.values()):
+                    if code:
+                        print(f"  {out.relative_to(ROOT)}: {err}")
+        made = [r for r in rows if (OUT / r[3]).exists()]
+        if len(made) < len(rows):
+            print(f"{len(rows) - len(made)} pictures not made, left out")
+        con.executescript("""
+            DROP TABLE IF EXISTS image_sources; DROP TABLE IF EXISTS lemma_images;
+            CREATE TABLE image_sources (     -- the Anki decks the lemmas' pictures come from
+                source TEXT PRIMARY KEY,
+                name   TEXT NOT NULL,
+                rank   INTEGER NOT NULL,     -- 1: the best; a lemma's pictures are shown in this order
+                deck   TEXT NOT NULL,        -- its file (under images/)
+                hidden INTEGER NOT NULL);    -- 1: its pictures kept but not shown
+            CREATE TABLE lemma_images (      -- a picture of a deck's note (scripts/import_anki_images.py)
+                source   TEXT NOT NULL REFERENCES image_sources,
+                note     INTEGER NOT NULL,   -- the note's id in the deck
+                ord      INTEGER NOT NULL,   -- the picture's place in the note
+                file     TEXT NOT NULL,      -- under data/lemma_images/
+                headword TEXT NOT NULL,      -- the note's Greek, as the deck has it
+                lemma    TEXT,               -- as in lemmas.lemma; NULL: not matched
+                method   TEXT NOT NULL,      -- how it was matched (or why not)
+                PRIMARY KEY (source, note, ord));
+            CREATE INDEX lemma_images_lemma ON lemma_images (lemma);
+        """)
+        con.executemany("INSERT INTO image_sources VALUES (?, ?, ?, ?, ?)",
+                        [(d["source"], d["name"], rank, d["file"], int(bool(d.get("hidden"))))
+                         for rank, d in enumerate(decks, 1)])
+        con.executemany("INSERT INTO lemma_images VALUES (?, ?, ?, ?, ?, ?, ?)", made)
+        con.commit()
+        lemmas = con.execute("SELECT count(DISTINCT lemma) FROM lemma_images").fetchone()[0]
+        print(f"{len(made)} pictures, {lemmas} lemmas")
+    finally:
+        con.close()
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ window.localLibrary = (() => {
   }
 
   async function openStore() {
-    if (!window.LocalStore) await loadScript("local/idb.js");
+    if (!window.LocalStore) await loadScript("/local/idb.js");
     return window.LocalStore.open();
   }
 
@@ -61,7 +61,10 @@ window.localLibrary = (() => {
     try {
       const r = await fetch("/api/compact", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (!r.ok) return null;
-      return { version: r.headers.get("X-Version"), size: Number(r.headers.get("Content-Length")) };
+      const version = r.headers.get("X-Version");
+      const size = Number(r.headers.get("Content-Length"));
+      if (!version || !/^[0-9a-f]+$/i.test(version) || !Number.isFinite(size) || size <= 0) return null;
+      return { version, size };
     } catch { return null; }
   }
 
@@ -93,7 +96,7 @@ window.localLibrary = (() => {
 
   // Unpack a v2 SQLite compact file (given readAt(at, len) and size) into IndexedDB.
   async function unpackSqliteIntoStore(store, readAt, size, version) {
-    if (!window.SqliteFile) await loadScript("local/sqlite.js");
+    if (!window.SqliteFile) await loadScript("/local/sqlite.js");
     const file = await window.SqliteFile.open(readAt, size);
     if (!file.tables.blobs || !file.tables.chunks) throw new Error("unexpected compact library format");
     await store.clearAll();
@@ -155,8 +158,17 @@ window.localLibrary = (() => {
       }
       if (k !== pieces) throw new Error("the app's copy of the library is incomplete");
       const readAt = async (pos, len) => {
+        if (pos < 0 || len < 0 || pos + len > size) throw new Error("read out of bounds");
         const idx = Math.floor(pos / PIECE), from = pos - idx * PIECE;
-        return bufs[idx].subarray(from, from + len);
+        if (from + len <= bufs[idx].length) return bufs[idx].subarray(from, from + len);
+        const out = new Uint8Array(len);
+        for (let written = 0, p = pos; written < len;) {
+          const i = Math.floor(p / PIECE), off = p - i * PIECE;
+          const take = Math.min(len - written, bufs[i].length - off);
+          out.set(bufs[i].subarray(off, off + take), written);
+          written += take; p += take;
+        }
+        return out;
       };
       await unpackSqliteIntoStore(store, readAt, size, version);
       return;
@@ -188,8 +200,17 @@ window.localLibrary = (() => {
       async (_, k) => (await cache.match(pieceKey(version, k)))?.blob()));
     if (saved.some((b) => !b)) throw new Error("a downloaded piece is missing");
     const readAt = async (pos, len) => {
+      if (pos < 0 || len < 0 || pos + len > size) throw new Error("read out of bounds");
       const idx = Math.floor(pos / PIECE), from = pos - idx * PIECE;
-      return new Uint8Array(await saved[idx].slice(from, from + len).arrayBuffer());
+      if (from + len <= saved[idx].size) return new Uint8Array(await saved[idx].slice(from, from + len).arrayBuffer());
+      const out = new Uint8Array(len);
+      for (let written = 0, p = pos; written < len;) {
+        const i = Math.floor(p / PIECE), off = p - i * PIECE;
+        const take = Math.min(len - written, saved[i].size - off);
+        out.set(new Uint8Array(await saved[i].slice(off, off + take).arrayBuffer()), written);
+        written += take; p += take;
+      }
+      return out;
     };
     await unpackSqliteIntoStore(store, readAt, size, version);
   }
@@ -200,12 +221,18 @@ window.localLibrary = (() => {
     const blobs = [], chunks = [];
     let p = 0;
     while (p < bytes.length) {
+      if (p + 4 > bytes.length) throw new Error("truncated items header length");
       const hlen = view.getUint32(p); p += 4;
+      if (p + hlen > bytes.length) throw new Error("truncated items header");
       const hdr = JSON.parse(utf8.decode(bytes.subarray(p, p + hlen))); p += hlen;
+      if (!Array.isArray(hdr)) throw new Error("malformed item header");
+      if (p + 4 > bytes.length) throw new Error("truncated item data length");
       const dlen = view.getUint32(p); p += 4;
+      if (p + dlen > bytes.length) throw new Error("truncated item data");
       const data = bytes.slice(p, p + dlen); p += dlen;
-      if (hdr[0] === "b") blobs.push({ key: hdr[1], hash: hdr[2], data });
-      else chunks.push({ kind: hdr[1], text: hdr[2], div_end: hdr[3], hash: hdr[4], rows: data });
+      if (hdr[0] === "b" && hdr.length === 3) blobs.push({ key: hdr[1], hash: hdr[2], data });
+      else if (hdr[0] === "c" && hdr.length === 5) chunks.push({ kind: hdr[1], text: hdr[2], div_end: hdr[3], hash: hdr[4], rows: data });
+      else throw new Error("unknown item record");
     }
     return { blobs, chunks };
   }
@@ -273,7 +300,6 @@ window.localLibrary = (() => {
         });
         if (r.status === 409) throw new Error("changed");
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const total = Number(r.headers.get("Content-Length")) || batch.bytes;
         const reader = r.body.getReader();
         const parts = [];
         let got = 0;
@@ -288,10 +314,20 @@ window.localLibrary = (() => {
         let at = 0;
         for (const p of parts) { joined.set(p, at); at += p.length; }
         const parsed = parseItemsBuffer(joined);
+        if (parsed.blobs.length !== batch.blobs.length || parsed.chunks.length !== batch.chunks.length) {
+          throw new Error("incomplete items batch");
+        }
         for (const b of parsed.blobs) newBlobs.push({ key: b.key, data: b.data });
         for (const c of parsed.chunks) newChunks.push({ kind: c.kind, text: c.text, div_end: c.div_end, rows: c.rows });
         have += batch.bytes;
         tell({ state: "running", have: Math.min(deltaBytes, have), size: deltaBytes });
+      }
+      const expectedBlobs = new Map(srv.blobs.map(([k, h]) => [k, h]));
+      const expectedChunks = new Map(srv.chunks.map(([kind, text, divEnd, h]) => [`${kind}\u0000${text}\u0000${divEnd}`, h]));
+      if (newBlobs.length !== needBlobs.length || newChunks.length !== needChunks.length
+          || newBlobs.some((b) => !expectedBlobs.has(b.key))
+          || newChunks.some((c) => !expectedChunks.has(`${c.kind}\u0000${c.text}\u0000${c.div_end}`))) {
+        throw new Error("mismatched incremental update items");
       }
     }
 

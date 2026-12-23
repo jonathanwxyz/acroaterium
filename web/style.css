@@ -690,7 +690,6 @@ main {
 .eyebrow { color: var(--muted); letter-spacing: 0.06em; font-size: 0.85em; white-space: nowrap;
            min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The title and book, each in the longest form that fits (app.js, fitTopbar). */
-#eyebrow .short, #book-label .short { display: none; }
 /* Book picker: a button and a short menu under it (a native select fills a phone's
    screen with its list). */
 /* The title: in a book of a Testament, a button opening a menu of the Testament's books
@@ -855,7 +854,7 @@ main {
 /* The choices wrap among themselves, beside the label rather than under it. */
 .font-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; min-width: 0; }
 .size-name { min-width: 5.2rem; }
-.font-choice, .theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice {
+.theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice {
   padding: 0.2rem 0.5rem;
   font-size: 17px;
   color: var(--muted);
@@ -908,8 +907,8 @@ main {
 .pictures-clear[hidden] { display: none; }
 .pictures-clear:disabled { opacity: 0.35; cursor: default; }
 @media (hover: hover) { .pictures-clear:not(:disabled):hover { color: var(--text); } }  /* (Hover and Card: not on a touch screen; Show and None only there) */
-@media (hover: hover) { .font-choice:hover, .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover { color: var(--text); border-color: var(--current-bar); } }
-.font-choice[aria-pressed="true"], .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
+@media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover { color: var(--text); border-color: var(--current-bar); } }
+.theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
 .accent-choice[aria-pressed="true"], .letters-choice[aria-pressed="true"], .pictures-choice[aria-pressed="true"] { color: var(--text); border-color: var(--current-bar); background: var(--current-bg); }
 .size-value { text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
 .size-step {
@@ -2034,7 +2033,6 @@ body.library { padding-top: env(safe-area-inset-top); }
 /* (above them, the day: its name in the year of readings, then its date) */
 .reading-day { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; padding: 0.35rem 0.9rem 0.2rem; }
 .reading-cycle { font-weight: 600; }
-.reading-date { color: var(--muted); font-size: 0.9em; }
 /* (and beside it, the pill going to another day: ‹ the day before, the date, the day after ›;
    the date's picker laid over it unseen, 16px so an iPhone doesn't zoom in) */
 .reading-day { align-items: center; }

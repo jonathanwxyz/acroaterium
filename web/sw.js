@@ -17,7 +17,7 @@
 // pieces in a cache of its own. The API's books, word cards and notes are then made here,
 // from the file (local/library.js, reading only the pages it needs: local/sqlite.js),
 // before the network is asked; anything not made here, or failing, goes to the server.
-const VERSION = "v227";
+const VERSION = "v228";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -26,7 +26,7 @@ const FONTS = "fonts";  // kept across versions
 const OFFLINE = "offline";  // downloaded texts' books (and their records), kept across versions
 const AUDIO = "audio";  // downloaded recordings, in pieces, kept across versions
 const LOCAL = "local-library";  // the whole library's metadata/sizes (local/manager.js), kept across versions
-const SHELL_FILES = ["./", "index.html", "home.js", "read.html", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/idb.js", "local/sqlite.js",
+const SHELL_FILES = ["./", "index.html", "boot.js", "home.js", "read.html", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/idb.js", "local/sqlite.js",
                      "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png", "icons/icon-32.png"];
 
 self.addEventListener("install", (e) => {
@@ -56,7 +56,7 @@ async function networkFirst(request, cacheName, cacheKey = request) {
     }
     return response;
   } catch (err) {
-    const cached = await cache.match(cacheKey) ?? (cacheName === DATA ? await caches.match(cacheKey) : undefined);
+    const cached = await cache.match(cacheKey) ?? (cacheName === DATA ? await (await caches.open(OFFLINE)).match(cacheKey) : undefined);
     if (cached) return cached;
     // A book of the Iliad downloaded (or seen) before it joined the library: kept as
     // /api/book/N, which the reader can read as well.
@@ -72,7 +72,10 @@ async function networkFirst(request, cacheName, cacheKey = request) {
 function cachedThenRevalidated(e, cacheName, cacheKey = e.request, source = e.request) {
   const fresh = caches.open(cacheName).then(async (cache) => {
     const response = await fetch(source, { cache: "no-cache" });
-    if (response.ok) await cache.put(cacheKey, response.clone());
+    const cc = response.headers.get("Cache-Control") ?? "";
+    if (response.ok && response.type === "basic" && !/\bno-store\b/i.test(cc)) {
+      await cache.put(cacheKey, response.clone());
+    }
     return response;
   });
   e.waitUntil(fresh.catch(() => {}));
@@ -86,7 +89,7 @@ async function cacheFirst(request) {
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok || response.type === "opaque") cache.put(request, response.clone());
+  if (response.ok && response.type === "basic") cache.put(request, response.clone());
   return response;
 }
 
@@ -101,6 +104,7 @@ async function savedAudio(request) {
   const meta = await record.json();
   if (!meta.done) return null;
   const { size, piece } = meta;
+  if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(piece) || piece <= 0) return null;
   let start = 0, end = size - 1, partial = false;
   const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
   if (m && (m[1] || m[2])) {
@@ -121,11 +125,13 @@ async function savedAudio(request) {
       const saved = await cache.match(`${url}?piece=${k}`);
       if (!saved) return controller.error(new Error("a piece of the recording is missing"));
       const chunk = (await saved.blob()).slice(at - k * piece, Math.min(end + 1, (k + 1) * piece) - k * piece);
+      if (!chunk.size) return controller.error(new Error("a piece of the recording is truncated"));
       controller.enqueue(new Uint8Array(await chunk.arrayBuffer()));
       at += chunk.size;
     },
   });
-  const headers = { "Content-Type": meta.type, "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes" };
+  const type = typeof meta.type === "string" && /^audio\/[a-z0-9.+-]+$/i.test(meta.type) ? meta.type : "audio/mp4";
+  const headers = { "Content-Type": type, "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes" };
   if (partial) headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
   return new Response(body, { status: partial ? 206 : 200, headers });
 }
@@ -161,7 +167,12 @@ self.addEventListener("message", (e) => {
 
 // The API: made here from the library on this device where it can be, else as before.
 async function api(request) {
-  const path = decodeURIComponent(new URL(request.url).pathname);
+  let path;
+  try {
+    path = decodeURIComponent(new URL(request.url).pathname);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
   const local = async () => {
     try {
       const lib = await localLibrary();
@@ -213,7 +224,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(cachedThenRevalidated(e, SHELL, new URL("refs.html", self.registration.scope).href));
   } else if (url.pathname.startsWith("/api/")) {
     e.respondWith(api(request));
-  } else {
+  } else if (/\.(?:html|js|css|png|svg|ico|webmanifest)$/i.test(url.pathname)) {
     e.respondWith(cachedThenRevalidated(e, SHELL));
   }
 });

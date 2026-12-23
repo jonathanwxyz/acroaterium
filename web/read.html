@@ -14,61 +14,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Acroaterium</title>
-<script>
-  // The text and book asked for, from the address: /iliad/1, or /iliad (the book last read
-  // there; the first, for a verse), or as it once was, read.html?text=iliad&book=1.
-  window.readerAt = (() => {
-    const q = new URLSearchParams(location.search), m = location.pathname.match(/^\/([\w-]+)(?:\/(\d+))?\/?$/);
-    if (!m) return { text: q.get("text") || "iliad", book: Number(q.get("book") || 1), full: false };
-    let last = null;
-    try { last = !q.has("v") && Number(localStorage.getItem(`lastBook:${m[1]}`)); } catch {}
-    return { text: m[1], book: Number(m[2] ?? (last || 1)), full: m[2] != null };
-  })();
-</script>
+<script src="boot.js" data-page="read"></script>
 <link rel="stylesheet" href="style.css">
-<script>
-  // The chosen theme, applied before the page draws (no flash of the other one).
-  try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
-  // And the accent (amber unless another was chosen).
-  try { const a = localStorage.getItem("accent"); if (["red", "purple", "blue"].includes(a)) document.documentElement.dataset.accent = a; } catch {}
-  // Text, interface and picture sizes (the reader's Aa menu), likewise.
-  try {
-    for (const [key, prop] of [["textScale", "--text-scale"], ["uiScale", "--ui-scale"], ["pictureScale", "--picture-scale"]]) {
-      const v = parseFloat(localStorage.getItem(key));
-      if (v > 0) document.documentElement.style.setProperty(prop, v);
-    }
-  } catch {}
-  // The script: minuscule, as printed, or majuscule in scriptio continua (app.js turns the text).
-  try { if (localStorage.getItem("letters") === "capitals") document.documentElement.dataset.letters = "capitals"; } catch {}
-  // And the font for the Greek (Gentium unless another was chosen).
-  {
-    let font = "gentium";
-    try { const f = localStorage.getItem("font"); if (["garamond", "didot", "neohellenic", "porson", "alegreya", "complutum", "decker", "system"].includes(f)) document.documentElement.dataset.font = font = f; } catch {}
-    // Fetch its Greek at once, rather than once the stylesheet has been read.
-    const file = { gentium: "gentium-book-plus-400", garamond: "eb-garamond-400", didot: "gfs-didot-400", neohellenic: "gfs-neohellenic-400", porson: "gfs-porson-400", alegreya: "alegreya-400", decker: "gfs-decker2-400", complutum: "gfs-complutum-400" }[font];
-    for (const part of file ? ["greek", "greek-ext"] : []) {  // (the system's: none to fetch)
-      const link = Object.assign(document.createElement("link"),
-        { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: `fonts/${file}-${part}.woff2` });
-      document.head.append(link);
-    }
-  }
-  // Moving between pages (style.css): the bars stay where they are only from one page of
-  // the reader to another. To or from the library, which hasn't them, they're part of the
-  // page and fade with it, rather than fading on their own over it (a flicker).
-  {
-    const reader = (url) => !!url && /^\/(read\.html|[\w-]+(\/\d+)?\/?)$/.test(new URL(url).pathname);
-    const unname = () => { for (const id of ["topbar", "player"]) document.getElementById(id)?.style.setProperty("view-transition-name", "none"); };
-    addEventListener("pageswap", (e) => { if (e.viewTransition && !reader(e.activation?.entry?.url)) unname(); });
-    addEventListener("pagereveal", (e) => {
-      if (e.viewTransition && !reader(window.navigation?.activation?.from?.url)) unname();
-    });
-  }
-  // Start fetching the book now, while the scripts load (app.js picks this up).
-  {
-    const { text, book } = readerAt;
-    window.bookRequest = fetch(`/api/text/${encodeURIComponent(text)}/${book}`);
-  }
-</script>
 <script defer src="native.js"></script>
 <script defer src="i18n.js"></script>
 <script defer src="theme.js"></script>
@@ -191,29 +138,7 @@
     </button>
   </div>
 </header>
-<script>
-  // The text's features as last seen (app.js keeps them): the player shows only its own
-  // toggles, and the top bar keeps the download button's place, from the first paint. A
-  // text not opened before shows its toggles once they're known.
-  try {
-    const { text, book } = readerAt;
-    const meta = JSON.parse(localStorage.getItem(`meta:${text}`));
-    if (!meta?.features) throw 0;
-    for (const f of ["audio", "paraphrase", "psellos", "doukas", "modern", "latin", "translation", "scholia", "words"]) {
-      document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));
-    }
-    document.body.classList.toggle("prose-text", meta.form === "prose");
-    document.body.classList.toggle("has-para-view", !!meta.paraView);
-    // (In a collection, the title is a menu: its chevron there from the start, so the book
-    // beside it doesn't move along once the book has come.)
-    if (meta.collectionTexts?.length) document.getElementById("title-select").disabled = false;
-    if (meta.downloads?.[book]) {
-      const slot = document.getElementById("download-slot");
-      slot.innerHTML = '<button class="download compact" disabled aria-hidden="true"></button>';
-      slot.hidden = false;
-    }
-  } catch { document.body.classList.add("features-unknown"); }
-</script>
+<script src="boot.js" data-page="read-body"></script>
 <main>
   <ol id="verses" aria-live="off"></ol>
   <div class="credits" id="credits"></div>

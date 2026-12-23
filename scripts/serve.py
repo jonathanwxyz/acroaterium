@@ -86,15 +86,19 @@ Routes:
                        Grafana shows it (scripts/usage_titles.py)
 """
 import argparse
+import contextlib
 import datetime
 import gzip
 import hashlib
 import html
+import http.client
 import xml.etree.ElementTree as ElementTree
 import json
 import mimetypes
+import os
 import re
 import struct
+import tempfile
 import urllib.parse
 import urllib.request
 import sqlite3
@@ -170,10 +174,52 @@ def scholia_json(book, line):
     return {"book": book, "line": line, **d}
 
 
+_cache_lock = threading.Lock()
+_table_cols = (None, {})  # (LIBRARY mtime_ns, {table: frozenset(cols)})
+_allowed_images = (None, frozenset())  # (LIBRARY mtime_ns, frozenset(relative file paths))
+_TEXT_COLUMNS = frozenset({"collection", "short", "eyebrow", "hidden"})
+_KNOWN_TABLES = frozenset({"texts", "hymns", "auto_words", "hymn_words", "para_words", "treebank", "lemma_notes"})
+_AUTO_TABLES = frozenset({"auto_words", "hymn_words", "para_words"})
+MAX_COMPACT_ITEMS = 256
+MAX_COMPACT_BYTES = 16 << 20
+MAX_LECTIONARY_BYTES = 512 * 1024
+MAX_INT_PARAM = 10**9
+_lectionary_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def open_db(path=LIBRARY):
+    """Open a SQLite database read-only, closing it on exit."""
+    con = sqlite3.connect(f"file:{urllib.parse.quote(str(path))}?mode=ro", uri=True)
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def table_columns(con, table):
+    """Cached column names of a known table in LIBRARY, keyed by LIBRARY's mtime_ns."""
+    global _table_cols
+    if table not in _KNOWN_TABLES:
+        raise ValueError(f"unknown table: {table}")
+    stamp = LIBRARY.stat().st_mtime_ns if LIBRARY.exists() else None
+    cached_stamp, cols_map = _table_cols
+    if cached_stamp == stamp and table in cols_map:
+        return cols_map[table]
+    cols = frozenset(row[1] for row in con.execute(f"PRAGMA table_info({table})"))
+    with _cache_lock:
+        if _table_cols[0] != stamp:
+            _table_cols = (stamp, {table: cols})
+        else:
+            _table_cols = (stamp, {**_table_cols[1], table: cols})
+    return cols
+
+
 def collection_of(con, column="collection"):
     """SQL for a column of texts (collection, short), or NULL in a library built before it existed."""
-    cols = {row[1] for row in con.execute("PRAGMA table_info(texts)")}
-    return column if column in cols else "NULL"
+    if column not in _TEXT_COLUMNS:
+        raise ValueError(f"unknown texts column: {column}")
+    return column if column in table_columns(con, "texts") else "NULL"
 
 
 def listed(con):
@@ -181,18 +227,42 @@ def listed(con):
     return "1" if SHOW_HIDDEN else f"{collection_of(con, 'hidden')} IS NOT 1"
 
 
+def allowed_lemma_images():
+    """Relative file paths under data/lemma_images/ belonging to non-hidden image sources."""
+    global _allowed_images
+    if not LIBRARY.exists():
+        return frozenset()
+    stamp = LIBRARY.stat().st_mtime_ns
+    if _allowed_images[0] == stamp:
+        return _allowed_images[1]
+    try:
+        with open_db(LIBRARY) as con:
+            files = frozenset(f for (f,) in con.execute(
+                "SELECT DISTINCT i.file FROM lemma_images i JOIN image_sources s USING (source) WHERE NOT s.hidden"))
+    except sqlite3.OperationalError:
+        files = frozenset()
+    with _cache_lock:
+        _allowed_images = (stamp, files)
+    return files
+
+
 def recording_sizes():
-    """{file under recordings/: bytes} of the aligned recordings there are."""
+    """{file under recordings/: bytes} of the aligned recordings there are (listed texts only)."""
     if not LIBRARY_AUDIO.exists():
         return {}
-    con = sqlite3.connect(LIBRARY_AUDIO)
-    files = [f for (f,) in con.execute("SELECT DISTINCT file FROM recordings")]
-    con.close()
-    return {f: (RECORDINGS / f).stat().st_size for f in files if (RECORDINGS / f).is_file()}
+    hidden = set()
+    if not SHOW_HIDDEN and LIBRARY.exists():
+        with open_db(LIBRARY) as lib:
+            if "hidden" in table_columns(lib, "texts"):
+                hidden = {s for (s,) in lib.execute("SELECT slug FROM texts WHERE hidden = 1")}
+    with open_db(LIBRARY_AUDIO) as con:
+        rows = con.execute("SELECT DISTINCT text, file FROM recordings").fetchall()
+    files = {f for text, f in rows if text not in hidden}
+    return {f: (RECORDINGS / f).stat().st_size for f in sorted(files) if (RECORDINGS / f).is_file()}
 
 
-_compact_version = {}  # (size, mtime) -> the compact library's version
-_compact_manifest = {}  # (size, mtime) -> manifest dict
+_compact_version = (None, None)  # ((size, mtime_ns), version)
+_compact_manifest = (None, None)  # ((size, mtime_ns), manifest dict)
 
 
 def compact_version():
@@ -200,32 +270,36 @@ def compact_version():
     (the start of the SHA-256 of what it holds: the same library, built anywhere or bundled
     in the app, has the same version: mobile/android/app/build.gradle); in a file from
     before that, the start of the file's own SHA-256."""
+    global _compact_version
     st = LIBRARY_COMPACT.stat()
     key = (st.st_size, st.st_mtime_ns)
-    if key not in _compact_version:
-        with LIBRARY_COMPACT.open("rb") as f:
-            header = f.read(72)
-        if len(header) == 72 and (header[68:72] != bytes(4) or header[60:64] != bytes(4)):
-            _compact_version.clear()
-            _compact_version[key] = (header[68:72] + header[60:64]).hex()
-            return _compact_version[key]
+    if _compact_version[0] == key:
+        return _compact_version[1]
+    with LIBRARY_COMPACT.open("rb") as f:
+        header = f.read(72)
+    if len(header) == 72 and (header[68:72] != bytes(4) or header[60:64] != bytes(4)):
+        ver = (header[68:72] + header[60:64]).hex()
+    else:
         digest = hashlib.sha256()
         with LIBRARY_COMPACT.open("rb") as f:
             while chunk := f.read(1 << 20):
                 digest.update(chunk)
-        _compact_version.clear()
-        _compact_version[key] = digest.hexdigest()[:16]
-    return _compact_version[key]
+        ver = digest.hexdigest()[:16]
+    with _cache_lock:
+        _compact_version = (key, ver)
+    return ver
 
 
 def compact_manifest():
     """The compact library's item hashes and compressed sizes, for incremental updates."""
+    global _compact_manifest
     if not LIBRARY_COMPACT.is_file():
         return None
     st = LIBRARY_COMPACT.stat()
     key = (st.st_size, st.st_mtime_ns)
-    if key not in _compact_manifest:
-        con = sqlite3.connect(f"file:{LIBRARY_COMPACT}?mode=ro", uri=True)
+    if _compact_manifest[0] == key:
+        return _compact_manifest[1]
+    with open_db(LIBRARY_COMPACT) as con:
         try:
             blobs = [list(r) for r in con.execute("SELECT key, hash, length(data) FROM blobs ORDER BY key")]
             chunks = [
@@ -236,11 +310,10 @@ def compact_manifest():
             ]
         except sqlite3.OperationalError:
             return None
-        finally:
-            con.close()
-        _compact_manifest.clear()
-        _compact_manifest[key] = {"version": compact_version(), "size": st.st_size, "blobs": blobs, "chunks": chunks}
-    return _compact_manifest[key]
+    manifest = {"version": compact_version(), "size": st.st_size, "blobs": blobs, "chunks": chunks}
+    with _cache_lock:
+        _compact_manifest = (key, manifest)
+    return manifest
 
 
 def compact_items_body(req_bytes):
@@ -250,45 +323,64 @@ def compact_items_body(req_bytes):
         return HTTPStatus.NOT_FOUND, None, None
     try:
         req = json.loads(req_bytes.decode("utf-8"))
+        if not isinstance(req, dict):
+            return HTTPStatus.BAD_REQUEST, None, None
         want_ver = req.get("version")
         want_blobs = req.get("blobs") or []
         want_chunks = req.get("chunks") or []
         if not isinstance(want_blobs, list) or not isinstance(want_chunks, list):
             return HTTPStatus.BAD_REQUEST, None, None
+        dedup_blobs = list(dict.fromkeys(want_blobs))
+        if not all(isinstance(k, str) for k in dedup_blobs):
+            return HTTPStatus.BAD_REQUEST, None, None
+        dedup_chunks, seen_chunks = [], set()
+        for item in want_chunks:
+            if not isinstance(item, list) or len(item) != 3:
+                return HTTPStatus.BAD_REQUEST, None, None
+            kind, text, div_end = item
+            if not isinstance(kind, str) or not isinstance(text, str) or isinstance(div_end, bool):
+                return HTTPStatus.BAD_REQUEST, None, None
+            ck = (kind, text, int(div_end))
+            if ck not in seen_chunks:
+                seen_chunks.add(ck)
+                dedup_chunks.append(ck)
     except Exception:
         return HTTPStatus.BAD_REQUEST, None, None
+    if len(dedup_blobs) + len(dedup_chunks) > MAX_COMPACT_ITEMS:
+        return HTTPStatus.REQUEST_ENTITY_TOO_LARGE, None, None
     version = compact_version()
     if want_ver and want_ver != version:
         return HTTPStatus.CONFLICT, version, None
-    con = sqlite3.connect(f"file:{LIBRARY_COMPACT}?mode=ro", uri=True)
     out = bytearray()
-    try:
-        for k in want_blobs:
-            row = con.execute("SELECT hash, data FROM blobs WHERE key = ?", (k,)).fetchone()
-            if not row:
-                return HTTPStatus.CONFLICT, version, None
-            hdr = json.dumps(["b", k, row[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            out.extend(struct.pack(">I", len(hdr)))
-            out.extend(hdr)
-            out.extend(struct.pack(">I", len(row[1])))
-            out.extend(row[1])
-        for item in want_chunks:
-            kind, text, div_end = item
-            row = con.execute(
-                "SELECT hash, rows FROM chunks WHERE kind = ? AND text = ? AND div_end = ?",
-                (kind, text, int(div_end)),
-            ).fetchone()
-            if not row:
-                return HTTPStatus.CONFLICT, version, None
-            hdr = json.dumps(["c", kind, text, int(div_end), row[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            out.extend(struct.pack(">I", len(hdr)))
-            out.extend(hdr)
-            out.extend(struct.pack(">I", len(row[1])))
-            out.extend(row[1])
-    except Exception:
-        return HTTPStatus.BAD_REQUEST, version, None
-    finally:
-        con.close()
+    with open_db(LIBRARY_COMPACT) as con:
+        try:
+            for k in dedup_blobs:
+                row = con.execute("SELECT hash, data FROM blobs WHERE key = ?", (k,)).fetchone()
+                if not row:
+                    return HTTPStatus.CONFLICT, version, None
+                hdr = json.dumps(["b", k, row[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                if len(out) + 8 + len(hdr) + len(row[1]) > MAX_COMPACT_BYTES:
+                    return HTTPStatus.REQUEST_ENTITY_TOO_LARGE, version, None
+                out.extend(struct.pack(">I", len(hdr)))
+                out.extend(hdr)
+                out.extend(struct.pack(">I", len(row[1])))
+                out.extend(row[1])
+            for kind, text, div_end in dedup_chunks:
+                row = con.execute(
+                    "SELECT hash, rows FROM chunks WHERE kind = ? AND text = ? AND div_end = ?",
+                    (kind, text, div_end),
+                ).fetchone()
+                if not row:
+                    return HTTPStatus.CONFLICT, version, None
+                hdr = json.dumps(["c", kind, text, div_end, row[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                if len(out) + 8 + len(hdr) + len(row[1]) > MAX_COMPACT_BYTES:
+                    return HTTPStatus.REQUEST_ENTITY_TOO_LARGE, version, None
+                out.extend(struct.pack(">I", len(hdr)))
+                out.extend(hdr)
+                out.extend(struct.pack(">I", len(row[1])))
+                out.extend(row[1])
+        except Exception:
+            return HTTPStatus.BAD_REQUEST, version, None
     # Re-check version after reading so a concurrent rebuild never yields a mixed batch.
     if compact_version() != version:
         return HTTPStatus.CONFLICT, compact_version(), None
@@ -365,15 +457,14 @@ def words_json(slug, n):
     out = {}
     if not LIBRARY.exists():
         return None
-    con = sqlite3.connect(LIBRARY)
-    segs = [(line, text) for line, (_, _, text) in hymn_lines(con, n).items()] if slug == HYMNS else \
-        con.execute("SELECT seq, content FROM segments WHERE text = ? AND div = ? AND seq > 0", (slug, n)).fetchall()
-    con.close()
-    for seq, content in segs:
-        for i in range(len(content.split())):
-            card = lexword_json(slug, n, seq, i)
-            if card and (card.get("tokens") or "gloss" in card):  # (the Iliad's, with Gaza's word, all)
-                out[f"{seq}/{i}"] = card
+    with open_db(LIBRARY) as con:
+        segs = [(line, text) for line, (_, _, text) in hymn_lines(con, n).items()] if slug == HYMNS else \
+            con.execute("SELECT seq, content FROM segments WHERE text = ? AND div = ? AND seq > 0", (slug, n)).fetchall()
+        for seq, content in segs:
+            for i in range(len(content.split())):
+                card = lexword_json(slug, n, seq, i, con=con)
+                if card and (card.get("tokens") or "gloss" in card):  # (the Iliad's, with Gaza's word, all)
+                    out[f"{seq}/{i}"] = card
     return out
 
 
@@ -710,12 +801,14 @@ def hymns_of(con, date):
     """[{"title", "hymns": [{"kind", "mode", "poet", "text", "n", "seq", "english", "dedication"}]}]: the date's hymns,
     by day of the service books, as hymn_days orders them (n: the day's number, seq: the
     hymn's, where its words' parsing is: hymn_words); [] for a library without them."""
+    if not 1900 <= date.year <= 2099:
+        return []
     out, seen = [], set()
     try:
+        ded_col = "h.dedication" if "dedication" in table_columns(con, "hymns") else "NULL"
         for day, heading in hymn_days(date):
-            columns = {r[1] for r in con.execute("PRAGMA table_info(hymns)")}
             rows = con.execute(f"SELECT h.kind, h.mode, h.poet, h.text, d.n, h.seq, h.english, "
-                               f"{'h.dedication' if 'dedication' in columns else 'NULL'}, d.title FROM hymns h "
+                               f"{ded_col}, d.title FROM hymns h "
                                "JOIN hymn_days d USING (day) WHERE day = ? ORDER BY h.seq", (day,)).fetchall()
             rows = [r for r in rows if r[3] not in seen]  # (a hymn given already: the feast's, on its leave-taking)
             seen.update(r[3] for r in rows)
@@ -786,17 +879,18 @@ def hymn_lines(con, n):
     return {i + 1: (h["n"], h["seq"], h["text"]) for i, h in enumerate(hymns)}
 
 
-def hymn_parsing(n, line, index):
+def hymn_parsing(n, line, index, con=None):
     """A word of a date's hymns page (n: YYYYMMDD, line: its hymn), as parsing_json gives a
     library text's: the lemmatiser's parsing (hymn_words)."""
     if not LIBRARY.exists():
         return None
-    con = sqlite3.connect(LIBRARY)
+    if con is None:
+        with open_db(LIBRARY) as own:
+            return hymn_parsing(n, line, index, con=own)
     place = hymn_lines(con, n).get(line)
-    con.close()
     if not place or not 0 <= index < len(place[2].split()):
         return None
-    auto = automatic_parsing(HYMNS, place[0], place[1], index, table="hymn_words")
+    auto = automatic_parsing(HYMNS, place[0], place[1], index, table="hymn_words", con=con)
     word = place[2].split()[index]
     return {"word": word, "tokens": [auto]} if auto else \
         {"word": word, "tokens": [], "note": "Not parsed (the parsing doesn't have this word here)."}
@@ -907,56 +1001,65 @@ def lectionary_json(day):
         date = datetime.date.fromisoformat(day)
     except ValueError:
         return None
+    if abs((date - datetime.date.today()).days) > 731:
+        return None
     if not LIBRARY.exists():
         return None
-    con = sqlite3.connect(LIBRARY)
-    settings = lectionary_settings(con)
-    titles = dict(con.execute("SELECT slug, title FROM texts"))
-    if not settings:
-        con.close()
-        return None
-    # (the day's hymns: their own page, after the readings; the library's, so there even
-    # when the readings can't be fetched)
-    hymns = [{"kind": None, "label": HYMNS_TITLE, "href": f"read.html?text={HYMNS}&book={date:%Y%m%d}"}] \
-        if hymns_of(con, date) else []
-    path = LECTIONARY_CACHE / f"{date.isoformat()}.xml"
-    if not path.exists():
+    with open_db(LIBRARY) as con:
+        settings = lectionary_settings(con)
+        titles = dict(con.execute("SELECT slug, title FROM texts"))
+        if not settings:
+            return None
+        # (the day's hymns: their own page, after the readings; the library's, so there even
+        # when the readings can't be fetched)
+        hymns = [{"kind": None, "label": HYMNS_TITLE, "href": f"read.html?text={HYMNS}&book={date:%Y%m%d}"}] \
+            if hymns_of(con, date) else []
+        path = LECTIONARY_CACHE / f"{date.isoformat()}.xml"
+        if not path.exists():
+            with _lectionary_lock:
+                if not path.exists():
+                    try:
+                        req = urllib.request.Request(LECTIONARY.format(d=date), headers={"User-Agent": "Mozilla/5.0 (acroaterium)"})
+                        with urllib.request.urlopen(req, timeout=20) as r:
+                            body = r.read(MAX_LECTIONARY_BYTES + 1)
+                        if len(body) > MAX_LECTIONARY_BYTES:
+                            raise OSError("lectionary response too large")
+                        ElementTree.fromstring(body)  # only a whole answer is kept
+                    except (OSError, http.client.HTTPException, ElementTree.ParseError):
+                        return {"date": date.isoformat(), "readings": hymns, "error": "The readings couldn't be fetched."}
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as tf:
+                        tf.write(body)
+                        tmp_path = tf.name
+                    try:
+                        os.replace(tmp_path, path)
+                    except BaseException:
+                        Path(tmp_path).unlink(missing_ok=True)
+                        raise
         try:
-            req = urllib.request.Request(LECTIONARY.format(d=date), headers={"User-Agent": "Mozilla/5.0 (acroaterium)"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                body = r.read()
-            ElementTree.fromstring(body)  # only a whole answer is kept
-        except (OSError, ElementTree.ParseError):
-            con.close()
-            return {"date": date.isoformat(), "readings": hymns, "error": "The readings couldn't be fetched."}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(body)
-    try:
-        root = ElementTree.parse(path).getroot()
-    except ElementTree.ParseError:  # a broken copy: fetched again next time
-        path.unlink(missing_ok=True)
-        con.close()
-        return {"date": date.isoformat(), "readings": hymns, "error": "The readings couldn't be read."}
-    readings = []
-    for r in root.iter("reading"):
-        kind = r.findtext("type") or ""
-        title = next((t.strip() for t in (r.findtext("translation/shorttitle"), r.findtext("translation/title"))
-                      if t and re.search(r"\d:\d", t)), (r.findtext("translation/title") or "").strip())
-        title = re.sub(r"(\d):\s+(?=\d+:)", r"\1; ", title)  # a slip: "13:31-37: 14:1-2"
-        # A reading put together from several books (Holy Thursday's Gospel): a link for each.
-        for part in re.split(r"[;,]\s*(?=[A-Za-z])", title):
-            m = re.match(r"(.*?)\s+(\d+:\d.*)$", part)
-            slug = book_slug(m[1], titles, settings.get("aliases", {})) if m else None
-            sel = selection(con, slug, m[1], m[2]) if slug else None
-            readings.append({
-                "kind": READING_KINDS.get(kind, "Ἀνάγνωσμα"),
-                "order": list(READING_KINDS).index(kind) if kind in READING_KINDS else len(READING_KINDS),
-                "label": f"{titles[slug]} {sel[2]}" if sel else READING_NAMES.get(part, part),
-                "href": f"read.html?{urllib.parse.urlencode({'text': slug, 'book': sel[0], 'v': sel[1]})}" if sel else None})
-    con.close()
-    readings.sort(key=lambda x: x.pop("order"))
-    return {"date": date.isoformat(), "title": settings.get("title"),
-            **dict(zip(("day", "day_gr"), day_name(root))), "readings": readings + hymns}
+            root = ElementTree.parse(path).getroot()
+        except ElementTree.ParseError:  # a broken copy: fetched again next time
+            path.unlink(missing_ok=True)
+            return {"date": date.isoformat(), "readings": hymns, "error": "The readings couldn't be read."}
+        readings = []
+        for r in root.iter("reading"):
+            kind = r.findtext("type") or ""
+            title = next((t.strip() for t in (r.findtext("translation/shorttitle"), r.findtext("translation/title"))
+                          if t and re.search(r"\d:\d", t)), (r.findtext("translation/title") or "").strip())
+            title = re.sub(r"(\d):\s+(?=\d+:)", r"\1; ", title)  # a slip: "13:31-37: 14:1-2"
+            # A reading put together from several books (Holy Thursday's Gospel): a link for each.
+            for part in re.split(r"[;,]\s*(?=[A-Za-z])", title):
+                m = re.match(r"(.*?)\s+(\d+:\d.*)$", part)
+                slug = book_slug(m[1], titles, settings.get("aliases", {})) if m else None
+                sel = selection(con, slug, m[1], m[2]) if slug else None
+                readings.append({
+                    "kind": READING_KINDS.get(kind, "Ἀνάγνωσμα"),
+                    "order": list(READING_KINDS).index(kind) if kind in READING_KINDS else len(READING_KINDS),
+                    "label": f"{titles[slug]} {sel[2]}" if sel else READING_NAMES.get(part, part),
+                    "href": f"read.html?{urllib.parse.urlencode({'text': slug, 'book': sel[0], 'v': sel[1]})}" if sel else None})
+        readings.sort(key=lambda x: x.pop("order"))
+        return {"date": date.isoformat(), "title": settings.get("title"),
+                **dict(zip(("day", "day_gr"), day_name(root))), "readings": readings + hymns}
 
 
 def notes_json(slug, n, a, b):
@@ -1116,12 +1219,12 @@ def text_json(slug, n):
     # The chapters of a book of the Bible share its recording: the reader goes on into the
     # next as it plays.
     # The other books of its collection (a Testament): the reader's title is a menu of them.
-    con = sqlite3.connect(LIBRARY)
-    # (with each one's last book: the reader goes back to it from the start of the one after)
-    members = [{"slug": s, "title": tt, "last": last} for s, tt, last in con.execute(
-        "SELECT slug, title, (SELECT MAX(n) FROM divisions WHERE text = slug) FROM texts WHERE collection = ? ORDER BY sort",
-        (collection,))] if collection else []
-    con.close()
+    with open_db(LIBRARY) as con:
+        # (with each one's last book: the reader goes back to it from the start of the one after)
+        members = [{"slug": s, "title": tt, "last": last} for s, tt, last in con.execute(
+            f"SELECT slug, title, (SELECT MAX(n) FROM divisions WHERE text = slug) FROM texts "
+            f"WHERE collection = ? AND {listed(con)} ORDER BY sort",
+            (collection,))] if collection else []
     goes_on = False
     if recording and timed:
         following, after = library_audio(slug, n + 1)
@@ -1365,20 +1468,22 @@ def morpheus_morph(pos, readings):
     return out
 
 
-def automatic_parsing(slug, n, seq, index, table="auto_words", lang=None):
+def automatic_parsing(slug, n, seq, index, table="auto_words", lang=None, con=None):
     """The lemmatiser's parsing of a word without gold parsing (auto_words; the hymns':
     hymn_words; a paraphrase's: para_words, lang which), as a card's token."""
-    con = sqlite3.connect(LIBRARY)
+    if table not in _AUTO_TABLES:
+        raise ValueError(f"unknown automatic parsing table: {table}")
+    if con is None:
+        with open_db(LIBRARY) as own:
+            return automatic_parsing(slug, n, seq, index, table=table, lang=lang, con=own)
     try:
-        columns = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        columns = table_columns(con, table)
         row = con.execute(f"SELECT lemma, headword, definition, pos, morph, confidence, alternative, "
                           f"{'also' if 'also' in columns else 'NULL'}, {'checked' if 'checked' in columns else 'NULL'} FROM {table} "
                           "WHERE text = ? AND div = ? AND seq = ? AND word_index = ?" + (" AND lang = ?" if lang else ""),
                           (slug, n, seq, index, *([lang] if lang else []))).fetchone()
     except sqlite3.OperationalError:  # a library built before automatic parsing
         return None
-    finally:
-        con.close()
     if not row:
         return None
     lemma, headword, definition, pos, morph, confidence, alternative, also, checked = row
@@ -1400,7 +1505,7 @@ def automatic_parsing(slug, n, seq, index, table="auto_words", lang=None):
 
 def treebank_match(con):
     """SQL for treebank.match, or NULL in a library built before it."""
-    return "t.match" if "match" in {r[1] for r in con.execute("PRAGMA table_info(treebank)")} else "NULL"
+    return "t.match" if "match" in table_columns(con, "treebank") else "NULL"
 
 
 def paraphrase_word(con, slug, n, seq, index):
@@ -1415,13 +1520,13 @@ def paraphrase_word(con, slug, n, seq, index):
                                        "AND word_index = ? ORDER BY para_seq, para_index", (slug, n, seq, index))]
 
 
-def lexword_json(slug, n, seq, index):
+def lexword_json(slug, n, seq, index, con=None):
     """A library text's word (or the hymns page's: n its date, seq its line): its parsing (the Iliad's and others': a hand-made treebank's;
     the New Testament: Robinson's, with Dodson's lexicon; the Septuagint: CATSS's, with its
     own lemmas and glosses) for the reader's card; each token's lemma with its references
     in every text ("references": {lemma, n}, for /api/references), where it has some."""
-    card = hymn_parsing(n, seq, index) if slug == HYMNS else parsing_json(slug, n, seq, index)
-    return complete_card(card, slug)
+    card = hymn_parsing(n, seq, index, con=con) if slug == HYMNS else parsing_json(slug, n, seq, index, con=con)
+    return complete_card(card, slug, con=con)
 
 
 PARAPHRASE_PERIOD = "classical"  # (the paraphrases' Greek is Attic, not their text's: Gaza's, Psellos's, Doukas's)
@@ -1452,11 +1557,13 @@ def paraword_json(slug, n, lang, seq, index):
     return complete_card({"word": chunks[index], "tokens": [auto]}, slug, PARAPHRASE_PERIOD)
 
 
-def complete_card(card, slug, period=None):
+def complete_card(card, slug, period=None, con=None):
     """A card from its parsing (parsing_json), each token with its lemma's references, its
     definition for the text's period (or the one given), and the Suda's entries."""
     if card and card.get("tokens"):
-        con = sqlite3.connect(LIBRARY)
+        if con is None:
+            with open_db(LIBRARY) as own:
+                return complete_card(card, slug, period=period, con=own)
         try:
             period = period or ("church" if slug == HYMNS else text_period(con, slug))
             for token in card["tokens"]:
@@ -1474,8 +1581,6 @@ def complete_card(card, slug, period=None):
         except sqlite3.OperationalError:  # a library built before the lemma index
             for token in card["tokens"]:
                 token.pop("_lemma", None)
-        finally:
-            con.close()
     return card
 
 
@@ -1490,17 +1595,20 @@ def suda_entries(con, word, lemma):
     try:
         found, seen = [], set()
         for key, form in ((word and import_suda.suda_key(word), True), (lemma and import_suda.suda_key(lemma), False)):
-            if not key:
+            if not key or len(found) >= SUDA_SHOWN:
                 continue
             row = con.execute("SELECT entries FROM suda_keys WHERE key = ?", (key,)).fetchone()
             for i in map(int, row[0].split(",")) if row else ():
+                if i in seen:
+                    continue
+                seen.add(i)
                 adler, headword, greek, english, translator = con.execute(
                     "SELECT adler, headword, greek, english, translator FROM suda WHERE id = ?", (i,)).fetchone()
-                if i not in seen:
-                    seen.add(i)
-                    found.append({"adler": adler, "headword": headword, "greek": greek, "english": english,
-                                  "translator": translator, **({"form": True} if form else {})})
-        return found[:SUDA_SHOWN]
+                found.append({"adler": adler, "headword": headword, "greek": greek, "english": english,
+                              "translator": translator, **({"form": True} if form else {})})
+                if len(found) >= SUDA_SHOWN:
+                    break
+        return found
     except sqlite3.OperationalError:  # (a library without the Suda)
         return []
 
@@ -1566,51 +1674,51 @@ def references_json(lemma, query):
     if not LIBRARY.exists():
         return None
     q = urllib.parse.parse_qs(query)
-    offset = max(0, int(q.get("offset", ["0"])[0] or 0))
-    limit = min(500, max(1, int(q.get("limit", ["100"])[0] or 100)))
-    target = q.get("in", q.get("text", [None]))[0]
-    con = sqlite3.connect(LIBRARY)
     try:
-        row = con.execute(f"SELECT l.id, {shown_definition(con, 'l')} FROM lemmas l WHERE l.lemma = ?",
-                          (unicodedata.normalize("NFC", lemma),)).fetchone()
-        if not row:
-            return None
-        lid, definition = row
-        shown = listed(con)  # (texts' columns: lemma_words has none of those names)
-        texts = con.execute(
-            f"SELECT w.text, t.title, {collection_of(con, 'short')}, t.cite, "
-            "(SELECT count(*) FROM divisions d WHERE d.text = w.text), count(*) FROM lemma_words w "
-            f"JOIN texts t ON t.slug = w.text WHERE w.lemma = ? AND {shown} GROUP BY w.text ORDER BY t.sort",
-            (lid,)).fetchall()
-        where, params, within = "1", [], None
-        if target:
-            part = plan_target(con, target)
-            if not part:
-                return None
-            title, members, _ = part
-            places = [(slug, books) for slug, _, _, books in members]
-            where = " OR ".join("(w.text = ?" + (" AND w.div BETWEEN ? AND ?)" if books else ")") for _, books in places)
-            params = [x for slug, books in places for x in (slug, *(books or ()))]
-            counts = dict(con.execute(f"SELECT w.text, count(*) FROM lemma_words w JOIN texts t ON t.slug = w.text "
-                                      f"WHERE w.lemma = ? AND {shown} AND ({where}) GROUP BY w.text", (lid, *params)))
-            within = {"title": title, "n": sum(counts.values()), "texts": counts}
-        verses = con.execute(
-            f"SELECT w.text, w.div, w.seq, group_concat(DISTINCT w.word_index) FROM lemma_words w "
-            f"JOIN texts t ON t.slug = w.text WHERE w.lemma = ? AND {shown} AND ({where}) "
-            "GROUP BY w.text, w.div, w.seq ORDER BY t.sort, w.div, w.seq LIMIT ? OFFSET ?",
-            (lid, *params, limit + 1, offset)).fetchall()
-        hits = []
-        for slug, div, seq, indexes in verses[:limit]:
-            ref, content = con.execute("SELECT ref, content FROM segments WHERE text = ? AND div = ? AND seq = ?",
-                                       (slug, div, seq)).fetchone()
-            label = con.execute("SELECT label FROM divisions WHERE text = ? AND n = ?", (slug, div)).fetchone()
-            hits.append({"slug": slug, "div": div, "label": label[0] if label else None, "seq": seq, "ref": ref,
-                         "words": sorted(map(int, str(indexes).split(","))), "content": content})
-        extra = lemma_periods(con, [unicodedata.normalize("NFC", lemma)]).get(unicodedata.normalize("NFC", lemma), {})
-    except sqlite3.OperationalError:  # a library built before the lemma index
+        offset = min(10_000_000, max(0, int(q.get("offset", ["0"])[0] or 0)))
+        limit = min(500, max(1, int(q.get("limit", ["100"])[0] or 100)))
+    except ValueError:
         return None
-    finally:
-        con.close()
+    target = q.get("in", q.get("text", [None]))[0]
+    with open_db(LIBRARY) as con:
+        try:
+            row = con.execute(f"SELECT l.id, {shown_definition(con, 'l')} FROM lemmas l WHERE l.lemma = ?",
+                              (unicodedata.normalize("NFC", lemma),)).fetchone()
+            if not row:
+                return None
+            lid, definition = row
+            shown = listed(con)  # (texts' columns: lemma_words has none of those names)
+            texts = con.execute(
+                f"SELECT w.text, t.title, {collection_of(con, 'short')}, t.cite, "
+                "(SELECT count(*) FROM divisions d WHERE d.text = w.text), count(*) FROM lemma_words w "
+                f"JOIN texts t ON t.slug = w.text WHERE w.lemma = ? AND {shown} GROUP BY w.text ORDER BY t.sort",
+                (lid,)).fetchall()
+            where, params, within = "1", [], None
+            if target:
+                part = plan_target(con, target)
+                if not part:
+                    return None
+                title, members, _ = part
+                places = [(slug, books) for slug, _, _, books in members]
+                where = " OR ".join("(w.text = ?" + (" AND w.div BETWEEN ? AND ?)" if books else ")") for _, books in places)
+                params = [x for slug, books in places for x in (slug, *(books or ()))]
+                counts = dict(con.execute(f"SELECT w.text, count(*) FROM lemma_words w JOIN texts t ON t.slug = w.text "
+                                          f"WHERE w.lemma = ? AND {shown} AND ({where}) GROUP BY w.text", (lid, *params)))
+                within = {"title": title, "n": sum(counts.values()), "texts": counts}
+            verses = con.execute(
+                f"SELECT w.text, w.div, w.seq, group_concat(DISTINCT w.word_index), s.ref, s.content, d.label "
+                f"FROM lemma_words w JOIN texts t ON t.slug = w.text "
+                f"JOIN segments s ON s.text = w.text AND s.div = w.div AND s.seq = w.seq "
+                f"LEFT JOIN divisions d ON d.text = w.text AND d.n = w.div "
+                f"WHERE w.lemma = ? AND {shown} AND ({where}) "
+                "GROUP BY w.text, w.div, w.seq ORDER BY t.sort, w.div, w.seq LIMIT ? OFFSET ?",
+                (lid, *params, limit + 1, offset)).fetchall()
+            hits = [{"slug": slug, "div": div, "label": label, "seq": seq, "ref": ref,
+                     "words": sorted(map(int, str(indexes).split(","))), "content": content}
+                    for slug, div, seq, indexes, ref, content, label in verses[:limit]]
+            extra = lemma_periods(con, [unicodedata.normalize("NFC", lemma)]).get(unicodedata.normalize("NFC", lemma), {})
+        except sqlite3.OperationalError:  # a library built before the lemma index
+            return None
     return {"lemma": unicodedata.normalize("NFC", lemma), "definition": definition, **extra, "n": sum(t[5] for t in texts),
             "texts": [{"slug": t[0], "title": t[1], "short": t[2], "cite": t[3], "books": t[4], "n": t[5]}
                       for t in texts],
@@ -1643,9 +1751,8 @@ def lemma_periods(con, lemmas):
 def shown_definition(con, alias):
     """SQL for a lemma's definition as the search and references show it: as the flashcards have it
     (lemma_notes.card, a period's that says all the definition says and more), else lemmas.definition."""
-    cols = {row[1] for row in con.execute("PRAGMA table_info(lemma_notes)")}
-    return f"coalesce((SELECT n.card FROM lemma_notes n WHERE n.lemma = {alias}.id), {alias}.definition)" if "card" in cols \
-        else f"{alias}.definition"
+    return f"coalesce((SELECT n.card FROM lemma_notes n WHERE n.lemma = {alias}.id), {alias}.definition)" \
+        if "card" in table_columns(con, "lemma_notes") else f"{alias}.definition"
 
 
 def index_lemma(con, lemma):
@@ -1668,8 +1775,10 @@ def shortdef(lemma):
     for, where their list is at hand (data/raw); else None."""
     global _shortdefs
     if _shortdefs is None:
-        import import_shortdefs
-        _shortdefs = import_shortdefs.matcher() if import_shortdefs.RAW.exists() else False
+        with _cache_lock:
+            if _shortdefs is None:
+                import import_shortdefs
+                _shortdefs = import_shortdefs.matcher() if import_shortdefs.RAW.exists() else False
     found = _shortdefs and _shortdefs(lemma)
     return found[0] if found else None
 
@@ -1684,7 +1793,7 @@ def lookup_json(query, period=None):
     q = urllib.parse.parse_qs(query)
     word = unicodedata.normalize("NFC", EDGE_PUNCT.sub("", q.get("w", [""])[0].strip()))
     slug = q.get("text", [""])[0]
-    if not word or re.search(r"\s", word) or not LIBRARY.exists():
+    if not word or len(word) > 64 or re.search(r"\s", word) or not LIBRARY.exists():
         return None
     con = sqlite3.connect(LIBRARY)
     try:
@@ -1759,8 +1868,11 @@ def lemmas_json(query):
     q = urllib.parse.parse_qs(query)
     word = q.get("q", [""])[0].strip()
     typed = search_spelling(word)
-    limit = min(50, max(1, int(q.get("limit", ["12"])[0] or 12)))
-    if not typed:
+    try:
+        limit = min(50, max(1, int(q.get("limit", ["12"])[0] or 12)))
+    except ValueError:
+        return None
+    if not typed or len(word) > 64:
         return []
     span = (typed, typed + "\U0010ffff")
     con = sqlite3.connect(LIBRARY)
@@ -1806,12 +1918,14 @@ def lemmas_json(query):
     return [{**x, **extra.get(x["lemma"], {})} for x in found]
 
 
-def parsing_json(slug, n, seq, index):
+def parsing_json(slug, n, seq, index, con=None):
     """A word's card as lexword_json gives it, but each token's lemma as its parsing table
     spells it ("_lemma"), not its references."""
     if not LIBRARY.exists():
         return None
-    con = sqlite3.connect(LIBRARY)
+    if con is None:
+        with open_db(LIBRARY) as own:
+            return parsing_json(slug, n, seq, index, con=own)
     try:
         seg = con.execute("SELECT content FROM segments WHERE text = ? AND div = ? AND seq = ?", (slug, n, seq)).fetchone()
         if not seg or not 0 <= index < len(seg[0].split()):
@@ -1830,8 +1944,6 @@ def parsing_json(slug, n, seq, index):
         gloss = paraphrase_word(con, slug, n, seq, index)
     except sqlite3.OperationalError:  # a library built before texts had parsed words
         return None
-    finally:
-        con.close()
     # The word in the paraphrase (Gaza's), where the text has one.
     extra = {"gloss": " ".join(EDGE_PUNCT.sub("", w) for w in gloss) or None} if gloss is not None else {}
     if parts:  # a hand-made treebank's analysis
@@ -1845,7 +1957,7 @@ def parsing_json(slug, n, seq, index):
     if extra:  # (the Iliad: a word the treebank leaves out)
         return {"word": word, **extra, "tokens": []}
     if not row:
-        auto = automatic_parsing(slug, n, seq, index)
+        auto = automatic_parsing(slug, n, seq, index, con=con)
         if auto:
             return {"word": word, "tokens": [auto]}
         return {"word": word, "tokens": [], "note": "Not parsed (the parsing doesn't have this word here)."}
@@ -1998,8 +2110,7 @@ def split_plan(con, target, days):
         last_of[u["text"], u["book"]] = i
     portions = []
     for a, b in zip(cuts, cuts[1:]):
-        parts, i = [], a
-        names, i = [], a
+        parts, names, i = [], [], a
         while i < b:  # a part: a page of the reader (a chapter of the Bible; a book of Homer; a dialogue)
             u = units[i]
             j = i
@@ -2072,8 +2183,8 @@ def plan_preview(query):
 # Flashcards: the lemmas of part of the library as an Anki deck (scripts/anki.py), a note
 # per lemma, in the order first met, whose ids are the lemma's own, so that decks made from
 # one text after another add only the lemmas not had before.
-VERSE_PIECE = re.compile(r"(?:(\d+)[:.])?(\d+[a-z]*)(?:\s*[-–]\s*(?:(\d+)[:.])?(\d+[a-z]*))?")
-SENTENCE_STOP = ".;;··!?"
+VERSE_PIECE = re.compile(r"(?:(\d+)[:.])?(\d+[a-z]*)(?:[ \t]*[-–][ \t]*(?:(\d+)[:.])?(\d+[a-z]*))?")
+SENTENCE_STOP = ".;\u037e·\u0387!?"
 SENTENCE_REACH = 30  # (words either side of a word, at most, of its sentence on a card)
 
 
@@ -2087,8 +2198,10 @@ def verse_ranges(verses, first_div):
     """[(low, high)] of (div, number, letters), for the verses asked for: "1-50, 60" (in the
     first book chosen), "3:5-4:12" (book:verse), each piece's book the one before's unless
     named. None if they don't read."""
+    if "\r" in verses or "\n" in verses:
+        return None
     ranges, div = [], first_div
-    for piece in re.split(r"\s*[,;]\s*", verses.strip()):
+    for piece in re.split(r"[ \t]*[,;][ \t]*", verses.strip()):
         m = VERSE_PIECE.fullmatch(piece)
         if not m:
             return None
@@ -2115,8 +2228,7 @@ def anki_selection(con, target, verses):
     if verses and len(texts) != 1:
         return None
     out = []
-    for slug, text_title, cite in ((t[0], t[1], t[2]) for t in texts):
-        books = next(t[3] for t in texts if t[0] == slug)
+    for slug, text_title, cite, books in texts:
         form = con.execute("SELECT form FROM texts WHERE slug = ?", (slug,)).fetchone()[0]
         labels = dict(con.execute("SELECT n, label FROM divisions WHERE text = ?", (slug,)))
         rows, section = [], None
@@ -2129,14 +2241,15 @@ def anki_selection(con, target, verses):
                     ref = section = ref or section or "0"
             rows.append((div, seq, ref))
         if verses:
+            clean_verses = " ".join(verses.split())
             ranges = cite in ("line", "verse", "section") and verse_ranges(verses, books[0] if books else min(labels))
             if not ranges:
                 return None
             rows = [r for r in rows if (k := ref_key(r[2])) and any(lo <= (r[0], *k) <= hi for lo, hi in ranges)]
             if not rows:
                 return None
-            one_book = books and books[0] == books[1] and ":" not in verses
-            title = f"{title}{':' if one_book and cite == 'verse' else ' '}{verses.strip()}"  # (Ἰωάννης 3:1-16, Ἰλιάς Α 1-50)
+            one_book = books and books[0] == books[1] and ":" not in clean_verses
+            title = f"{title}{':' if one_book and cite == 'verse' else ' '}{clean_verses}"  # (Ἰωάννης 3:1-16, Ἰλιάς Α 1-50)
         out.append((slug, text_title, cite, form, labels, rows))
     return title, out
 
@@ -2182,11 +2295,11 @@ def anki_notes(con, selection, pictures, sentences, forms=True, skip=frozenset()
     ([{lemma, fields, tags}], {media name: path}, words in all, lemmas left out)."""
     notes, media, seen, total, left = [], {}, {}, 0, set()
     slugs = [t[0] for t in selection[1]]
-    lemma_rows = {}  # (one pass over the lemma index for them all: it has no index by text)
+    text_lemmas = {}  # (one pass over the lemma index for them all: it has no index by text)
     for row in con.execute(f"SELECT w.text, w.div, w.seq, w.word_index, l.lemma, l.definition FROM lemma_words w "
                            f"JOIN lemmas l ON l.id = w.lemma WHERE w.text IN ({','.join('?' * len(slugs))}) "
                            "ORDER BY w.text, w.div, w.seq, w.word_index, w.part", slugs):
-        lemma_rows.setdefault(row[0], []).append(row[1:])
+        text_lemmas.setdefault(row[0], []).append(row[1:])
     for slug, title, cite, form, labels, rows in selection[1]:
         first = len(notes)  # (this text's notes: from here)
         chosen = {(div, seq): ref for div, seq, ref in rows}
@@ -2196,8 +2309,15 @@ def anki_notes(con, selection, pictures, sentences, forms=True, skip=frozenset()
                                                    "ORDER BY div, seq", (slug,)):
             if div in divs:
                 segments.setdefault(div, []).append((seq, content, para))
+        div_words, div_pos, div_breaks = {}, {}, {}
+        if sentences:
+            for div, segs in segments.items():
+                ws = [(s, i, w) for s, content, _ in segs for i, w in enumerate(content.split())]
+                div_words[div] = ws
+                div_pos[div] = {(s, i): k for k, (s, i, _) in enumerate(ws)}
+                div_breaks[div] = {s for s, _, para in segs if para} if form == "prose" else set()
         by_word = {}
-        for div, seq, index, lemma, definition in lemma_rows.get(slug, []):
+        for div, seq, index, lemma, definition in text_lemmas.get(slug, []):
             if (div, seq) not in chosen:
                 continue
             total += 1
@@ -2210,11 +2330,9 @@ def anki_notes(con, selection, pictures, sentences, forms=True, skip=frozenset()
             seen[lemma] = len(notes)
             fields = {"Lemma": html.escape(lemma), "Definition": html.escape(definition or "")}
             if sentences:
-                words = [(s, i, w) for s, content, _ in segments[div] for i, w in enumerate(content.split())]
-                at = next((k for k, (s, i, _) in enumerate(words) if s == seq and i == index), None)
+                at = div_pos.get(div, {}).get((seq, index))
                 if at is not None:
-                    breaks = {s for s, _, para in segments[div] if para} if form == "prose" else set()
-                    fields["Sentence"] = sentence_of(words, at, breaks)
+                    fields["Sentence"] = sentence_of(div_words[div], at, div_breaks[div])
                 fields["Reference"] = html.escape(place_label(title, cite, labels, div, chosen[div, seq]))
             notes.append({"lemma": lemma, "fields": fields, "tags": [f"acroaterium::{slug}"]})
         if pictures:
@@ -2228,17 +2346,24 @@ def anki_notes(con, selection, pictures, sentences, forms=True, skip=frozenset()
                             if isinstance(value, list):
                                 for lemma in by_word.get((div, seq, index), []):
                                     borrowed.setdefault(lemma, shown["lemmas"][value[0]]["lemma"])
+            img_root = LEMMA_IMAGES.resolve()
+            need_pics = sorted({n["lemma"] for n in notes[first:]} | set(borrowed.values()))
+            pics = pictures_of(con, need_pics)
             for note in notes[first:]:
                 lemma = note["lemma"]
-                file = picture_of(con, lemma) or (lemma in borrowed and picture_of(con, borrowed[lemma]))
-                if file and (LEMMA_IMAGES / file).is_file():
-                    name = "acroaterium-" + file.replace("/", "-")
-                    media[name] = LEMMA_IMAGES / file
-                    note["fields"]["Picture"] = f'<img src="{html.escape(name)}">'
+                file = pics.get(lemma) or (lemma in borrowed and pics.get(borrowed[lemma]))
+                if file:
+                    pic_path = (LEMMA_IMAGES / file).resolve()
+                    if pic_path.is_relative_to(img_root) and pic_path.is_file():
+                        name = "acroaterium-" + file.replace("/", "-")
+                        media[name] = pic_path
+                        note["fields"]["Picture"] = f'<img src="{html.escape(name)}">'
     if forms:
         add_forms(con, notes)
-        add_homeric_forms(con, notes)
-        add_homeric_label(con, notes)
+        epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
+                               "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
+        add_homeric_forms(con, notes, epic=epic)
+        add_homeric_label(con, notes, epic=epic)
     add_synonyms(con, notes)  # (by the definition as the lemmas have it, before a period's takes its place)
     add_periods(con, notes)
     return notes, media, total, len(left)
@@ -2276,13 +2401,14 @@ HOMERIC_LABEL = ('<div style="font: 600 0.32em/1.9 system-ui, sans-serif; letter
                  'text-transform: uppercase; color: #9a7b4f;">Homeric</div>')
 
 
-def add_homeric_forms(con, notes):
+def add_homeric_forms(con, notes, epic=None):
     """A noun's or an adjective's forms as Homer has them (scripts/homeric_forms.py): a Homeric
     word's as its Form (ὁ βρότος, -οιο / -ου), another's at the head of its Homeric line, where
     they differ from the Attic ones its Form gives (πόλεμος, -οιο / -ου)."""
     kinds = lemma_kinds(con)
-    epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                           "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
+    if epic is None:
+        epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
+                               "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
     try:
         found = homeric_forms.homeric(con, LIBRARY.stat().st_mtime, [
             (n["lemma"], kinds.get(n["lemma"], ("other", {}))[0], html.unescape(n["fields"].get("Form", "")) or None)
@@ -2297,10 +2423,11 @@ def add_homeric_forms(con, notes):
             note["homeric_forms"] = line
 
 
-def add_homeric_label(con, notes):
+def add_homeric_label(con, notes, epic=None):
     """"Homeric" under a Homeric word's Greek (one LSJ cites from Homer and the epic poets only)."""
-    epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
-                           "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
+    if epic is None:
+        epic = lemma_rows(con, "SELECT l.lemma, n.epic FROM lemma_notes n JOIN lemmas l ON l.id = n.lemma "
+                               "WHERE n.epic = 1 AND l.lemma IN ({})", [n["lemma"] for n in notes])
     for note in notes:
         if note["lemma"] in epic:
             note["fields"]["Form"] = (note["fields"].get("Form") or html.escape(note["lemma"])) + HOMERIC_LABEL
@@ -2329,7 +2456,7 @@ def add_periods(con, notes):
                                                     for label, text in lines)
 
 
-_synonyms = {}  # LIBRARY's mtime -> {definition as compared: [lemma, ...], commonest first}
+_synonyms = (None, {})  # (LIBRARY's mtime, {definition as compared: [lemma, ...], commonest first})
 
 
 def same_definition(d):
@@ -2340,15 +2467,16 @@ def same_definition(d):
 def add_synonyms(con, notes):
     """The other lemmas in the library with a note's short definition, commonest first, as its
     Synonyms (πόντος for θάλασσα's "the sea"): every one, the card keeps them small."""
+    global _synonyms
     stamp = LIBRARY.stat().st_mtime
-    if stamp not in _synonyms:
+    if _synonyms[0] != stamp:
         groups = {}
         for lemma, definition in con.execute("SELECT lemma, definition FROM lemmas WHERE definition IS NOT NULL "
                                              "AND definition != '' ORDER BY n DESC, lemma"):
             groups.setdefault(same_definition(definition), []).append(lemma)
-        _synonyms.clear()
-        _synonyms[stamp] = {d: g for d, g in groups.items() if len(g) > 1}
-    groups = _synonyms[stamp]
+        with _cache_lock:
+            _synonyms = (stamp, {d: g for d, g in groups.items() if len(g) > 1})
+    groups = _synonyms[1]
     for note in notes:
         definition = html.unescape(note["fields"].get("Definition", ""))
         others = [x for x in groups.get(same_definition(definition), []) if x != note["lemma"]] if definition else []
@@ -2356,7 +2484,7 @@ def add_synonyms(con, notes):
             note["fields"]["Synonyms"] = html.escape(" · ".join(others))
 
 
-_kinds = {}  # LIBRARY's mtime -> {lemma: (noun or adj, {gender: words})}
+_kinds = (None, {})  # (LIBRARY's mtime, {lemma: (noun or adj, {gender: words})})
 
 
 def lemma_kinds(con):
@@ -2364,9 +2492,10 @@ def lemma_kinds(con):
     adjectives, as most of their words are parsed (the treebanks, the New Testament's
     Robinson, the lemmatiser's), a noun's genders counted, for its article. Made once a run
     (of the library as it is)."""
+    global _kinds
     stamp = LIBRARY.stat().st_mtime
-    if stamp in _kinds:
-        return _kinds[stamp]
+    if _kinds[0] == stamp:
+        return _kinds[1]
     pos = {}  # lemma -> Counter of n, a, other
     genders = {}
     names = {"m": "masc", "f": "fem", "n": "neut"}
@@ -2396,20 +2525,30 @@ def lemma_kinds(con):
         kind = max(c, key=c.get)
         if kind in "na" and c[kind] * 2 >= sum(c.values()):
             out[lemma] = ("noun" if kind == "n" else "adj", genders.get(lemma, {}))
-    _kinds.clear()
-    _kinds[stamp] = out
+    with _cache_lock:
+        _kinds = (stamp, out)
+    return out
+
+
+def pictures_of(con, lemmas):
+    """{lemma: best picture file} for a list of lemmas (non-hidden decks only), in chunks."""
+    out = {}
+    try:
+        for i in range(0, len(lemmas), 500):
+            chunk = lemmas[i:i + 500]
+            for lemma, file in con.execute(
+                    f"SELECT i.lemma, i.file FROM lemma_images i JOIN image_sources s USING (source) "
+                    f"WHERE i.lemma IN ({','.join('?' * len(chunk))}) AND NOT s.hidden "
+                    f"ORDER BY s.rank, i.method != 'lemma', i.note, i.ord", chunk):
+                out.setdefault(lemma, file)
+    except sqlite3.OperationalError:  # (a library without pictures)
+        return {}
     return out
 
 
 def picture_of(con, lemma):
     """A lemma's best picture (its file under data/lemma_images/), as the reader shows it first."""
-    try:
-        row = con.execute("SELECT i.file FROM lemma_images i JOIN image_sources s USING (source) "
-                          "WHERE i.lemma = ? AND NOT s.hidden ORDER BY s.rank, i.method != 'lemma', i.note, i.ord LIMIT 1",
-                          (lemma,)).fetchone()
-    except sqlite3.OperationalError:  # (a library without pictures)
-        return None
-    return row and row[0]
+    return pictures_of(con, [lemma]).get(lemma)
 
 
 def anki_parts(selection):
@@ -2429,24 +2568,29 @@ def anki_parts(selection):
     return {"kind": kind, "first": name(keyed[0]), "last": name(keyed[-1]), "multi": multi}
 
 
-_ranks = {}  # LIBRARY's mtime -> [lemma, ...], commonest first
+_ranks = (None, [])  # (LIBRARY's mtime, [lemma, ...], commonest first)
 
 
 def commonest(con, k):
     """The library's k commonest lemmas (by their words in every text: lemmas.n), to leave
     out of a deck for someone who knows them."""
+    global _ranks
+    k = max(0, min(int(k), 1_000_000))
+    if k == 0:
+        return frozenset()
     stamp = LIBRARY.stat().st_mtime
-    if stamp not in _ranks:
-        _ranks.clear()
-        _ranks[stamp] = [lemma for (lemma,) in con.execute("SELECT lemma FROM lemmas ORDER BY n DESC, lemma")]
-    return frozenset(_ranks[stamp][:k])
+    if _ranks[0] != stamp:
+        ranked = [lemma for (lemma,) in con.execute("SELECT lemma FROM lemmas ORDER BY n DESC, lemma")]
+        with _cache_lock:
+            _ranks = (stamp, ranked)
+    return frozenset(_ranks[1][:k])
 
 
 def anki_query(query):
     """A deck's asking: {target, verses, pictures, sentences, reverse, start, skip}."""
     q = urllib.parse.parse_qs(query)
     yes = lambda k: q.get(k, ["0"])[0] == "1"  # noqa: E731
-    number = lambda k: int(v) if (v := q.get(k, ["0"])[0]).isdigit() else 0  # noqa: E731
+    number = lambda k: min(1_000_000, int(v)) if (v := q.get(k, ["0"])[0]).isdigit() and len(v) <= 9 else (1_000_000 if (q.get(k, ["0"])[0]).isdigit() else 0)  # noqa: E731
     return {"target": q.get("target", [""])[0], "verses": q.get("v", [""])[0].strip(), "pictures": yes("pictures"),
             "sentences": yes("sentences"), "reverse": yes("reverse"), "start": number("start"), "skip": number("skip")}
 
@@ -2455,19 +2599,25 @@ def anki_query(query):
 # Python, and several at once (a dialog's previews, one after another as its choices change,
 # each going on after the page has given up on it) slowed each other several times over.
 ANKI_LOCK = threading.Lock()
-_previews = {}  # (query, LIBRARY's mtime) -> preview, the last few
+_previews = {}  # (canonical ask tuple, LIBRARY's mtime) -> preview, the last few
 
 
 def anki_preview(query):
-    key = (query, LIBRARY.stat().st_mtime if LIBRARY.exists() else None)
-    if key in _previews:
-        return _previews[key]
+    ask = anki_query(query)
+    key = ((ask["target"], ask["verses"], ask["pictures"], ask["skip"]), LIBRARY.stat().st_mtime if LIBRARY.exists() else None)
+    with _cache_lock:
+        if key in _previews:
+            return _previews[key]
     with ANKI_LOCK:
-        if key not in _previews:
+        with _cache_lock:
+            if key in _previews:
+                return _previews[key]
+        res = make_preview(query)
+        with _cache_lock:
             if len(_previews) >= 64:
                 _previews.pop(next(iter(_previews)))
-            _previews[key] = make_preview(query)
-    return _previews[key]
+            _previews[key] = res
+        return res
 
 
 def make_preview(query):
@@ -2568,7 +2718,7 @@ def record_usage(body):
         at = int(at) if isinstance(at, (int, float)) and now - 90 * 86400_000 < at <= now + 60_000 else now
         book = e.get("book")
         rows.append((e["id"], visitor, e["e"], min(at, now), now, word(e.get("page")), word(e.get("text")),
-                     book if isinstance(book, int) and 0 <= book < 100000 else None,
+                     book if isinstance(book, int) and not isinstance(book, bool) and 0 <= book < 100000 else None,
                      1 if e.get("app") else 0, word(e.get("lang")), 0 if e.get("online") is False else 1))
     with USAGE_LOCK:
         con = usage_db()
@@ -2594,13 +2744,36 @@ def is_text(slug):
         con.close()
 
 
+def _safe_int(s, lo=0, hi=MAX_INT_PARAM):
+    """Parse a non-negative integer path segment within [lo, hi], or None."""
+    if not s or len(s) > 10:
+        return None
+    val = int(s)
+    return val if lo <= val <= hi else None
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB), **kwargs)
 
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
+
+    def version_string(self):
+        return "Acroaterium"
+
+    def list_directory(self, path):
+        self.send_error(HTTPStatus.NOT_FOUND)
+        return None
+
     def send_head(self):
         """A file under web/ (GET and HEAD): the reader for a text's address, /<slug>/<n>."""
-        m = re.fullmatch(r"/([\w-]+)(?:/\d+)?/?", self.path.split("?")[0], re.A)
+        raw_path = self.path.split("?")[0]
+        if "\x00" in raw_path or "/." in urllib.parse.unquote(raw_path):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return None
+        m = re.fullmatch(r"/([\w-]+)(?:/\d+)?/?", raw_path, re.A)
         if m and is_text(m[1]):
             self.path = "/read.html"
         # (Asked again each time, cheaply by its date: without this a browser guesses how long
@@ -2612,6 +2785,15 @@ class Handler(SimpleHTTPRequestHandler):
         if getattr(self, "revalidate", False):
             self.send_header("Cache-Control", "no-cache")
             self.revalidate = False
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; "
+            "base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
+        )
         super().end_headers()
 
     def do_HEAD(self):
@@ -2634,7 +2816,38 @@ class Handler(SimpleHTTPRequestHandler):
             return self.end_headers()
         self.send_audio(LIBRARY_COMPACT, extra)
 
+    def _serve_under(self, base, raw_rel, headers=None, allowlist=None):
+        rel = urllib.parse.unquote(raw_rel.split("?")[0])
+        if "\x00" in rel or any(p.startswith(".") for p in Path(rel).parts):
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        base_resolved = base.resolve()
+        try:
+            path = (base / rel).resolve()
+        except OSError:
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        if not path.is_relative_to(base_resolved):
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        if allowlist is not None and path.relative_to(base_resolved).as_posix() not in allowlist:
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        self.send_audio(path, headers)
+
+    def _read_body(self, max_bytes):
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self.send_error(HTTPStatus.LENGTH_REQUIRED)
+            return None
+        if length <= 0:
+            self.send_error(HTTPStatus.BAD_REQUEST)
+            return None
+        if length > max_bytes:
+            self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            return None
+        return self.rfile.read(length)
+
     def do_GET(self):
+        if "\x00" in self.path:
+            return self.send_error(HTTPStatus.BAD_REQUEST)
         if self.path == "/api/compact":
             self.send_compact()
         elif self.path == "/api/compact/manifest":
@@ -2645,35 +2858,43 @@ class Handler(SimpleHTTPRequestHandler):
         elif self.path == "/api/library":
             self.send_json(library_json())
         elif m := re.fullmatch(r"/api/text/([\w-]+)/(\d+)", self.path):
-            self.send_json(text_json(m[1], int(m[2])))
+            n = _safe_int(m[2])
+            self.send_json(None if n is None else text_json(m[1], n))
         elif m := re.fullmatch(r"/api/notes/([\w-]+)/(\d+)/(\d+)-(\d+)", self.path):
-            self.send_json(notes_json(m[1], *map(int, m.groups()[1:])))
+            nums = [_safe_int(x) for x in m.groups()[1:]]
+            self.send_json(None if any(x is None for x in nums) else notes_json(m[1], *nums))
         elif m := re.fullmatch(r"/api/book/(\d+)", self.path):
-            self.send_json(book_json(int(m[1])))
+            n = _safe_int(m[1])
+            self.send_json(None if n is None else book_json(n))
         elif m := re.fullmatch(r"/api/lexword/([\w-]+)/(\d+)/(\d+)/(\d+)", self.path):
-            self.send_json(lexword_json(m[1], *map(int, m.groups()[1:])))
+            nums = [_safe_int(x) for x in m.groups()[1:]]
+            self.send_json(None if any(x is None for x in nums) else lexword_json(m[1], *nums))
         elif m := re.fullmatch(r"/api/word/(\d+)/(\d+)/(\d+)", self.path):
-            self.send_json(word_json(*map(int, m.groups())))
+            nums = [_safe_int(x) for x in m.groups()]
+            self.send_json(None if any(x is None for x in nums) else word_json(*nums))
         elif m := re.fullmatch(r"/api/scholia/(\d+)/(\d+)", self.path):
-            self.send_json(scholia_json(*map(int, m.groups())))
+            nums = [_safe_int(x) for x in m.groups()]
+            self.send_json(None if any(x is None for x in nums) else scholia_json(*nums))
         elif m := re.fullmatch(r"/api/words/([\w-]+)/(\d+)", self.path):
-            self.send_json(words_json(m[1], int(m[2])))
+            n = _safe_int(m[2])
+            self.send_json(None if n is None else words_json(m[1], n))
         elif m := re.fullmatch(r"/api/images/([\w-]+)/(\d+)", self.path):
-            self.send_json(images_json(m[1], int(m[2])), compress=True)
+            n = _safe_int(m[2])
+            self.send_json(None if n is None else images_json(m[1], n), compress=True)
         elif self.path.startswith("/lemma-images/"):
-            # A lemma's picture (images_json), under data/lemma_images/, never above it.
-            path = (LEMMA_IMAGES / urllib.parse.unquote(self.path[len("/lemma-images/"):].split("?")[0])).resolve()
-            if not path.is_relative_to(LEMMA_IMAGES.resolve()):
-                return self.send_error(HTTPStatus.NOT_FOUND)
-            self.send_audio(path, {"Cache-Control": "public, max-age=604800"})
+            # A lemma's picture (images_json), under data/lemma_images/, never above it or from hidden sources.
+            self._serve_under(LEMMA_IMAGES, self.path[len("/lemma-images/"):],
+                              {"Cache-Control": "public, max-age=604800"}, allowlist=allowed_lemma_images())
         elif m := re.fullmatch(r"/api/offline/([\w-]+)/(\d+)", self.path):
-            self.send_json(offline_json(m[1], int(m[2])))
+            n = _safe_int(m[2])
+            self.send_json(None if n is None else offline_json(m[1], n))
         elif m := re.fullmatch(r"/api/lectionary/(\d{4}-\d\d-\d\d)", self.path):
             self.send_json(lectionary_json(m[1]))
         elif m := re.fullmatch(r"/api/lemmas(?:\?(.*))?", self.path):
             self.send_json(lemmas_json(m[1] or ""))
         elif m := re.fullmatch(r"/api/paraword/([\w-]+)/(\d+)/([\w-]+)/(\d+)/(\d+)", self.path):
-            self.send_json(paraword_json(m[1], int(m[2]), m[3], int(m[4]), int(m[5])))
+            nums = [_safe_int(m[2]), _safe_int(m[4]), _safe_int(m[5])]
+            self.send_json(None if any(x is None for x in nums) else paraword_json(m[1], nums[0], m[3], nums[1], nums[2]))
         elif m := re.fullmatch(r"/api/lookup\?(.*)", self.path):
             self.send_json(lookup_json(m[1]))
         elif m := re.fullmatch(r"/api/references/([^/?]+)(?:\?(.*))?", self.path):
@@ -2687,22 +2908,16 @@ class Handler(SimpleHTTPRequestHandler):
         elif self.path.startswith("/audio/"):
             # Any file under recordings/ (a library text's recordings stay in their folders),
             # never above it.
-            path = (RECORDINGS / urllib.parse.unquote(self.path[len("/audio/"):].split("?")[0])).resolve()
-            if not path.is_relative_to(RECORDINGS.resolve()):
-                return self.send_error(HTTPStatus.NOT_FOUND)
-            self.send_audio(path)
+            self._serve_under(RECORDINGS, self.path[len("/audio/"):])
         else:
             super().do_GET()
 
     def do_POST(self):
         if self.path == "/api/compact/items":
-            try:
-                length = int(self.headers.get("Content-Length", ""))
-            except ValueError:
-                return self.send_error(HTTPStatus.LENGTH_REQUIRED)
-            if not 0 < length <= 524288:
-                return self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-            status, version, body = compact_items_body(self.rfile.read(length))
+            raw = self._read_body(524288)
+            if raw is None:
+                return
+            status, version, body = compact_items_body(raw)
             if status != HTTPStatus.OK:
                 self.send_response(status)
                 if version:
@@ -2719,13 +2934,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.wfile.write(body)
         if self.path != "/api/usage":
             return self.send_error(HTTPStatus.NOT_FOUND)
-        try:
-            length = int(self.headers.get("Content-Length", ""))
-        except ValueError:
-            return self.send_error(HTTPStatus.LENGTH_REQUIRED)
-        if not 0 < length <= 65536:
-            return self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-        kept = record_usage(self.rfile.read(length))
+        raw = self._read_body(65536)
+        if raw is None:
+            return
+        kept = record_usage(raw)
         if kept is None:
             return self.send_error(HTTPStatus.BAD_REQUEST)
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -2754,7 +2966,9 @@ class Handler(SimpleHTTPRequestHandler):
         if found is None:
             return self.send_error(HTTPStatus.NOT_FOUND)
         name, body = found
-        plain = name if name.isascii() and '"' not in name else "Acroaterium" + Path(name).suffix  # (for a browser without filename*)
+        name = re.sub(r"[\x00-\x1f\x7f]+", " ", name).strip() or "Acroaterium.apkg"
+        safe_ascii = re.sub(r'[^\x20-\x7e]|["\\/;:]', "_", name)
+        plain = safe_ascii if name.isascii() and safe_ascii == name else "Acroaterium" + Path(name).suffix  # (for a browser without filename*)
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Disposition",

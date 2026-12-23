@@ -18,9 +18,12 @@ import argparse
 import datetime
 import json
 import os
+import secrets
 import sqlite3
 import sys
 import tempfile
+import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -237,7 +240,11 @@ async function choose(it, r) {
   const body = { text: textSel.value, key: it.key, choice: r && {
     lemma: r.lemma, headword: r.headword ?? null, definition: r.definition ?? null, morph: r.morph ?? [], picked: r.picked,
     form: it.form, lemmatiser: it.readings[0].lemma } };
-  const res = await fetch("/api/choice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch("/api/choice", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-csrf-token": __CSRF__ },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) { alert(`Not saved: ${await res.text()}`); return; }
   data.choices = (await res.json()).choices;
   const k = focus;
@@ -285,21 +292,36 @@ def main():
         if not (LEMMATISED / f"{slug}.json").exists():
             sys.exit(f"no lemmatisation for {slug} (data/raw/lemmatised/{slug}.json): run scripts/lemmatise_library.py first")
     cache = {}
+    choices_lock = threading.Lock()
+    csrf_token = secrets.token_hex(16)
+    allowed_hosts = {f"127.0.0.1:{args.port}", f"localhost:{args.port}"}
+    allowed_origins = {f"http://{h}" for h in allowed_hosts}
+    fonts_root = FONTS.resolve()
+
+    def safe_script_json(val):
+        return json.dumps(val, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
     class Handler(BaseHTTPRequestHandler):
+        def _valid_host(self):
+            return self.headers.get("Host", "").lower() in allowed_hosts
+
         def send(self, code, body, ctype="application/json; charset=utf-8"):
             data = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self):
+            if not self._valid_host():
+                return self.send(403, '{"error": "forbidden host"}')
             path, _, query = self.path.partition("?")
             if path == "/":
-                self.send(200, PAGE.replace("__TEXTS__", json.dumps(args.slugs, ensure_ascii=False)), "text/html; charset=utf-8")
+                html_page = PAGE.replace("__TEXTS__", safe_script_json(args.slugs)).replace("__CSRF__", safe_script_json(csrf_token))
+                self.send(200, html_page, "text/html; charset=utf-8")
             elif path == "/api/items":
                 slug = dict(p.split("=", 1) for p in query.split("&") if "=" in p).get("text", args.slugs[0])
                 if slug not in args.slugs:
@@ -307,31 +329,53 @@ def main():
                 if slug not in cache:
                     cache[slug] = items(slug)
                 title, its = cache[slug]
-                self.send(200, json.dumps({"title": title, "items": its, "choices": load_choices(args.choices).get(slug, {})},
-                                          ensure_ascii=False))
-            elif path.startswith("/fonts/") and "/" not in path[7:] and (FONTS / path[7:]).is_file():
-                self.send(200, (FONTS / path[7:]).read_bytes(), "font/woff2")
+                with choices_lock:
+                    cur = load_choices(args.choices).get(slug, {})
+                self.send(200, json.dumps({"title": title, "items": its, "choices": cur}, ensure_ascii=False))
+            elif path.startswith("/fonts/"):
+                name = urllib.parse.unquote(path[7:])
+                if "\x00" in name:
+                    return self.send(404, '{"error": "not found"}')
+                target = (FONTS / name).resolve()
+                if target.parent == fonts_root and target.is_file():
+                    return self.send(200, target.read_bytes(), "font/woff2")
+                return self.send(404, '{"error": "not found"}')
             else:
                 self.send(404, '{"error": "not found"}')
 
         def do_POST(self):
+            if not self._valid_host():
+                return self.send(403, '{"error": "forbidden host"}')
+            origin = self.headers.get("Origin")
+            if origin and origin.lower() not in allowed_origins:
+                return self.send(403, '{"error": "forbidden origin"}')
+            if self.headers.get("X-CSRF-Token") != csrf_token:
+                return self.send(403, '{"error": "invalid csrf token"}')
+            if not self.headers.get("Content-Type", "").lower().startswith("application/json"):
+                return self.send(415, '{"error": "json required"}')
             if self.path != "/api/choice":
                 return self.send(404, '{"error": "not found"}')
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 65536:
+                    return self.send(413, '{"error": "payload too large"}')
+                body = json.loads(self.rfile.read(length))
                 slug, key, choice = body["text"], body["key"], body.get("choice")
-            except (ValueError, KeyError):
+                if choice is not None and not isinstance(choice, dict):
+                    raise ValueError("choice must be an object or null")
+            except (ValueError, KeyError, TypeError):
                 return self.send(400, '{"error": "bad request"}')
             if slug not in args.slugs or key not in {it["key"] for it in (cache.get(slug) or items(slug))[1]}:
                 return self.send(400, '{"error": "no such word under review"}')
-            choices = load_choices(args.choices)
-            own = choices.setdefault(slug, {})
-            if choice:
-                own[key] = {**{k: choice.get(k) for k in ("lemma", "headword", "definition", "morph", "form", "picked", "lemmatiser")},
-                            "when": datetime.datetime.now().isoformat(timespec="seconds")}
-            else:
-                own.pop(key, None)
-            save_choices(args.choices, choices)
+            with choices_lock:
+                choices = load_choices(args.choices)
+                own = choices.setdefault(slug, {})
+                if choice:
+                    own[key] = {**{k: choice.get(k) for k in ("lemma", "headword", "definition", "morph", "form", "picked", "lemmatiser")},
+                                "when": datetime.datetime.now().isoformat(timespec="seconds")}
+                else:
+                    own.pop(key, None)
+                save_choices(args.choices, choices)
             self.send(200, json.dumps({"choices": own}, ensure_ascii=False))
 
         def log_message(self, *a):

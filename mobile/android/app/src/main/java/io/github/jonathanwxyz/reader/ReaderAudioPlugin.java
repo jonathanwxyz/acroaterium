@@ -1,5 +1,6 @@
 package io.github.jonathanwxyz.reader;
 
+import android.app.Activity;
 import android.content.ComponentName;
 import android.graphics.Color;
 import android.net.Uri;
@@ -58,6 +59,8 @@ public class ReaderAudioPlugin extends Plugin {
     private final List<Consumer<MediaController>> waiting = new ArrayList<>();
     private String url; // the recording loaded, as the page asked for it
     private String error;
+    private final PlaybackService.ActionListener actionListener =
+        (action) -> notifyListeners("action", new JSObject().put("action", action));
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -68,15 +71,26 @@ public class ReaderAudioPlugin extends Plugin {
         }
     };
 
+    private boolean isAllowedUrl(String candidate, String pathPrefix) {
+        if (candidate == null) return false;
+        String own = MainActivity.origin(getBridge() != null ? getBridge().getServerUrl() : null);
+        if (own == null || !own.equals(MainActivity.origin(candidate))) return false;
+        if (pathPrefix != null) {
+            String path = Uri.parse(candidate).getPath();
+            return path != null && path.startsWith(pathPrefix);
+        }
+        return true;
+    }
+
     @Override
     public void load() {
-        files = new AudioFiles(getContext());
-        PlaybackService.actions = (action) -> notifyListeners("action", new JSObject().put("action", action));
+        files = AudioFiles.getInstance(getContext());
+        PlaybackService.actions = actionListener;
     }
 
     @Override
     protected void handleOnDestroy() {
-        PlaybackService.actions = null;
+        if (PlaybackService.actions == actionListener) PlaybackService.actions = null;
         main.removeCallbacks(tick);
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         downloads.shutdownNow();
@@ -161,14 +175,14 @@ public class ReaderAudioPlugin extends Plugin {
         if (controller != null) notifyListeners("state", state(controller));
     }
 
-    private static MediaMetadata metadata(PluginCall call) {
+    private MediaMetadata metadata(PluginCall call) {
         MediaMetadata.Builder m = new MediaMetadata.Builder()
             .setTitle(call.getString("title"))
             .setArtist(call.getString("artist"))
             .setAlbumTitle(call.getString("album"))
             .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER);
         String artwork = call.getString("artwork");
-        if (artwork != null) m.setArtworkUri(Uri.parse(artwork));
+        if (isAllowedUrl(artwork, null)) m.setArtworkUri(Uri.parse(artwork));
         return m.build();
     }
 
@@ -190,8 +204,8 @@ public class ReaderAudioPlugin extends Plugin {
     @PluginMethod
     public void load(PluginCall call) {
         String asked = call.getString("url");
-        if (asked == null) {
-            call.reject("no url");
+        if (!isAllowedUrl(asked, "/audio/")) {
+            call.reject("invalid url");
             return;
         }
         withController((c) -> {
@@ -247,6 +261,10 @@ public class ReaderAudioPlugin extends Plugin {
     @PluginMethod
     public void seek(PluginCall call) {
         double position = call.getDouble("position", 0.0);
+        if (!Double.isFinite(position)) {
+            call.reject("invalid position");
+            return;
+        }
         withController((c) -> {
             if (c != null) c.seekTo(Math.max(0, Math.round(position * 1000)));
             call.resolve(state(c));
@@ -256,8 +274,13 @@ public class ReaderAudioPlugin extends Plugin {
     @PluginMethod
     public void setRate(PluginCall call) {
         float rate = call.getFloat("rate", 1f);
+        if (!Float.isFinite(rate) || rate <= 0f) {
+            call.reject("invalid rate");
+            return;
+        }
+        float safeRate = Math.max(0.25f, Math.min(4f, rate));
         withController((c) -> {
-            if (c != null) c.setPlaybackParameters(new PlaybackParameters(rate));
+            if (c != null) c.setPlaybackParameters(new PlaybackParameters(safeRate));
             call.resolve(state(c));
         });
     }
@@ -265,8 +288,13 @@ public class ReaderAudioPlugin extends Plugin {
     @PluginMethod
     public void setVolume(PluginCall call) {
         float volume = call.getFloat("volume", 1f);
+        if (!Float.isFinite(volume)) {
+            call.reject("invalid volume");
+            return;
+        }
+        float safeVolume = Math.max(0f, Math.min(1f, volume));
         withController((c) -> {
-            if (c != null) c.setVolume(Math.max(0f, Math.min(1f, volume)));
+            if (c != null) c.setVolume(safeVolume);
             call.resolve(state(c));
         });
     }
@@ -285,7 +313,12 @@ public class ReaderAudioPlugin extends Plugin {
         boolean dark = call.getBoolean("dark", false);
         String color = call.getString("color");
         main.post(() -> {
-            Window window = getActivity().getWindow();
+            Activity activity = getActivity();
+            if (activity == null) {
+                call.resolve();
+                return;
+            }
+            Window window = activity.getWindow();
             WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
             bars.setAppearanceLightStatusBars(!dark);
             bars.setAppearanceLightNavigationBars(!dark);
@@ -311,8 +344,8 @@ public class ReaderAudioPlugin extends Plugin {
         String url = call.getString("url");
         long size = call.getData().optLong("size", -1), piece = call.getData().optLong("piece", -1);
         int k = call.getData().optInt("k", -1);
-        if (url == null || size <= 0 || piece <= 0 || k < 0) {
-            call.reject("url, size, piece and k are wanted");
+        if (!isAllowedUrl(url, "/audio/") || size <= 0 || size > AudioFiles.MAX_SIZE || piece <= 0 || piece > AudioFiles.MAX_PIECE || k < 0) {
+            call.reject("valid url, size, piece and k are wanted");
             return;
         }
         downloads.execute(() -> {
@@ -328,6 +361,10 @@ public class ReaderAudioPlugin extends Plugin {
     @PluginMethod
     public void finishDownload(PluginCall call) {
         String url = call.getString("url");
+        if (!isAllowedUrl(url, "/audio/")) {
+            call.reject("invalid url");
+            return;
+        }
         downloads.execute(() -> {
             try {
                 call.resolve(entry(files.finish(url)));
@@ -354,9 +391,17 @@ public class ReaderAudioPlugin extends Plugin {
     @PluginMethod
     public void removeDownload(PluginCall call) {
         String url = call.getString("url");
+        if (!isAllowedUrl(url, "/audio/")) {
+            call.reject("invalid url");
+            return;
+        }
         downloads.execute(() -> {
-            files.remove(url);
-            call.resolve();
+            try {
+                files.remove(url);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
+            }
         });
     }
 }

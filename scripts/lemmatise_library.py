@@ -38,7 +38,7 @@ sys.path.insert(0, str(LEMMATISATION))
 import paraphrases  # noqa: E402
 from lemeval.lemmatise import GreekLemmatiser, tokenise  # noqa: E402
 
-SENTENCE_END = {".", ";", "·", ";", "!", "?"}
+SENTENCE_END = {".", ";", "\u037e", "·", "\u0387", "!", "?"}
 KEEP = ("lemma", "headword", "definition", "pos", "morph", "confidence", "source", "alternatives", "homographs",
         "also_possible", "pos_options", "morph_options", "flags")
 

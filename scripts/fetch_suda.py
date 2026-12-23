@@ -44,19 +44,28 @@ def fetch(letter, page):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for letter in sys.argv[1:] or LETTERS:
+    wanted = sys.argv[1:] or LETTERS
+    bad = [x for x in wanted if x not in LETTERS]
+    if bad:
+        raise SystemExit(f"unknown Suda letter(s): {', '.join(bad)}")
+    for letter in wanted:
         page, pages = 1, None
         while pages is None or page <= pages:
             path = OUT / f"{letter}_{page:03}.html"
             if path.exists():
                 text = path.read_text()
+                found = re.search(r"records found:\s*(?:<[^>]+>\s*)*(\d+)", text)
+                if not found:
+                    raise SystemExit(f"{path}: no record count")
             else:
                 text = fetch(letter, page)
-                path.write_text(text)
+                found = re.search(r"records found:\s*(?:<[^>]+>\s*)*(\d+)", text)
+                if not found:
+                    raise SystemExit(f"{path}: no record count (not cached)")
+                tmp = path.with_suffix(".html.tmp")
+                tmp.write_text(text)
+                tmp.replace(path)
                 time.sleep(PAUSE)
-            found = re.search(r"records found:\s*(?:<[^>]+>\s*)*(\d+)", text)
-            if not found:
-                raise SystemExit(f"{path}: no record count")
             pages = -(-int(found.group(1)) // PER_PAGE)
             n = len(re.findall(r"Adler number:", text))
             print(f"{letter} {page}/{pages}: {n} entries", flush=True)

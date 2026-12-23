@@ -111,12 +111,20 @@ const offline = (() => {
     tell(job.key, { state: "running", have: job.have, size: job.size });
     // (Small: fetched again each time, so they're fresh. Not needed where the whole
     // library is on this device: local/manager.js.)
+    const sameOrigin = (u) => {
+      const resolved = new URL(u, location.href);
+      if (resolved.origin !== location.origin) throw new Error("unexpected download origin");
+      return resolved.href;
+    };
     const local = await (await caches.match("/__local/meta", { cacheName: "local-library" }))?.json().catch(() => null);
     if (!local?.done) {
-      for (const page of info.pages) await books.put(abs(page), await fetchOk(page, { signal, cache: "no-cache" }));
+      for (const page of info.pages) {
+        const pageUrl = sameOrigin(page);
+        await books.put(pageUrl, await fetchOk(pageUrl, { signal, cache: "no-cache" }));
+      }
     }
     for (const a of info.audio) {
-      const url = abs(a.url);
+      const url = sameOrigin(a.url);
       if (files) {
         await saveNative(job, url, a.size, keys);
         continue;
@@ -133,9 +141,13 @@ const offline = (() => {
         if (keys.has(`${url}?piece=${k}`)) continue;
         const from = k * PIECE, to = Math.min(a.size, from + PIECE) - 1;
         const r = await fetchOk(url, { signal, headers: { Range: `bytes=${from}-${to}` } });
+        if (r.status !== 206 && !(r.status === 200 && from === 0 && to === a.size - 1)) {
+          throw new Error(`unexpected HTTP ${r.status} for audio range`);
+        }
         const blob = await r.blob();
         if (blob.size !== to - from + 1) throw new Error("the server sent the wrong part of the recording");
-        meta.type ||= (r.headers.get("Content-Type") ?? "audio/mp4").split(";")[0];
+        const ct = (r.headers.get("Content-Type") ?? "").split(";")[0].trim();
+        meta.type ||= /^audio\/[a-z0-9.+-]+$/i.test(ct) ? ct : "audio/mp4";
         await audio.put(`${url}?piece=${k}`, new Response(blob, { headers: { "Content-Type": "application/octet-stream" } }));
         if (k === 0) await audio.put(`${url}?offline`, Response.json(meta));
         job.have += blob.size;
@@ -291,9 +303,19 @@ function formatSize(bytes) {
 // dialog). downloadStatuses is what the device has; a "downloadschange" event on document
 // says it has changed. While another page of the reader is downloading, it's looked at
 // again every few seconds.
+const VALID_DL_STATES = new Set(["none", "queued", "running", "partial", "failed", "done"]);
 const downloadStatuses = new Map();  // "<slug>/<n>" -> {state, have, size}
 // (As the device had them last time, until it says again: buttons drawn as they'll stay.)
-try { for (const [key, s] of JSON.parse(localStorage.getItem("downloadStatuses")) ?? []) downloadStatuses.set(key, s); } catch {}
+try {
+  const saved = JSON.parse(localStorage.getItem("downloadStatuses"));
+  if (Array.isArray(saved)) {
+    for (const entry of saved) {
+      if (Array.isArray(entry) && typeof entry[0] === "string" && entry[1] && VALID_DL_STATES.has(entry[1].state)) {
+        downloadStatuses.set(entry[0], entry[1]);
+      }
+    }
+  }
+} catch {}
 const downloadButtons = [];  // {b, items, name, compact}
 {
   const svg = (body, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${body}</svg>`;
@@ -350,6 +372,9 @@ const downloadButtons = [];  // {b, items, name, compact}
   };
   const showAll = () => {
     try { localStorage.setItem("downloadStatuses", JSON.stringify([...downloadStatuses])); } catch {}
+    for (let i = downloadButtons.length - 1; i >= 0; i--) {
+      if (!downloadButtons[i].b.isConnected) downloadButtons.splice(i, 1);
+    }
     downloadButtons.forEach(show);
     document.dispatchEvent(new Event("downloadschange"));
   };

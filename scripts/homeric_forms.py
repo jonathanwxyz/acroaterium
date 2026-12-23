@@ -14,6 +14,7 @@ adjective has the endings Cunliffe's headword gives it where they aren't the fro
 """
 import collections
 import re
+import threading
 import unicodedata
 
 import headwords
@@ -21,8 +22,9 @@ import lemma_definitions
 from headwords import bare, ending
 
 HOMER = ("iliad", "odyssey")
-_attested = {}  # library's mtime -> {lemma: {slot: Counter of forms}}
-_cunliffe = []  # [{headword: its entries}], once read
+_cache_lock = threading.Lock()
+_attested = (None, None)  # (library's mtime, {lemma: {slot: Counter of forms}})
+_cunliffe = None  # {headword: its entries}, once read
 ARTICLE = {"ὁ", "ἡ", "τό", "ὁ,", "ἡ,"}
 FEMININE = re.compile(r"(η|α|σσα|ουσα|εια|αινα)$")  # (a feminine's ending, in bare letters)
 NEUTER = re.compile(r"(ον|ο|υ|ες|εν|αν)$")
@@ -49,8 +51,10 @@ def attested(con, stamp):
     """{lemma: {"gen": Counter, "nom": Counter, "fem": Counter, "femsg": Counter}}: the singular's
     genitives and nominatives of Homer's nouns and adjectives, an adjective's feminine nominatives,
     and its feminine singulars of any case (which say whether it has -η or -α)."""
-    if stamp in _attested:
-        return _attested[stamp]
+    global _attested
+    cached_stamp, cached_data = _attested
+    if cached_stamp == stamp and cached_data is not None:
+        return cached_data
     out = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
     for lemma, postag, form in con.execute(
             "SELECT l.lemma, t.postag, t.form FROM treebank t JOIN lemma_words w ON w.text = t.text AND w.div = t.div "
@@ -70,8 +74,8 @@ def attested(con, stamp):
             out[lemma]["femsg"][form] += 1
             if postag[7] == "n":
                 out[lemma]["fem"][form] += 1
-    _attested.clear()
-    _attested[stamp] = out
+    with _cache_lock:
+        _attested = (stamp, out)
     return out
 
 
@@ -79,10 +83,13 @@ def cunliffe_head(lemma):
     """Cunliffe's headword line for lemma (ῥωγαλέος, η, -ον), to its etymology or first stop; None
     where it hasn't the word, or isn't at hand (data/raw/definitions/cunliffe.txt, which
     scripts/lemma_definitions.py fetches: never fetched here)."""
-    if not _cunliffe:
-        path = lemma_definitions.RAW / "cunliffe.txt"
-        _cunliffe.append(lemma_definitions.cunliffe() if path.exists() else {})
-    entries = lemma_definitions.lookup(_cunliffe[0], lemma)
+    global _cunliffe
+    if _cunliffe is None:
+        with _cache_lock:
+            if _cunliffe is None:
+                path = lemma_definitions.RAW / "cunliffe.txt"
+                _cunliffe = lemma_definitions.cunliffe() if path.exists() else {}
+    entries = lemma_definitions.lookup(_cunliffe, lemma)
     if not entries:
         return None
     head = re.split(r"\s\[|\.\s", entries[0], maxsplit=1)[0]

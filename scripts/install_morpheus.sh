@@ -4,9 +4,21 @@
 # stemlibs come built. GCC >= 15 defaults to C23, so the 1980s C needs -std=gnu89 and a
 # few warnings relaxed; flex's runtime library (libfl) is often missing, and only supplies
 # yywrap() and a trivial main(), so a local stub stands in.
-set -e
-cd "$(dirname "$0")/../data"
-[ -d morpheus ] || git clone --depth 1 https://github.com/perseids-tools/morpheus.git morpheus
+set -eu
+MORPHEUS_COMMIT="${MORPHEUS_COMMIT:-ab6898ffed335fc6169fa02c9940657a9b5a78e0}"
+DATA_DIR="$(cd "$(dirname "$0")/.." && pwd)/data"
+mkdir -p "$DATA_DIR"
+cd "$DATA_DIR"
+if [ ! -d morpheus ]; then
+  mkdir morpheus
+  (
+    cd morpheus
+    git init -q
+    git remote add origin https://github.com/perseids-tools/morpheus.git
+    git fetch --depth 1 origin "$MORPHEUS_COMMIT"
+    git checkout -q FETCH_HEAD
+  )
+fi
 cd morpheus
 mkdir -p stubs
 printf 'int yywrap(void) { return 1; }\n' > stubs/yywrap.c

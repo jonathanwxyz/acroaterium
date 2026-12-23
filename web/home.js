@@ -4,6 +4,7 @@
 const root = document.getElementById("library");
 const marksBox = document.getElementById("bookmarks");
 const plansBox = document.getElementById("plans");
+let libraryData = null;
 
 // Majuscule in scriptio continua (the Aa menu's Script: shared.js): the texts' names, their
 // books', the bookmarks' words and the plans' readings, their Greek only (a book's number
@@ -16,13 +17,6 @@ keepCarved(document.querySelector("main"), (n) => n.parentElement.closest(NAMES)
 // it's tapped (a phone has nothing to hover with).
 for (const named of document.querySelectorAll(".library h1, .library .sub")) {
   named.addEventListener("click", () => toast(document.querySelector(".library h1").title, { long: true }));
-}
-
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
 }
 
 const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" ' +
@@ -310,7 +304,6 @@ function showLocal(st) {
   let state = st?.state ?? (localAsked() ? "checking" : "off");
   if (state === "none" && !localAsked()) state = "off";  // (let go of: offered again)
   localBox.replaceChildren();
-  const app = !!window.nativeApp;
   if (state === "off" && supported) {
     if (!localSize) offerSize();
     const keep = el("button", "ll-keep", localSize ? tr("Keep every text offline ({size}, no recordings)", { size: formatSize(localSize) })
@@ -443,8 +436,9 @@ function lectionaryEntry(l) {
     // jump up and back down)
     if (list.firstChild) list.classList.add("loading");
     else note("…");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     const mine = ++asked;  // (only the last day asked for is shown, however fast the taps)
-    fetch(`/api/lectionary/${date}`)
+    fetch(`/api/lectionary/${encodeURIComponent(date)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
         if (mine !== asked) return;
@@ -455,11 +449,9 @@ function lectionaryEntry(l) {
         // (the readings not fetched: the day's hymns, the library's own, are there all the same)
         const rows = data.error ? [el("li", "member reading-note", data.error)] : [];
         for (const r of data.readings) {
-          const row = el(r.href ? "a" : "span", "member-row reading");
-          if (r.href) {
-            const to = oldReaderLink(r.href);
-            row.href = readerHref(to.text, to.book, to.v, { lect: data.date });
-          }
+          const to = r.href ? oldReaderLink(r.href) : null;
+          const row = el(to ? "a" : "span", "member-row reading");
+          if (to) row.href = readerHref(to.text, to.book, to.v, { lect: data.date });
           row.append(el("span", null, r.label), ...(r.kind ? [el("span", "reading-kind", r.kind)] : []));
           const li = el("li", "member");
           li.append(row);
@@ -482,7 +474,7 @@ function lectionaryEntry(l) {
 // A category's name: in Greek and English ("Ὅμηρος · Homer"), just the Greek in a Greek interface.
 
 function render(data) {
-  library = data;
+  libraryData = data;
   downloadNames.clear();
   for (const t of data.categories.flatMap((c) => c.texts.flatMap((x) => (x.texts ? x.texts : [x])))) {
     for (const d of t.downloads ?? []) {
@@ -669,7 +661,7 @@ function planField(label, ...inputs) {
 function textPicker() {
   const pick = () => el("select", "plan-pick");
   const cat = pick(), item = pick(), member = pick(), from = pick(), to = pick();
-  const cats = library.categories.filter((c) => c.texts.length);
+  const cats = libraryData.categories.filter((c) => c.texts.length);
   cats.forEach((c, i) => cat.append(new Option(categoryName(c.name), i)));
   const fillItems = () => {
     const c = cats[cat.value];
@@ -720,7 +712,7 @@ function textPicker() {
 // weeks, months, a year), from when; what each day would be is shown as it's chosen.
 let planDialog = null;
 function openPlanDialog() {
-  if (!library?.categories) return;
+  if (!libraryData?.categories) return;
   if (!planDialog) planDialog = buildPlanDialog();
   planDialog.showModal();
   planDialog.update();
@@ -831,7 +823,7 @@ const QUESTION_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.8
 const ANKI_MADE = "ankiCardsMade", ANKI_SKIP = "ankiSkip";
 let ankiDialog = null;
 function openAnkiDialog() {
-  if (!library?.categories) return;
+  if (!libraryData?.categories) return;
   if (!ankiDialog) ankiDialog = buildAnkiDialog();
   ankiDialog.showModal();
   ankiDialog.update();
@@ -1044,7 +1036,7 @@ function ankiHelp(back) {
   box.setAttribute("aria-label", tr("How to use these decks in Anki"));
   const link = (text, href) => {
     const a = el("a", null, text);
-    Object.assign(a, { href, target: "_blank", rel: "noopener" });
+    Object.assign(a, { href, target: "_blank", rel: "noopener noreferrer" });
     return a;
   };
   const part = (title, ...lines) => {
@@ -1165,9 +1157,9 @@ function show(next) {
 }
 // (Kept as the page is left: with a bookmark deleted or a day ticked off here since.)
 addEventListener("pagehide", () => {
-  if (!library?.categories) return;  // (before the list: the #library element)
+  if (!libraryData?.categories) return;
   try {
-    localStorage.setItem(SHOWN, JSON.stringify({ data: library, marks: shownMarks ?? [], plans }));
+    localStorage.setItem(SHOWN, JSON.stringify({ data: libraryData, marks: shownMarks ?? [], plans }));
   } catch {}
 });
 let saved = null;

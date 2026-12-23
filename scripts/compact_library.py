@@ -39,8 +39,9 @@ import random
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
-import zlib
+import urllib.parse
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -62,7 +63,7 @@ SOURCES = {"library": LIBRARY, "audio": LIBRARY_AUDIO}
 
 
 def read_only(path):
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    return sqlite3.connect(f"file:{urllib.parse.quote(str(path))}?mode=ro", uri=True)
 
 
 def hidden_texts(con):
@@ -173,7 +174,7 @@ def load_previous_dicts(path):
             _, dkind, bidx = key.split(":", 2)
             by_kind[dkind].append((int(bidx), unpack(data)))
         con.close()
-    except Exception:
+    except (sqlite3.Error, ValueError, KeyError, OSError):
         return {}
     out = {}
     for dkind, blocks in by_kind.items():
@@ -197,9 +198,19 @@ def dict_key_from_json(dkind, v):
 
 def build(out=OUT, repack=False):
     prev_dicts = {} if repack else load_previous_dicts(out)
-    tmp = out.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=out.parent, prefix=out.name + ".", suffix=".tmp", delete=False) as tf:
+        tmp = Path(tf.name)
     dst = sqlite3.connect(tmp)
+    try:
+        return _build_into(dst, tmp, out, prev_dicts)
+    except BaseException:
+        dst.close()
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _build_into(dst, tmp, out, prev_dicts):
     dst.execute("PRAGMA page_size = 4096")
     dst.execute("CREATE TABLE blobs (key TEXT PRIMARY KEY, hash TEXT NOT NULL, data BLOB NOT NULL)")
     dst.execute(
@@ -894,6 +905,7 @@ def check(out=OUT, samples=400, seed=1):
         ["node", "-e", NODE_HARNESS, str(ROOT), str(out)],
         input=payload.encode("utf-8"),
         capture_output=True,
+        timeout=120,
     )
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr.decode("utf-8", errors="replace"))

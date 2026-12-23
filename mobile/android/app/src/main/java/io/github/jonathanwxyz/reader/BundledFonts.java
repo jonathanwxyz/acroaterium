@@ -19,16 +19,16 @@ class BundledFonts {
 
     private static final String DIR = "fonts/";
 
-    static WebResourceResponse intercept(Context context, WebResourceRequest request) {
+    static WebResourceResponse intercept(Context context, WebResourceRequest request, String allowOrigin) {
         String path = request.getUrl().getPath();
         if (path == null || !path.startsWith("/fonts/")) return null;
         String name = path.substring("/fonts/".length());
-        if (!name.matches("[A-Za-z0-9._-]+\\.woff2")) return null;
+        if (name.contains("..") || !name.matches("[A-Za-z0-9._-]+\\.woff2")) return null;
         try {
             InputStream in = context.getAssets().open(DIR + name);
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "public, max-age=31536000, immutable");
-            headers.put("Access-Control-Allow-Origin", "*");  // (fetched as CORS: the pages' preloads)
+            if (allowOrigin != null) headers.put("Access-Control-Allow-Origin", allowOrigin);
             return new WebResourceResponse("font/woff2", null, 200, "OK", headers, in);
         } catch (IOException e) {
             return null;  // (not among the app's)

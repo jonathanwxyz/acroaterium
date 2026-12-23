@@ -181,11 +181,18 @@ FIRST1K = "https://raw.githubusercontent.com/OpenGreekAndLatin/First1KGreek/mast
 
 def get(url, name):
     """url's body, cached as data/raw/library/<name>."""
-    path = CACHE / name
+    if urllib.parse.urlparse(url).scheme not in ("http", "https"):
+        raise ValueError(f"unsupported URL scheme: {url!r}")
+    path = (CACHE / name).resolve()
+    if not path.is_relative_to(CACHE.resolve()):
+        raise ValueError(f"cache path escapes cache dir: {name!r}")
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA)) as r:
-            path.write_bytes(r.read())
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+            body = r.read()
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(body)
+        tmp.replace(path)
     return path.read_text(encoding="utf-8")
 
 
@@ -196,6 +203,8 @@ def safe(name):
 # ---------------------------------------------------------------- Wikisource
 
 def wikitext(site, page):
+    if not re.fullmatch(r"[A-Za-z0-9.-]+", site):
+        raise ValueError(f"invalid wikisource host: {site!r}")
     url = f"https://{site}/w/index.php?title={urllib.parse.quote(page)}&action=raw"
     return get(url, f"wikisource_{safe(site)}_{safe(page)}.txt")
 
@@ -217,7 +226,12 @@ def wikisource(src, verbose):
     divisions, segments = [], []
     for n, (sub, label) in enumerate(books, 1):
         text = wikitext(site, index + sub)
-        while m := re.fullmatch(r"\s*#(?:REDIRECT|ΑΝΑΚΑΤΕΥΘΥΝΣΗ)\s*\[\[([^\]|]+)[^\]]*\]\].*", text, re.S | re.I):
+        seen_pages = {index + sub}
+        for _ in range(5):
+            m = re.fullmatch(r"\s*#(?:REDIRECT|ΑΝΑΚΑΤΕΥΘΥΝΣΗ)\s*\[\[([^\]|]+)[^\]]*\]\].*", text, re.S | re.I)
+            if not m or m[1] in seen_pages:
+                break
+            seen_pages.add(m[1])
             text = wikitext(site, m[1])
         divisions.append((n, label.strip()))
         line, mismatches = 0, []
@@ -925,7 +939,7 @@ def translation_passages(spec, segments):
 
 
 LONG_PARA, CHUNK = 700, 300  # (letters of Greek: a paragraph cut into passages, and their least length)
-GK_STOP, GK_PAUSE = ".;;", "··"  # (a sentence's end, Greek's question mark too; the ano teleia)
+GK_STOP, GK_PAUSE = ".;\u037e", "·\u0387"  # (a sentence's end, Greek's question mark too; the ano teleia)
 EN_STOP, EN_PAUSE = ".?!", ";:—"
 SNAP = 150  # (letters of English either side of where a cut falls: a sentence's end is looked for)
 PAUSE_COST = 60  # (letters: how much nearer than a full stop a semicolon must be, after a Greek full stop)

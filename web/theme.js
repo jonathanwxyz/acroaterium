@@ -24,26 +24,7 @@
     const accent = document.documentElement.dataset.accent ?? "amber";
     for (const b of sizeMenu.querySelectorAll(".accent-choice")) b.setAttribute("aria-pressed", String(b.dataset.accent === accent));
   }
-  sizeMenu.addEventListener("click", (e) => {
-    const choice = e.target.closest(".accent-choice");
-    if (!choice) return;
-    const accent = choice.dataset.accent;
-    if (accent === "amber") delete document.documentElement.dataset.accent;
-    else document.documentElement.dataset.accent = accent;
-    try { localStorage.setItem("accent", accent); } catch {}
-    showAccent();
-    showTheme();  // (the status bar: purple and blue have their own dark background)
-  });
   showAccent();
-  sizeMenu.addEventListener("click", (e) => {
-    const choice = e.target.closest(".theme-choice");
-    if (!choice) return;
-    const mode = choice.dataset.theme;
-    if (mode === "auto") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = mode;
-    try { localStorage.setItem("theme", mode); } catch {}
-    showTheme();
-  });
   showTheme();
 
   // Text size menu (Aa): the reader's text (verses, card, scholia) and the interface (the
@@ -66,17 +47,6 @@
       row.querySelector('[data-step="1"]').disabled = v === SIZES.at(-1);
     }
   }
-  sizeMenu.addEventListener("click", (e) => {
-    const step = e.target.closest(".size-step");
-    if (!step) return;
-    const row = step.closest(".size-row");
-    const i = SIZES.indexOf(sizeOf(row)) + Number(step.dataset.step);
-    const v = SIZES[Math.min(Math.max(i, 0), SIZES.length - 1)];
-    document.documentElement.style.setProperty(row.dataset.prop, v);
-    try { localStorage.setItem(row.dataset.key, String(v)); } catch {}
-    showSizes();
-    document.dispatchEvent(new Event("sizechange"));
-  });
   // The font for the Greek: Gentium Book Plus (the default), EB Garamond, GFS Didot,
   // GFS Neohellenic, GFS Porson, GFS Decker, GFS Complutum, Alegreya or the device's own
   // (sans-serif), from a list.
@@ -102,28 +72,60 @@
     const letters = document.documentElement.dataset.letters ?? "book";
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
-  sizeMenu.addEventListener("click", (e) => {
-    const choice = e.target.closest(".letters-choice");
-    if (!choice) return;
-    const letters = choice.dataset.letters;
-    if (letters === "book") delete document.documentElement.dataset.letters;
-    else document.documentElement.dataset.letters = letters;
-    try { letters === "book" ? localStorage.removeItem("letters") : localStorage.setItem("letters", letters); } catch {}
-    showLetters();
-    document.dispatchEvent(new Event("letterschange"));
-    document.dispatchEvent(new Event("sizechange"));
-  });
   // The interface's language (i18n.js): English, Modern Greek or Ancient Greek, remembered
   // per browser; the page is loaded again in it.
   for (const b of sizeMenu.querySelectorAll(".lang-choice")) {
     b.setAttribute("aria-pressed", String(b.dataset.lang === UI_LANG));
     if (b.dataset.lang === "grc" && !GRC_READY) b.remove();  // (not yet: i18n.js)
   }
+  // Single delegated click handler for all Aa menu controls.
   sizeMenu.addEventListener("click", (e) => {
-    const choice = e.target.closest(".lang-choice");
-    if (!choice || choice.dataset.lang === UI_LANG) return;
-    try { localStorage.setItem("uiLang", choice.dataset.lang); } catch {}
-    location.reload();
+    const accentBtn = e.target.closest(".accent-choice");
+    if (accentBtn) {
+      const accent = accentBtn.dataset.accent;
+      if (accent === "amber") delete document.documentElement.dataset.accent;
+      else document.documentElement.dataset.accent = accent;
+      try { localStorage.setItem("accent", accent); } catch {}
+      showAccent();
+      showTheme();  // (the status bar: purple and blue have their own dark background)
+      return;
+    }
+    const themeBtn = e.target.closest(".theme-choice");
+    if (themeBtn) {
+      const mode = themeBtn.dataset.theme;
+      if (mode === "auto") delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = mode;
+      try { localStorage.setItem("theme", mode); } catch {}
+      showTheme();
+      return;
+    }
+    const step = e.target.closest(".size-step");
+    if (step) {
+      const row = step.closest(".size-row");
+      const i = SIZES.indexOf(sizeOf(row)) + Number(step.dataset.step);
+      const v = SIZES[Math.min(Math.max(i, 0), SIZES.length - 1)];
+      document.documentElement.style.setProperty(row.dataset.prop, v);
+      try { localStorage.setItem(row.dataset.key, String(v)); } catch {}
+      showSizes();
+      document.dispatchEvent(new Event("sizechange"));
+      return;
+    }
+    const lettersBtn = e.target.closest(".letters-choice");
+    if (lettersBtn) {
+      const letters = lettersBtn.dataset.letters;
+      if (letters === "book") delete document.documentElement.dataset.letters;
+      else document.documentElement.dataset.letters = letters;
+      try { letters === "book" ? localStorage.removeItem("letters") : localStorage.setItem("letters", letters); } catch {}
+      showLetters();
+      document.dispatchEvent(new Event("letterschange"));
+      document.dispatchEvent(new Event("sizechange"));
+      return;
+    }
+    const langBtn = e.target.closest(".lang-choice");
+    if (langBtn && langBtn.dataset.lang !== UI_LANG) {
+      try { localStorage.setItem("uiLang", langBtn.dataset.lang); } catch {}
+      location.reload();
+    }
   });
   function closeSizes() {
     if (sizeMenu.hidden) return;

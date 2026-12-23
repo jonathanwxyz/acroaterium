@@ -24,15 +24,17 @@ MODEL = "mms"
 
 def pauses(recording):
     """[(start, end)] of silences of 0.15 s or more in the recording."""
-    path = RECORDINGS / recording  # e.g. Iliad/iliad01.m4a
+    path = (RECORDINGS / recording).resolve()  # e.g. Iliad/iliad01.m4a
+    if not path.is_relative_to(RECORDINGS.resolve()) or not path.is_file():
+        raise ValueError(f"invalid recording path: {recording!r}")
     cache = path.parent / "cache" / f"{path.name}.silences.txt"
     if not cache.exists():
-        out = subprocess.run(
+        res = subprocess.run(
             ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path),
              "-af", "silencedetect=noise=-35dB:d=0.15", "-f", "null", "-"],
-            capture_output=True, text=True).stderr
-        cache.parent.mkdir(exist_ok=True)
-        cache.write_text("\n".join(re.findall(r"silence_(?:start|end): [0-9.]+", out)))
+            capture_output=True, text=True, check=True)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text("\n".join(re.findall(r"silence_(?:start|end): [0-9.]+", res.stderr)))
     spans, start = [], None
     for kind, value in re.findall(r"silence_(start|end): ([0-9.]+)", cache.read_text()):
         if kind == "start":
@@ -61,7 +63,7 @@ def main():
         sil = pauses(rec[0])
         ends = [e for _, e in sil]
         at_pause = sum(1 for _, a, _, _ in rows if any(s - 0.05 <= a <= e + 0.25 for s, e in sil))
-        off = statistics.median(min(abs(a - e) for e in ends) for _, a, _, _ in rows)
+        off = statistics.median(min(abs(a - e) for e in ends) for _, a, _, _ in rows) if ends else float("nan")
         title = next(((e - a) for line, a, e, _ in rows if line == 0), None)
         short = [line for line, a, _, b in rows if b - a < 1.0]
         print(f"{book:4}  {rec[0]:14} {len(rows):6}  {at_pause / len(rows):7.1%}  {off:9.2f}s  "
