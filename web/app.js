@@ -2535,7 +2535,7 @@ async function openCard(w) {
 const cardFloats = window.matchMedia?.("(max-width: 75.99rem)");
 // (The card is the first thing to give way as the screen narrows, before the σχόλια's column
 // and a paraphrase beside the text: with either showing it needs a wider screen for the margin.)
-const cardBesideScholia = window.matchMedia?.("(min-width: 90rem)");
+const cardBesideScholia = window.matchMedia?.("(min-width: 96rem)");
 const cardBesidePara = window.matchMedia?.("(min-width: 118rem)");
 const cardInPage = () => {
   const b = document.body.classList;

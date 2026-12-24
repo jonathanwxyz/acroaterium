@@ -661,7 +661,7 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 /* As the screen narrows from the full layout (the σχόλια at the left, the text, a paraphrase
    beside it, a word's card at the right), one thing gives way at a time (app.js has the same
    widths): first the card, to its word's line (below 118rem with a paraphrase beside the
-   text, 90rem with the σχόλια alone, 76rem with neither); then the σχόλια's column, to a
+   text, 96rem with the σχόλια alone, 76rem with neither); then the σχόλια's column, to a
    popup (76rem); last the paraphrase, to under its lines (56rem). */
 /* Wide screens: card in the right-hand margin beside the text column (which stays put),
    centred vertically in the space above the player. */
@@ -778,18 +778,24 @@ main > #card:not(.loose) {
 
 /* Wide screens: in the left-hand margin, like the scholia around the text of a manuscript. */
 @media (min-width: 76rem) {
-  body { --scholia-w: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem); }
+  /* With the text alone, the text goes to the right and the column has the room (in focused
+     mode, clear of the buttons at the text's left too); centred only where that clears it. */
+  body { --scholia-w: clamp(27rem, calc(100vw - 48.25rem), 32rem); --beside-scholia: calc(var(--scholia-w) + 2.25rem); }
+  body.focused { --beside-scholia: calc(var(--scholia-w) + 4rem); }
+  /* A paraphrase beside the text needs the width more: a narrower column. */
+  body.para-beside:not(.focused) { --scholia-w: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem); }
   #scholia {
     top: 4.25rem;
     bottom: 8rem;
     left: 1.25rem;
     width: var(--scholia-w);
   }
-  /* The text centred where that clears the column, else moved over for it (in focused mode,
-     for the buttons at the text's left too). */
-  body.show-scholia main { margin-left: max(calc((100vw - 44rem) / 2), calc(var(--scholia-w) + 2.25rem)); }
-  body.show-scholia.focused main { margin-left: max(calc((100vw - 44rem) / 2), calc(var(--scholia-w) + 4rem)); }
-  body.show-scholia.para-beside:not(.focused) main { margin-left: max(calc((100vw - 66rem) / 2), calc(var(--scholia-w) + 2.25rem)); }
+  body.show-scholia main { margin-left: max(calc((100vw - 44rem) / 2), var(--beside-scholia)); }
+  body.show-scholia.para-beside:not(.focused) main { margin-left: max(calc((100vw - 66rem) / 2), var(--beside-scholia)); }
+  /* (a word's card in what's left at the right, from 96rem) */
+  body.show-scholia:is(:not(.para-beside), .focused) > #card:not(.loose) {
+    width: clamp(14rem, calc(100vw - 45.5rem - max((100vw - 44rem) / 2, var(--beside-scholia))), 22rem);
+  }
 }
 /* Narrower (no room for a column): no toggle; a button on each verse with scholia opens
    them in a popup. */
