@@ -1364,7 +1364,7 @@ function noteTrees(sources) {
 
 // Screens too narrow for the scholia column use the per-verse buttons and a popup instead
 // of the toggle (the breakpoint matches style.css).
-const scholiaPopupMode = window.matchMedia?.("(max-width: 89.99rem)");
+const scholiaPopupMode = window.matchMedia?.("(max-width: 75.99rem)");
 const popupMode = () => !!scholiaPopupMode?.matches;
 
 let notedRow = null;  // without a recording: the row the notes are on, marked in the text
@@ -2533,10 +2533,16 @@ async function openCard(w) {
 // it grows upward, away from the text, rather than jumping. Wide screens keep it in the
 // right-hand margin (CSS).
 const cardFloats = window.matchMedia?.("(max-width: 75.99rem)");
-// (a paraphrase beside the text takes the margin, but on the widest: as style.css)
-const cardMargin = window.matchMedia?.("(min-width: 118rem)");
-const cardInPage = () => cardFloats?.matches
-  || (document.body.classList.contains("para-beside") && !focusedMode() && !cardMargin?.matches);
+// (The card is the first thing to give way as the screen narrows, before the σχόλια's column
+// and a paraphrase beside the text: with either showing it needs a wider screen for the margin.)
+const cardBesideScholia = window.matchMedia?.("(min-width: 90rem)");
+const cardBesidePara = window.matchMedia?.("(min-width: 118rem)");
+const cardInPage = () => {
+  const b = document.body.classList;
+  return !!(cardFloats?.matches
+    || (b.contains("show-scholia") && !cardBesideScholia?.matches)
+    || (b.contains("para-beside") && !focusedMode() && !cardBesidePara?.matches));
+};
 const CARD_GAP = 8;    // px between the card and the bars and edges
 const CARD_SPACE = 20; // px between the card and the word's line
 let cardHost = null;   // the verse (or paragraph) the card is in
@@ -2684,7 +2690,15 @@ new ResizeObserver(() => { if (cardHost) placeCard(); }).observe(list);
 // (Inside the verse, its clicks are its own: not a tap on the verse, which would seek.)
 card.addEventListener("click", (e) => e.stopPropagation());
 window.addEventListener("resize", () => placeCard({ again: true }));
-cardFloats?.addEventListener?.("change", () => placeCard({ again: true }));
+// An open card moves between the margin and its word as what decides it changes: the width, or
+// the σχόλια, a paraphrase or focused mode turned on or off (classes on the body).
+let cardWasInPage = cardInPage();
+function cardMoves() {
+  if (cardWasInPage === (cardWasInPage = cardInPage())) return;
+  placeCard({ again: true });
+}
+for (const mq of [cardFloats, cardBesideScholia, cardBesidePara]) mq?.addEventListener?.("change", cardMoves);
+new MutationObserver(cardMoves).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 function closeCard(keepSuda = false) {
   selected?.classList.remove("selected");

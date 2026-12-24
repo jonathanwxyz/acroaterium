@@ -543,18 +543,6 @@ body.para-beside:not(.focused) #verses > .para-paragraph {
 }
 body.para-beside:not(.focused) #verses > :is(.verse:not(.title), .trans) { margin-right: calc(44% + 1rem); }
 body.para-beside:not(.focused) #verses > .verse:not(.title) { margin-bottom: 0.35rem; }
-/* (The σχόλια's column at the left: the text moved over for it.) */
-@media (min-width: 90rem) {
-  body.para-beside.show-scholia:not(.focused) main {
-    margin-left: max(calc((100vw - 66rem) / 2), calc(clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem) + 2.25rem));
-  }
-}
-/* (A word's card: no room in the margin but on the widest screens, so by its line.) */
-@media (min-width: 76rem) and (max-width: 117.99rem) {
-  body.para-beside:not(.focused) #card:not(.loose) {
-    position: absolute; right: auto; transform: none; width: min(22rem, calc(100vw - 16px)); animation: card-in 140ms ease-out;
-  }
-}
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
 .para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
 .para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);
@@ -670,6 +658,11 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 :is(#card, #suda-card) .label { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 0.06em;
                text-transform: uppercase; color: var(--muted); margin-right: 0.35rem; }
 
+/* As the screen narrows from the full layout (the σχόλια at the left, the text, a paraphrase
+   beside it, a word's card at the right), one thing gives way at a time (app.js has the same
+   widths): first the card, to its word's line (below 118rem with a paraphrase beside the
+   text, 90rem with the σχόλια alone, 76rem with neither); then the σχόλια's column, to a
+   popup (76rem); last the paraphrase, to under its lines (56rem). */
 /* Wide screens: card in the right-hand margin beside the text column (which stays put),
    centred vertically in the space above the player. */
 @media (min-width: 76rem) {
@@ -685,6 +678,10 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 @media (max-width: 75.99rem) {
   /* In the page by the verse it belongs to (placeCard), scrolling with it; under the bars (4). */
   :is(#card, #suda-card) { position: absolute; width: min(22rem, calc(100vw - 16px)); animation: card-in 140ms ease-out; }
+}
+/* The same wherever else the margin has no room for it: app.js puts it in the page (main). */
+main > #card:not(.loose) {
+  position: absolute; right: auto; transform: none; width: min(22rem, calc(100vw - 16px)); animation: card-in 140ms ease-out;
 }
 @keyframes card-in { from { opacity: 0; transform: translateY(4px); } }
 
@@ -780,18 +777,24 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 }
 
 /* Wide screens: in the left-hand margin, like the scholia around the text of a manuscript. */
-@media (min-width: 90rem) {
+@media (min-width: 76rem) {
+  body { --scholia-w: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem); }
   #scholia {
     top: 4.25rem;
     bottom: 8rem;
     left: 1.25rem;
-    width: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem);
+    width: var(--scholia-w);
   }
+  /* The text centred where that clears the column, else moved over for it (in focused mode,
+     for the buttons at the text's left too). */
+  body.show-scholia main { margin-left: max(calc((100vw - 44rem) / 2), calc(var(--scholia-w) + 2.25rem)); }
+  body.show-scholia.focused main { margin-left: max(calc((100vw - 44rem) / 2), calc(var(--scholia-w) + 4rem)); }
+  body.show-scholia.para-beside:not(.focused) main { margin-left: max(calc((100vw - 66rem) / 2), calc(var(--scholia-w) + 2.25rem)); }
 }
 /* Narrower (no room for a column): no toggle; a button on each verse with scholia opens
    them in a popup. */
 .sch-btn { display: none; }
-@media (max-width: 89.99rem) {
+@media (max-width: 75.99rem) {
   .toggle:has(#show-scholia) { display: none; }
   .verse:has(.sch-btn) { padding-right: 2.1rem; }
   .sch-btn {
