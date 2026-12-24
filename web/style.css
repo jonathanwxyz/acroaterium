@@ -699,6 +699,7 @@ main > #card:not(.loose) {
   line-height: 1.5;
 }
 #scholia[hidden] { display: none; }
+#scholia.leaving { pointer-events: none; }  /* (sliding out: app.js, switchScholia) */
 .sch-head {
   display: flex;
   align-items: baseline;

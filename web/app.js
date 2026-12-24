@@ -1435,6 +1435,7 @@ function openScholiaPopup(key) {
   if (heldBy) { clearHold(); update(); }
   else if (!audio.paused) audio.pause();
   closeCard();
+  endSlides();
   document.body.classList.add("scholia-popup");
   scholiaPanel.hidden = false;
   loadScholia(key);
@@ -1447,14 +1448,55 @@ function closeScholia() {
   if (document.body.classList.contains("scholia-popup")) {
     document.body.classList.remove("scholia-popup");
     applyScholia();
-  } else {
-    keepView();
-    showScholia.checked = false;
-    applyScholia();
+  } else switchScholia(false);
+}
+
+// The column turned on or off by hand: the text slides over to its new place as the column
+// slides in from the left, or out. Laid out in one go (the text's lines aren't broken again
+// at every frame): only moved, from where it was. Turned again halfway, it goes on from there.
+const mainBox = list.parentElement;
+let scholiaSlides = [];  // the animations under way
+function endSlides() {
+  for (const a of scholiaSlides) a.cancel();
+  scholiaSlides = [];
+  scholiaPanel.classList.remove("leaving");
+}
+function switchScholia(on) {
+  if (!on && selected && scholiaPanel.contains(selected)) closeCard(true);
+  const moves = typeof Element.prototype.animate === "function"
+    && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const left = mainBox.getBoundingClientRect().left;
+  const { opacity, transform } = getComputedStyle(scholiaPanel);
+  const away = { opacity: 0, transform: "translateX(-2rem)" }, there = { opacity: 1, transform: "none" };
+  const from = scholiaSlides.length ? { opacity, transform } : on ? away : there;
+  keepView();
+  showScholia.checked = on;
+  applyScholia();
+  if (!moves) return;
+  if (!on) {  // (seen until it's gone)
+    scholiaPanel.hidden = false;
+    scholiaPanel.classList.add("leaving");
   }
+  // (once an open card has been put in its new place, cardMoves: it's measured unmoved)
+  queueMicrotask(() => {
+    if (showScholia.checked !== on || scholiaSlides.length) return;
+    const timing = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+    const dx = left - mainBox.getBoundingClientRect().left;
+    const panel = scholiaPanel.animate([from, on ? there : away], { ...timing, fill: "forwards" });
+    scholiaSlides = [panel];
+    // (moved, the text is a layer of its own: above the column, for a card in it, as at rest)
+    if (Math.abs(dx) >= 1) {
+      scholiaSlides.push(mainBox.animate([{ transform: `translateX(${dx}px)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], timing));
+    }
+    panel.onfinish = () => {
+      endSlides();
+      if (!on) scholiaPanel.hidden = true;
+    };
+  });
 }
 
 function applyScholia() {
+  endSlides();
   const panel = hasScholia && showScholia.checked && !popupMode();
   if (panel) document.body.classList.remove("scholia-popup");
   document.body.classList.toggle("show-scholia", panel);
@@ -1467,7 +1509,7 @@ function applyScholia() {
   }
 }
 try { showScholia.checked = localStorage.getItem("showScholia") === "1"; } catch {}
-showScholia.addEventListener("change", () => { keepView(); applyScholia(); });
+showScholia.addEventListener("change", () => switchScholia(showScholia.checked));
 scholiaPopupMode?.addEventListener?.("change", applyScholia);
 document.getElementById("scholia-close").addEventListener("click", closeScholia);
 // A tap outside the popup closes it (and does nothing else, e.g. doesn't seek); with a card
@@ -3218,7 +3260,7 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.key === "s" || e.key === "S") && hasScholia) {
     if (document.body.classList.contains("scholia-popup")) closeScholia();
     else if (popupMode()) { if (focusIdx >= 0 && verses[focusIdx].scholia) openScholiaPopup(noteKey(rowOf(verses[focusIdx]))); }
-    else { keepView(); showScholia.checked = !showScholia.checked; applyScholia(); }
+    else switchScholia(!showScholia.checked);
   }
 });
 
