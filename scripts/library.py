@@ -86,6 +86,9 @@ plus where to find them, and "notes_credit" (a line under the panel):
   scholia     "work": First1KGreek scholia (tlg5026.tlgNNN) set out a book at a time,
               each scholion a paragraph opening with its line number ("5. lemma] …") or
               continuing the line before; the books' hypotheses go with line 1
+  passages    "file": a commentary under library/, as JSON: [[division, first ref, last ref,
+              comment], ...], a comment opening "lemma] …" having its lemma set apart
+library.py --notes SLUG puts a text's notes in again by themselves, in the library as built.
 
 The Iliad ("reader": "iliad") is built separately, in data/iliad.sqlite (see
 data/README.md), and copied in here as a text like the others (iliad_into_library): its
@@ -2393,6 +2396,9 @@ def build_notes(slug, specs, segments, form):
         elif spec["type"] == "thayer":
             items = ((b, a, z, json.dumps(parts, ensure_ascii=False), "".join(t for _, t in parts))
                      for b, a, z, parts in thayer_notes(spec))
+        elif spec["type"] == "passages":
+            items = [(b, str(a), str(z), None, text) for b, a, z, text in
+                     json.loads((ROOT / "library" / spec["file"]).read_text(encoding="utf-8"))]
         else:
             sys.exit(f"{slug}: unknown notes type {spec['type']!r}")
         count = 0
@@ -2608,14 +2614,39 @@ def lemma_index(con):
 
 # ---------------------------------------------------------------- build
 
+def renew_notes(cat, slug):
+    """Put one text's notes into the library again, from the catalogue; everything else stays."""
+    t = next((t for t in cat["texts"] if t["slug"] == slug), None)
+    if not t or not t.get("notes"):
+        sys.exit(f"{slug}: no notes in the catalogue")
+    con = sqlite3.connect(DB)
+    found = con.execute("SELECT form FROM texts WHERE slug = ?", (slug,)).fetchone()
+    if not found:
+        sys.exit(f"{slug}: not in the library")
+    segments = con.execute("SELECT div, seq, ref, content FROM segments WHERE text = ? ORDER BY div, seq", (slug,)).fetchall()
+    perseus_members([n["file"] for n in t["notes"] if n["type"] == "perseus"])
+    sources, rows = build_notes(slug, t["notes"], segments, found[0])
+    with con:  # (Monro's sections, put in by import_monro.py, stay)
+        own = [s[1] for s in sources]
+        for table, column in (("notes", "source"), ("note_sources", "id")):
+            con.executemany(f"DELETE FROM {table} WHERE text = ? AND {column} = ?", [(slug, i) for i in own])
+        con.executemany("INSERT INTO note_sources VALUES (?, ?, ?, ?, ?, ?)", sources)
+        con.executemany("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        con.execute("UPDATE texts SET notes_credit = ? WHERE slug = ?", (t.get("notes_credit"), slug))
+    con.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--catalogue", type=Path, default=ROOT / "library" / "catalogue.json")
     ap.add_argument("-v", action="store_true", help="report each book")
+    ap.add_argument("--notes", metavar="SLUG", help="only put this text's notes in again")
     args = ap.parse_args()
     if not args.catalogue.exists():
         sys.exit(f"no catalogue at {args.catalogue}: copy library/catalogue.example.json there and edit it")
     cat = json.loads(args.catalogue.read_text(encoding="utf-8"))
+    if args.notes:
+        return renew_notes(cat, args.notes)
     categories = cat.get("categories", [])
 
     perseus_members([n["file"] for t in cat["texts"] for n in t.get("notes", []) if n["type"] == "perseus"])
