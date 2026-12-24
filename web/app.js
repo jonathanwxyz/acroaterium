@@ -1170,7 +1170,7 @@ paraMenu.addEventListener("click", (e) => {
   const view = e.target.closest("li")?.dataset.view;
   if (!view) return;
   closeParaMenu();
-  keepView();
+  keepViewGliding();
   paraView = view;
   store.set("paraView", view);
   nameParaView();
@@ -1229,8 +1229,82 @@ for (const box of [showParaphrase, showPsellos, showDoukas, showModern, showLati
 // hidden) is put back where it was, before the change is drawn.
 const COMPANIONS = [showMain, showParaphrase, showPsellos, showDoukas, showModern, showLatin, showTranslation];
 document.querySelector(".controls").addEventListener("change", (e) => {
-  if (COMPANIONS.includes(e.target)) keepView();
+  if (COMPANIONS.includes(e.target)) keepViewGliding();
 }, true);
+
+// And where the paraphrase goes beside the text, or from there, the page moves over to its new
+// layout: the lines about the screen slide from where they were, the paraphrase fades in at the
+// right or out (a copy of it, as it's gone from the page), and the σχόλια's column takes its new
+// width. Any other change is made at once.
+const SLIDE = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+const canSlide = () => typeof Element.prototype.animate === "function"
+  && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const besideNow = () => document.body.classList.contains("para-beside");
+const PARA_ROWS = ".para-passage, .para-paragraph";
+let glides = [], ghosts = [];  // the animations under way, the copies fading out
+let glidePending = false;
+function endGlide() {
+  for (const a of glides) a.cancel();
+  for (const g of ghosts) g.remove();
+  glides = [];
+  ghosts = [];
+}
+// The rows on the screen or near it, as they stand: row -> its box.
+function rowsNear() {
+  const rows = new Map();
+  for (const li of list.children) {
+    const r = li.getBoundingClientRect();
+    if (r.height && r.bottom > -innerHeight && r.top < 2 * innerHeight) rows.set(li, r);
+  }
+  return rows;
+}
+const inView = (r) => !!r && r.bottom > 0 && r.top < innerHeight;
+function ghostOf(li, r) {
+  const g = li.cloneNode(true), was = getComputedStyle(li);
+  for (const k of ["fontFamily", "fontSize", "fontStyle", "lineHeight", "color", "padding", "borderLeft"]) g.style[k] = was[k];
+  Object.assign(g.style, { position: "fixed", zIndex: 1, margin: 0, boxSizing: "border-box", listStyle: "none", display: "block",
+    pointerEvents: "none", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  g.setAttribute("aria-hidden", "true");
+  return g;
+}
+function keepViewGliding() {
+  if (glidePending) return;  // (a view chosen on the menu turns its toggle on too: one change)
+  if (focusedMode() || !canSlide()) return keepView();
+  const beside = besideNow(), before = rowsNear(), width = scholiaPanel.offsetWidth, host = cardHost;
+  const copies = new Map();
+  for (const [li, r] of before) if (li.matches(PARA_ROWS) && inView(r)) copies.set(li, ghostOf(li, r));
+  endGlide();  // (one under way: on from where it had come to)
+  keepView();
+  glidePending = true;
+  requestAnimationFrame(() => {  // (after keepView's: the view in its place, not yet drawn)
+    glidePending = false;
+    if (besideNow() === beside || focusedMode()) return;
+    placeCard();
+    const after = rowsNear();
+    const run = (el, frames, more) => { const a = el.animate(frames, { ...SLIDE, ...more }); glides.push(a); return a; };
+    const shift = (li) => {
+      const a = before.get(li), b = after.get(li);
+      return a && b ? `translate(${a.left - b.left}px, ${a.top - b.top}px)` : null;
+    };
+    for (const [li, r] of after) {
+      if (!inView(r) && !inView(before.get(li))) continue;
+      if (li.matches(PARA_ROWS)) run(li, [{ opacity: 0, transform: besideNow() ? "translateX(2rem)" : "none" }, { opacity: 1, transform: "none" }]);
+      else if (shift(li)) run(li, [{ transform: shift(li) }, { transform: "none" }]);
+    }
+    for (const [, g] of copies) {
+      document.body.append(g);
+      ghosts.push(g);
+      run(g, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: beside ? "translateX(2rem)" : "none" }], { fill: "forwards" });
+    }
+    // (an open card goes with its line)
+    if (cardHost && cardHost === host && shift(host)) run(card, [{ transform: shift(host) }, { transform: "none" }]);
+    if (width && scholiaPanel.offsetWidth !== width && document.body.classList.contains("show-scholia")) {
+      run(scholiaPanel, [{ width: `${width}px` }, { width: `${scholiaPanel.offsetWidth}px` }]);
+    }
+    const now = glides;
+    Promise.all(now.map((a) => a.finished)).then(() => { if (glides === now) { endGlide(); placeCard(); } }, () => {});
+  });
+}
 function keepView() {
   if (focusedMode()) return;
   const was = placeAtMiddle();
@@ -1463,8 +1537,7 @@ function endSlides() {
 }
 function switchScholia(on) {
   if (!on && selected && scholiaPanel.contains(selected)) closeCard(true);
-  const moves = typeof Element.prototype.animate === "function"
-    && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const moves = canSlide();
   const left = mainBox.getBoundingClientRect().left;
   const { opacity, transform } = getComputedStyle(scholiaPanel);
   const away = { opacity: 0, transform: "translateX(-2rem)" }, there = { opacity: 1, transform: "none" };
@@ -1480,13 +1553,12 @@ function switchScholia(on) {
   // (once an open card has been put in its new place, cardMoves: it's measured unmoved)
   queueMicrotask(() => {
     if (showScholia.checked !== on || scholiaSlides.length) return;
-    const timing = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
     const dx = left - mainBox.getBoundingClientRect().left;
-    const panel = scholiaPanel.animate([from, on ? there : away], { ...timing, fill: "forwards" });
+    const panel = scholiaPanel.animate([from, on ? there : away], { ...SLIDE, fill: "forwards" });
     scholiaSlides = [panel];
     // (moved, the text is a layer of its own: above the column, for a card in it, as at rest)
     if (Math.abs(dx) >= 1) {
-      scholiaSlides.push(mainBox.animate([{ transform: `translateX(${dx}px)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], timing));
+      scholiaSlides.push(mainBox.animate([{ transform: `translateX(${dx}px)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], SLIDE));
     }
     panel.onfinish = () => {
       endSlides();
@@ -2729,7 +2801,7 @@ function closeSudaCard() {
 }
 
 // (Placed again as the list changes size about it: rows drawn for the first time, a font come.)
-new ResizeObserver(() => { if (cardHost) placeCard(); }).observe(list);
+new ResizeObserver(() => { if (cardHost && !glides.length) placeCard(); }).observe(list);
 // (Inside the verse, its clicks are its own: not a tap on the verse, which would seek.)
 card.addEventListener("click", (e) => e.stopPropagation());
 window.addEventListener("resize", () => placeCard({ again: true }));
