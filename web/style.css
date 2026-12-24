@@ -534,14 +534,14 @@ body.para-beside:not(.focused) #verses > .para-gap { display: block; clear: both
 body.para-beside:not(.focused) #verses > .para-paragraph {
   float: right;
   clear: right;
-  width: 44%;
+  width: var(--para-w, 44%);
   box-sizing: border-box;
   margin: 0 0 0.6rem;
   padding: 0.25rem 0 0 1.2rem;
   border-left: 1px solid var(--rule);
   content-visibility: visible;  /* (its height sets where the next lines begin) */
 }
-body.para-beside:not(.focused) #verses > :is(.verse:not(.title), .trans) { margin-right: calc(44% + 1rem); }
+body.para-beside:not(.focused) #verses > :is(.verse:not(.title), .trans) { margin-right: calc(var(--para-w, 44%) + 1rem); }
 body.para-beside:not(.focused) #verses > .verse:not(.title) { margin-bottom: 0.35rem; }
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
 .para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
@@ -749,9 +749,11 @@ main > #card:not(.loose) {
   font-size: 16.5px;
   font-weight: 700;
   color: var(--current-bar);
+  flex: none;  /* (an author's name whole: a long title wraps beside it) */
   min-width: 1.1em;
 }
 :is(.sch-tree, .sch-src) > summary .count {
+  flex: none;
   margin-left: auto;
   font-size: 11.5px;
   padding: 0 0.45rem;
@@ -782,8 +784,8 @@ main > #card:not(.loose) {
      mode, clear of the buttons at the text's left too); centred only where that clears it. */
   body { --scholia-w: clamp(27rem, calc(100vw - 48.25rem), 32rem); --beside-scholia: calc(var(--scholia-w) + 2.25rem); }
   body.focused { --beside-scholia: calc(var(--scholia-w) + 4rem); }
-  /* A paraphrase beside the text needs the width more: a narrower column. */
-  body.para-beside:not(.focused) { --scholia-w: clamp(16rem, calc((100vw - 44rem) / 2 - 5rem), 26rem); }
+  /* With a paraphrase beside the text, a narrower column. */
+  body.para-beside:not(.focused) { --scholia-w: clamp(21rem, calc(100vw - 66.25rem), 26rem); }
   #scholia {
     top: 4.25rem;
     bottom: 8rem;
@@ -792,6 +794,9 @@ main > #card:not(.loose) {
   }
   body.show-scholia main { margin-left: max(calc((100vw - 44rem) / 2), var(--beside-scholia)); }
   body.show-scholia.para-beside:not(.focused) main { margin-left: max(calc((100vw - 66rem) / 2), var(--beside-scholia)); }
+  /* (where they are close, the paraphrase gives up more of the width than the text, whose
+     lines would wrap) */
+  @media (max-width: 95.99rem) { body.show-scholia.para-beside { --para-w: 40%; } }
   /* (a word's card in what's left at the right, from 96rem) */
   body.show-scholia:is(:not(.para-beside), .focused) > #card:not(.loose) {
     width: clamp(14rem, calc(100vw - 45.5rem - max((100vw - 44rem) / 2, var(--beside-scholia))), 22rem);
