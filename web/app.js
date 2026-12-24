@@ -1362,8 +1362,8 @@ function noteTrees(sources) {
   return trees;
 }
 
-// Screens too narrow for the scholia column use the per-verse buttons and a popup instead
-// of the toggle (the breakpoint matches style.css).
+// Without the scholia column (its toggle off, or the screen too narrow for it: the breakpoint
+// matches style.css), a button on each verse opens its notes in a popup.
 const scholiaPopupMode = window.matchMedia?.("(max-width: 75.99rem)");
 const popupMode = () => !!scholiaPopupMode?.matches;
 
@@ -1430,7 +1430,7 @@ list.addEventListener("click", (e) => {
   showScholiaFor(noteKey(li));
 });
 
-// Popup (narrower screens): pauses the recording, as reading them takes a while.
+// Popup (the column not showing): pauses the recording, as reading them takes a while.
 function openScholiaPopup(key) {
   if (heldBy) { clearHold(); update(); }
   else if (!audio.paused) audio.pause();
@@ -1448,6 +1448,7 @@ function closeScholia() {
     document.body.classList.remove("scholia-popup");
     applyScholia();
   } else {
+    keepView();
     showScholia.checked = false;
     applyScholia();
   }
@@ -1455,7 +1456,7 @@ function closeScholia() {
 
 function applyScholia() {
   const panel = hasScholia && showScholia.checked && !popupMode();
-  if (!popupMode()) document.body.classList.remove("scholia-popup");
+  if (panel) document.body.classList.remove("scholia-popup");
   document.body.classList.toggle("show-scholia", panel);
   scholiaPanel.hidden = !panel && !document.body.classList.contains("scholia-popup");
   try { localStorage.setItem("showScholia", showScholia.checked ? "1" : "0"); } catch {}
@@ -1466,7 +1467,7 @@ function applyScholia() {
   }
 }
 try { showScholia.checked = localStorage.getItem("showScholia") === "1"; } catch {}
-showScholia.addEventListener("change", applyScholia);
+showScholia.addEventListener("change", () => { keepView(); applyScholia(); });
 scholiaPopupMode?.addEventListener?.("change", applyScholia);
 document.getElementById("scholia-close").addEventListener("click", closeScholia);
 // A tap outside the popup closes it (and does nothing else, e.g. doesn't seek); with a card
@@ -3217,7 +3218,7 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.key === "s" || e.key === "S") && hasScholia) {
     if (document.body.classList.contains("scholia-popup")) closeScholia();
     else if (popupMode()) { if (focusIdx >= 0 && verses[focusIdx].scholia) openScholiaPopup(noteKey(rowOf(verses[focusIdx]))); }
-    else { showScholia.checked = !showScholia.checked; applyScholia(); }
+    else { keepView(); showScholia.checked = !showScholia.checked; applyScholia(); }
   }
 });
 

@@ -797,50 +797,48 @@ main > #card:not(.loose) {
     width: clamp(14rem, calc(100vw - 45.5rem - max((100vw - 44rem) / 2, var(--beside-scholia))), 22rem);
   }
 }
-/* Narrower (no room for a column): no toggle; a button on each verse with scholia opens
-   them in a popup. */
+/* The column not showing (turned off, or no room for it, where its toggle goes too): a button
+   on each verse with scholia opens them in a popup. */
+@media (max-width: 75.99rem) { .toggle:has(#show-scholia) { display: none; } }
 .sch-btn { display: none; }
-@media (max-width: 75.99rem) {
-  .toggle:has(#show-scholia) { display: none; }
-  .verse:has(.sch-btn) { padding-right: 2.1rem; }
-  .sch-btn {
-    position: absolute;
-    right: 0.15rem;
-    top: 0.3rem;
-    display: grid;
-    place-items: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--muted);
-    opacity: 0.55;
-    cursor: pointer;
-  }
-  .verse.current .sch-btn { opacity: 1; color: var(--current-bar); }
-  @media (hover: hover) { .sch-btn:hover { opacity: 1; color: var(--current-bar); } }
-  /* The page behind the popup doesn't scroll, so only the popup has a scrollbar. */
-  html:has(body.scholia-popup) { overflow: hidden; }
-  body.scholia-popup::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 5;
-    background: rgba(0, 0, 0, 0.4);
-  }
-  body.scholia-popup #scholia {
-    z-index: 6;
-    top: 50%;
-    left: 50%;
-    width: min(40rem, calc(100vw - 32px));
-    /* A fixed height: it doesn't change size as one verse's notes give way to another's. */
-    height: min(70vh, 36rem);
-    height: min(70dvh, 36rem);
-    transform: translate(-50%, -50%);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
-  }
+:where(body:not(.show-scholia)) .verse:has(.sch-btn) { padding-right: 2.1rem; }
+:where(body:not(.show-scholia)) .sch-btn {
+  position: absolute;
+  right: 0.15rem;
+  top: 0.3rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: pointer;
+}
+:where(body:not(.show-scholia)) .verse.current .sch-btn { opacity: 1; color: var(--current-bar); }
+@media (hover: hover) { .sch-btn:hover { opacity: 1; color: var(--current-bar); } }
+/* The page behind the popup doesn't scroll, so only the popup has a scrollbar. */
+html:has(body.scholia-popup) { overflow: hidden; }
+body.scholia-popup::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: rgba(0, 0, 0, 0.4);
+}
+body.scholia-popup #scholia {
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  width: min(40rem, calc(100vw - 32px));
+  /* A fixed height: it doesn't change size as one verse's notes give way to another's. */
+  height: min(70vh, 36rem);
+  height: min(70dvh, 36rem);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
 }
 
 #gloss {
