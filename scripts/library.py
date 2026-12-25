@@ -62,6 +62,10 @@ Sources (downloads are cached in data/raw/library/):
               Greek, or E/, the English beside it), cited by its sections, the English a
               passage to a section; see thayer(). Its "translations": [{"type": "thayer",
               "lang": "en", "credit": ...}]
+  monastica   chapters ("chapters": [2, ...]) of a collection of the Sayings of the Desert Fathers
+              on Lund University's Monastica ("work": GS-Guy, the systematic collection), each a
+              division numbered as in the edition, its title segment 0; cited by saying, a
+              saying (or a part the edition sets apart) per segment; see monastica()
 A text's "fixes" correct slips in its source: [{"ref": "17a", "find": "<as printed>",
 "replace": "<as it should read>"}] (the text at that section; it must match once).
 A text's "heading" is a title read before the text ("Πλάτωνος Ἀπολογία Σωκράτους"), or a list of lines
@@ -2095,6 +2099,53 @@ def thayer(src, verbose, title, passages_out):
     return "prose", "section", [(1, title)], segments
 
 
+MONASTICA = "https://monastica.ht.lu.se/"  # (its material CC BY-SA)
+
+
+def roman(n):
+    """n in Roman numerals: 14 -> XIV."""
+    out = ""
+    for value, letters in ((100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        out += letters * (n // value)
+        n %= value
+    return out
+
+
+def monastica(src, verbose):
+    """Chapters of a collection on Monastica, a page per saying (II.5; II.21:2 a part of one,
+    printed as a paragraph of its own; II.T the chapter's title)."""
+    work = src["work"]
+    tree = get(f"{MONASTICA}tree_expand.php?" + urllib.parse.urlencode({"id": work}), f"monastica_{safe(work)}.xml")
+    ids = [el.get("id").split(",", 1)[1] for el in ElementTree.fromstring(tree.encode()).iter("item")
+           if el.get("child") == "0" and "," in el.get("id")]
+    divisions, segments = [], []
+    for n in src["chapters"]:
+        seq = 0
+        for unit in (i for i in ids if i.startswith(roman(n) + ".")):
+            query = urllib.parse.urlencode({"root": "ed", "work": work, "psg": unit})
+            page = get(f"{MONASTICA}text_left.php?{query}", f"monastica_{safe(work)}_{safe(unit)}.html")
+            m = re.search(r"<div class='lang_gre'[^>]*>(.*?)</div>", page, re.S)
+            text = re.sub(r"<span title='[^']*' class='segment'>.*?</span>", " ", m[1] if m else "", flags=re.S)
+            text = re.sub(r"(<span[^>]*class='supplied'[^>]*>)\{(.*?)\}", r"\1⟨\2⟩", text)  # (the editor's supplements)
+            text = html.unescape(re.sub(r"<[^>]+>", "", text))
+            text = re.sub(r"(?<=[^\s—])—(?=[^\s—])", " — ", text)  # (a dash between two words: spaced)
+            text = unicodedata.normalize("NFC", re.sub(r"\s+", " ", text).strip())
+            if not text:
+                sys.exit(f"monastica: no Greek for {work} {unit}")
+            ref = unit.split(".", 1)[1].split(":")[0]
+            if ref == "T":
+                segments.append((n, 0, "", text, None, 1))
+            else:
+                seq += 1
+                segments.append((n, seq, ref, text, None, 1))
+        if not seq:
+            sys.exit(f"monastica: no chapter {n} in {work}")
+        divisions.append((n, None))
+        if verbose:
+            print(f"  chapter {n}: {seq} segments, to saying {segments[-1][2]}")
+    return "prose", "section", divisions, segments
+
+
 def thayer_notes(spec):
     """(div, ref_from, ref_to, parts) for the editor's notes on a LacusCurtius page ("page":
     the whole path, H/ or E/), each on the section it's referred to from."""
@@ -2700,6 +2751,8 @@ def main():
                 found = []
                 form, cite, divs, segs = thayer(src, args.v, t["title"], found)
                 rows_tp += [(t["slug"], *r) for r in found]
+            elif src["type"] == "monastica":
+                form, cite, divs, segs = monastica(src, args.v)
             else:
                 sys.exit(f"{t['slug']}: unknown source type {src['type']!r}")
         for fix in t.get("fixes", []):  # a slip in the source: {"ref": "17a", "find": ..., "replace": ...}
