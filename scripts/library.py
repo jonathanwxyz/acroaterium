@@ -2113,7 +2113,8 @@ def roman(n):
 
 def monastica(src, verbose):
     """Chapters of a collection on Monastica, a page per saying (II.5; II.21:2 a part of one,
-    printed as a paragraph of its own; II.T the chapter's title)."""
+    printed as a paragraph of its own; II.T the chapter's title). A saying the edition has
+    only in Latin is left out."""
     work = src["work"]
     tree = get(f"{MONASTICA}tree_expand.php?" + urllib.parse.urlencode({"id": work}), f"monastica_{safe(work)}.xml")
     ids = [el.get("id").split(",", 1)[1] for el in ElementTree.fromstring(tree.encode()).iter("item")
@@ -2140,8 +2141,9 @@ def monastica(src, verbose):
             if ref == "T":
                 segments.append((n, 0, "", text, None, 1))
             else:
-                seq += 1
-                segments.append((n, seq, ref, text, None, 1))
+                seq += 1  # (a passage left out keeps its number: parsings go by it)
+                if re.search(r"[\u0370-\u03ff\u1f00-\u1fff]", text):
+                    segments.append((n, seq, ref, text, None, 1))
         if not seq:
             sys.exit(f"monastica: no chapter {n} in {work}")
         divisions.append((n, None))
