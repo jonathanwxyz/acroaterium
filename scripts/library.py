@@ -88,6 +88,9 @@ plus where to find them, and "notes_credit" (a line under the panel):
               continuing the line before; the books' hypotheses go with line 1
   passages    "file": a commentary under library/, as JSON: [[division, first ref, last ref,
               comment], ...], a comment opening "lemma] …" having its lemma set apart
+  catena      "file": the same from several commentators, each a source of his own:
+              {"sources": [[id, siglum, name], ...], "notes": [[division, first ref, last
+              ref, source id, comment], ...]}
 library.py --notes SLUG puts a text's notes in again by themselves, in the library as built.
 
 The Iliad ("reader": "iliad") is built separately, in data/iliad.sqlite (see
@@ -2382,7 +2385,8 @@ def build_notes(slug, specs, segments, form):
         last[(div, ref)] = seq
     sources, rows, skipped = [], [], 0
     for sort, spec in enumerate(specs):
-        sources.append((slug, spec["id"], spec.get("siglum", spec["id"]), spec["name"], spec.get("lang"), sort))
+        if spec["type"] != "catena":
+            sources.append((slug, spec["id"], spec.get("siglum", spec["id"]), spec["name"], spec.get("lang"), sort))
         if spec["type"] == "perseus":
             items = ((b, a, z, json.dumps(parts, ensure_ascii=False), "".join(t for _, t in parts))
                      for b, a, z, parts in perseus_notes(spec))
@@ -2399,17 +2403,22 @@ def build_notes(slug, specs, segments, form):
         elif spec["type"] == "passages":
             items = [(b, str(a), str(z), None, text) for b, a, z, text in
                      json.loads((ROOT / "library" / spec["file"]).read_text(encoding="utf-8"))]
+        elif spec["type"] == "catena":
+            catena = json.loads((ROOT / "library" / spec["file"]).read_text(encoding="utf-8"))
+            sources += [(slug, i, siglum, name, spec.get("lang"), sort + n)
+                        for n, (i, siglum, name) in enumerate(catena["sources"])]
+            items = [(b, str(a), str(z), None, text, author) for b, a, z, author, text in catena["notes"]]
         else:
             sys.exit(f"{slug}: unknown notes type {spec['type']!r}")
         count = 0
-        for b, a, z, parts, body in items:
+        for b, a, z, parts, body, *author in items:
             if (b, a) not in first:
                 skipped += 1
                 continue
             z = z if (b, z) in last else a
-            rows.append((slug, b, first[(b, a)], last[(b, z)], spec["id"], len(rows), body, parts))
+            rows.append((slug, b, first[(b, a)], last[(b, z)], author[0] if author else spec["id"], len(rows), body, parts))
             count += 1
-        print(f"  notes: {spec['id']}: {count}")
+        print(f"  notes: {spec.get('id', spec['type'])}: {count}")
     if skipped:
         print(f"  notes: {skipped} on lines or sections not in this text, left out")
     return sources, rows
