@@ -91,6 +91,7 @@ plus where to find them, and "notes_credit" (a line under the panel):
   catena      "file": the same from several commentators, each a source of his own:
               {"sources": [[id, siglum, name], ...], "notes": [[division, first ref, last
               ref, source id, comment], ...]}
+              (names "A | C", "B | C" go together under a line "C")
 library.py --notes SLUG puts a text's notes in again by themselves, in the library as built.
 
 The Iliad ("reader": "iliad") is built separately, in data/iliad.sqlite (see

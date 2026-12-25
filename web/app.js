@@ -1376,13 +1376,17 @@ function renderScholia(data) {
   // A text with both: the Greek scholia and the English commentaries each folded under a
   // heading of its own, closed until opened (and then as last left).
   const trees = noteTrees(data.sources);
+  let collection = null;  // (a catena's commentators, "name | collection", under a line naming it)
   for (const src of data.sources) {
+    const [name, from = null] = src.name.split(" | ");
+    if (from && from !== collection) scholiaBody.append(el("p", "sch-from", from));
+    collection = from;
     const box = el("details", "sch-src");
     box.open = !scholiaFolded.has(src.id);
     box.dataset.src = src.id;
     box.lang = src.lang;
     const sum = el("summary");
-    sum.append(el("span", "siglum", src.siglum), src.name, el("span", "count", src.notes.length));
+    sum.append(el("span", "siglum", src.siglum), name, el("span", "count", src.notes.length));
     box.append(sum);
     // (the English commentaries refer to Monro's Homeric Grammar: links to its sections)
     const linked = src.lang === "en" ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;

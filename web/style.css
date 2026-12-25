@@ -726,6 +726,7 @@ main > #card:not(.loose) {
 }
 #scholia .note { color: var(--muted); font-style: italic; }
 .sch-src { margin-top: 0.4rem; }
+.sch-from { margin: 0.9rem 0 0; font-family: system-ui, sans-serif; font-size: 12px; color: var(--muted); }
 .sch-tree { margin-top: 0.5rem; }
 .sch-tree > .sch-src { margin-left: 0.9rem; }
 .sch-tree > summary { font-weight: 600; }
