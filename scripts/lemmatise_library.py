@@ -25,6 +25,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -38,6 +39,7 @@ sys.path.insert(0, str(LEMMATISATION))
 import paraphrases  # noqa: E402
 from lemeval.lemmatise import GreekLemmatiser, tokenise  # noqa: E402
 
+GREEK = re.compile(r"[\u0370-\u03ff\u1f00-\u1fff]")
 SENTENCE_END = {".", ";", "\u037e", "·", "\u0387", "!", "?"}
 KEEP = ("lemma", "headword", "definition", "pos", "morph", "confidence", "source", "alternatives", "homographs",
         "also_possible", "pos_options", "morph_options", "flags")
@@ -138,8 +140,8 @@ def main(argv=None):
             if not stale:
                 continue
             lem = lem or GreekLemmatiser(verbose=False)
-            wanted = {(seq, i) for seq, c in rows for i in range(len(c.split()))
-                      if seq in stale and (div, seq, i) not in gold}
+            wanted = {(seq, i) for seq, c in rows for i, w in enumerate(c.split())  # (Greek only: a saying left in Latin)
+                      if seq in stale and (div, seq, i) not in gold and GREEK.search(w)}
             result = lemmatise_division(lem, rows, wanted)
             for seq, c in rows:  # (a segment not stale: only its words in the sentences done again)
                 if seq in stale or seq in result:

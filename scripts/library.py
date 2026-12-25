@@ -2127,12 +2127,16 @@ def monastica(src, verbose):
             m = re.search(r"<div class='lang_gre'[^>]*>(.*?)</div>", page, re.S)
             text = re.sub(r"<span title='[^']*' class='segment'>.*?</span>", " ", m[1] if m else "", flags=re.S)
             text = re.sub(r"(<span[^>]*class='supplied'[^>]*>)\{(.*?)\}", r"\1⟨\2⟩", text)  # (the editor's supplements)
+            text = re.sub(r"<span[^>]*class='annot'[^>]*>.*?</span>", " ", text, flags=re.S)  # (Monastica's notes on the text)
             text = html.unescape(re.sub(r"<[^>]+>", "", text))
-            text = re.sub(r"(?<=[^\s—])—(?=[^\s—])", " — ", text)  # (a dash between two words: spaced)
+            text = re.sub(r"[᾿᾽](?=[ΑΕΗΙΟΥΩ])(.)", "\\1\u0313", text)  # (᾿Εγὼ: Ἐγὼ)
+            text = re.sub(r"(?<=\w)[᾿᾽ʼ΄'](?=\s)", "’", text)
+            text = re.sub(r"(?<=[^\s—])—(?=[^\s—])", " — ", text.replace("−", "—"))  # (a dash between two words: spaced)
+            text = re.sub(r"\s+(?=[.,·;](?:\s|$))", "", text)
             text = unicodedata.normalize("NFC", re.sub(r"\s+", " ", text).strip())
             if not text:
                 sys.exit(f"monastica: no Greek for {work} {unit}")
-            ref = unit.split(".", 1)[1].split(":")[0]
+            ref = re.split(r"[:^]", unit.split(".", 1)[1])[0]  # (105^106: one saying, two numbers)
             if ref == "T":
                 segments.append((n, 0, "", text, None, 1))
             else:
