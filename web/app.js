@@ -174,6 +174,7 @@ function render(data) {
     return p;
   }));
   hasScholia = has.has("scholia");
+  scholiaFirst = null;
   fillScholiaMenu(data.noteSources ?? []);
   document.querySelector(".sch-credit").textContent = data.notesCredit ?? "";
   // (The same recording, a chapter carried on in place: left playing as it is.)
@@ -1378,6 +1379,9 @@ const scholiaLine = document.getElementById("scholia-line");
 const scholiaCache = new Map();  // "from-to" -> response promise
 const scholiaLoaded = new Map(); // "from-to" -> response, once it has arrived
 let scholiaShown = null;         // "from-to" of the line(s) the panel shows
+let scholiaFirst = null;         // the first shown since the text was opened: not chosen by the reader
+// Said where there are no notes: before a passage is chosen (a title, or where the text opened), to choose one.
+const noNotes = (title = false) => tr(title || scholiaShown === scholiaFirst ? "Select a passage with commentary" : "No notes here.");
 let scholiaFolded = new Set();
 try { scholiaFolded = new Set(JSON.parse(localStorage.getItem("scholiaFolded")) ?? []); } catch {}
 
@@ -1385,8 +1389,9 @@ let scholiaHidden = new Set();   // the authors hidden, and the groups hidden wh
 try { scholiaHidden = new Set(JSON.parse(localStorage.getItem("scholiaHidden")) ?? []); } catch {}
 // A source's name, and the collection it's from ("name | collection": a catena's commentators).
 const sourceName = (src) => { const [name, from = null] = src.name.split(" | "); return [name, from]; };
-// Its group in the menu: a collection, or on Homer the scholia or the commentaries.
-const sourceGroup = (src) => (HOMER.has(TEXT) ? NOTE_TREES[src.lang] : sourceName(src)[1]) ?? null;
+// Its group, in the panel and its menu: a collection, or on Homer the scholia or the commentaries.
+const HOMER_NOTES = { grc: "Greek scholia", en: "English commentaries" };
+const sourceGroup = (src) => (HOMER.has(TEXT) ? HOMER_NOTES[src.lang] : sourceName(src)[1]) ?? null;
 const isHidden = (src) => scholiaHidden.has(src.id) || scholiaHidden.has(`group:${sourceGroup(src)}`);
 
 function fetchScholia(key) {
@@ -1404,15 +1409,12 @@ function renderScholia(data) {
   scholiaBody.replaceChildren();
   scholiaBody.scrollTop = 0;
   const sources = data.sources.filter((s) => !isHidden(s));
-  if (!sources.length) scholiaBody.append(el("p", "note", tr(data.sources.length ? "The notes here are hidden." : "No notes here.")));
-  // A text with both: the Greek scholia and the English commentaries each folded under a
-  // heading of its own, closed until opened (and then as last left).
-  const trees = noteTrees(sources);
-  let collection = null;  // (a catena's commentators, "name | collection", under a line naming it)
+  if (!sources.length) scholiaBody.append(el("p", "note", data.sources.length ? tr("The notes here are hidden.") : noNotes()));
+  let last = null;  // (a group's sources under a line naming it: a catena, on Homer the scholia or the commentaries)
   for (const src of sources) {
-    const [name, from] = sourceName(src);
-    if (from && from !== collection) scholiaBody.append(el("p", "sch-from", from));
-    collection = from;
+    const [name] = sourceName(src), group = sourceGroup(src);
+    if (group && group !== last) scholiaBody.append(el("p", "sch-from", tr(group)));
+    last = group;
     const box = el("details", "sch-src");
     box.open = !scholiaFolded.has(src.id);
     box.dataset.src = src.id;
@@ -1444,7 +1446,7 @@ function renderScholia(data) {
       box.open ? scholiaFolded.delete(src.id) : scholiaFolded.add(src.id);
       try { localStorage.setItem("scholiaFolded", JSON.stringify([...scholiaFolded])); } catch {}
     });
-    (trees?.[src.lang] ?? scholiaBody).append(box);
+    scholiaBody.append(box);
   }
 }
 
@@ -1517,30 +1519,6 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Enter" && scholiaMenu.contains(e.target)) { e.preventDefault(); e.target.click(); }
 }, true);
 
-let notesOpen = new Set();  // the languages whose tree is open
-try { notesOpen = new Set(JSON.parse(localStorage.getItem("notesOpen")) ?? []); } catch {}
-const NOTE_TREES = { grc: "Greek scholia", en: "English commentaries" };
-function noteTrees(sources) {
-  if (!HOMER.has(TEXT)) return null;
-  const trees = {};
-  for (const [lang, name] of Object.entries(NOTE_TREES)) {
-    const own = sources.filter((s) => s.lang === lang);
-    if (!own.length) continue;
-    const tree = trees[lang] = el("details", "sch-tree");
-    tree.open = notesOpen.has(lang);
-    const sum = el("summary", null, tr(name));
-    sum.append(el("span", "count", own.reduce((n, s) => n + s.notes.length, 0)));
-    tree.append(sum);
-    tree.addEventListener("toggle", (e) => {
-      if (e.target !== tree) return;
-      tree.open ? notesOpen.add(lang) : notesOpen.delete(lang);
-      try { localStorage.setItem("notesOpen", JSON.stringify([...notesOpen])); } catch {}
-    });
-    scholiaBody.append(tree);
-  }
-  return trees;
-}
-
 // Without the scholia column (its toggle off, or the screen too narrow for it: the breakpoint
 // matches style.css), a button on each verse opens its notes in a popup.
 const scholiaPopupMode = window.matchMedia?.("(max-width: 75.99rem)");
@@ -1550,12 +1528,13 @@ let notedRow = null;  // without a recording: the row the notes are on, marked i
 function loadScholia(key) {
   const id = `${key.from}-${key.to}`;
   scholiaShown = id;
+  scholiaFirst ??= id;
   notedRow?.classList.remove("noted");
   notedRow = DATA && !DATA.audio ? key.li : null;
   notedRow?.classList.add("noted");
   scholiaLine.textContent = key.label;
   if (!(key.to > 0)) {  // a title, read before the text
-    scholiaBody.replaceChildren(el("p", "note", tr("No notes here.")));
+    scholiaBody.replaceChildren(el("p", "note", noNotes(true)));
     return;
   }
   // Already here: shown at once. Otherwise grey lines until it comes, never the notes of
@@ -1684,6 +1663,10 @@ function applyScholia() {
     scholiaShown = null;
     if (focusIdx >= 0) showScholiaFor(noteKey(rowOf(verses[focusIdx])));
     else if (DATA && !DATA.audio) showScholiaFor(noteKey(readingRow() ?? list.querySelector("li.verse")));
+    if (scholiaShown == null) {  // (a recording not begun)
+      scholiaLine.textContent = "";
+      scholiaBody.replaceChildren(el("p", "note", noNotes(true)));
+    }
   }
 }
 try { showScholia.checked = localStorage.getItem("showScholia") === "1"; } catch {}
