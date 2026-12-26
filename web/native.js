@@ -23,6 +23,7 @@ window.nativeApp = (() => {
     let advancing = false;  // the player reported moving (playing, not waiting for data)
     let wantPlay = false;  // play() asked, not yet reported playing (a report meanwhile isn't a pause)
     let seeking = 0;  // seeks asked, not yet made
+    let preload = "metadata", unloaded = false;  // preload "none": src is loaded only once it's played, from where it was moved to
     const now = () => (advancing ? base + ((performance.now() - baseAt) / 1000) * rate : base);
     const clamp = (t) => (Number.isFinite(duration) ? Math.min(t, duration) : t);
 
@@ -54,6 +55,14 @@ window.nativeApp = (() => {
     }
     listen("state", report);
 
+    function load() {
+      const from = unloaded ? base : 0;
+      unloaded = false;
+      const meta = navigator.mediaSession?.metadata;
+      call("load", { url: src, ...(meta ? titles(meta) : {}) }).then(report).catch(() => fire("error"));
+      if (from) el.currentTime = from;
+    }
+
     const el = {
       addEventListener: (...a) => target.addEventListener(...a),
       removeEventListener: (...a) => target.removeEventListener(...a),
@@ -63,8 +72,13 @@ window.nativeApp = (() => {
         if (!resolved) { fire("error"); return; }
         src = resolved;
         duration = NaN; readyState = 0; ended = false;
-        const meta = navigator.mediaSession?.metadata;
-        call("load", { url: src, ...(meta ? titles(meta) : {}) }).then(report).catch(() => fire("error"));
+        unloaded = preload === "none";
+        if (unloaded) { base = 0; advancing = false; } else load();
+      },
+      get preload() { return preload; },
+      set preload(v) {
+        preload = v;
+        if (v !== "none" && unloaded) load();
       },
       get currentTime() { return clamp(now()); },
       set currentTime(t) {
@@ -72,6 +86,10 @@ window.nativeApp = (() => {
         if (!Number.isFinite(pos)) return;
         base = Math.max(0, pos); baseAt = performance.now();
         ended = false;
+        if (unloaded) {
+          queueMicrotask(() => { fire("seeked"); fire("timeupdate"); });
+          return;
+        }
         seeking++;
         fire("seeking");
         call("seek", { position: base }).catch(() => {}).finally(() => {
@@ -85,6 +103,7 @@ window.nativeApp = (() => {
       get paused() { return paused; },
       get ended() { return ended; },
       play() {
+        if (unloaded) load();
         if (paused) {
           base = now(); baseAt = performance.now();
           paused = false; ended = false; wantPlay = true;

@@ -1,5 +1,28 @@
 // The text menu (Aa), shared by the library (index.html) and the reader (read.html): text
 // and interface sizes, the font, the theme and the interface's language.
+
+// Recordings streamed on Wi-Fi only (off by default), remembered per browser; app.js asks
+// before playing one elsewhere. Only where the browser says what the connection is (Chrome
+// and the like on Android, and the app): null in the others (iPhones, Firefox, computers),
+// where the menu doesn't offer it.
+window.wifiOnly = (() => {
+  const link = navigator.connection;
+  if (!link || !("type" in link)) return null;
+  let on = false;
+  try { on = localStorage.getItem("wifiOnly") === "1"; } catch {}
+  return {
+    get on() { return on; },
+    set on(v) {
+      on = v;
+      try { on ? localStorage.setItem("wifiOnly", "1") : localStorage.removeItem("wifiOnly"); } catch {}
+      document.dispatchEvent(new Event("wifionlychange"));
+    },
+    // ("none": offline, nothing to stream; a cable is as good as Wi-Fi)
+    get away() { return !["wifi", "ethernet", "none"].includes(link.type); },
+    onConnection(fn) { link.addEventListener("change", fn); },
+  };
+})();
+
 {
   const sizeMenu = document.getElementById("size-menu");
   if (sizeMenu && !sizeMenu.childElementCount) {
@@ -59,6 +82,14 @@
           <button class="size-step" data-step="-1" aria-label="Smaller pictures">−</button>
           <output class="size-value">100%</output>
           <button class="size-step" data-step="1" aria-label="Larger pictures">+</button>
+        </span>
+      </div>` : ""}
+      ${window.wifiOnly ? `
+      <div class="font-row stream-row" role="group" aria-label="Stream audio">
+        <span class="size-name">Stream audio</span>
+        <span class="font-choices">
+          <button class="stream-choice" data-stream="always" aria-pressed="true">Always</button>
+          <button class="stream-choice" data-stream="wifi" aria-pressed="false" title="Ask before streaming a recording when not on Wi-Fi">Wi-Fi only</button>
         </span>
       </div>` : ""}
       <div class="font-row theme-row" role="group" aria-label="Theme">
@@ -159,6 +190,9 @@
     const letters = document.documentElement.dataset.letters ?? "book";
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
+  function showStream() {
+    for (const b of sizeMenu.querySelectorAll(".stream-choice")) b.setAttribute("aria-pressed", String((b.dataset.stream === "wifi") === window.wifiOnly.on));
+  }
   // The interface's language (i18n.js): English, Modern Greek or Ancient Greek, remembered
   // per browser; the page is loaded again in it.
   for (const b of sizeMenu.querySelectorAll(".lang-choice")) {
@@ -208,6 +242,12 @@
       document.dispatchEvent(new Event("sizechange"));
       return;
     }
+    const streamBtn = e.target.closest(".stream-choice");
+    if (streamBtn) {
+      window.wifiOnly.on = streamBtn.dataset.stream === "wifi";
+      showStream();
+      return;
+    }
     const langBtn = e.target.closest(".lang-choice");
     if (langBtn && langBtn.dataset.lang !== UI_LANG) {
       try { localStorage.setItem("uiLang", langBtn.dataset.lang); } catch {}
@@ -224,10 +264,18 @@
     showSizes();
     showFont();
     showLetters();
+    showStream();
     sizeMenu.hidden = false;
     placeSizes();
     sizeButton.setAttribute("aria-expanded", "true");
   });
+  // Opened at the choice of when to stream (from app.js's question).
+  window.openStreamSetting = () => {
+    if (sizeMenu.hidden) sizeButton.click();
+    const chosen = sizeMenu.querySelector('.stream-choice[aria-pressed="true"]');
+    chosen?.scrollIntoView({ block: "nearest" });
+    chosen?.focus({ focusVisible: true });
+  };
   // Keep it on screen: it hangs from the button's right edge, so on a narrow screen move it
   // right (into the space beside the button) rather than off the left edge. Again whenever
   // it changes size while open (the Interface size, a font) or the window does.

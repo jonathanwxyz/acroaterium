@@ -313,7 +313,7 @@ main {
    wrapping rather than running off its edge (theme.js: placeSizes). */
 #size-menu.narrow .font-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 #size-menu.narrow .font-row .size-name { width: 100%; }
-#size-menu.narrow :is(.theme-row, .accent-row, .letters-row) .font-choices { flex-wrap: wrap; }
+#size-menu.narrow :is(.theme-row, .accent-row, .letters-row, .stream-row) .font-choices { flex-wrap: wrap; }
 #size-menu[hidden] { display: none; }
 /* The rows share the menu's two columns (subgrid): the labels', as wide as the longest in the
    language in use ("Γραμματοσειρά" is longer than "Font"), and the choices'. */
@@ -322,7 +322,7 @@ main {
 /* The choices wrap among themselves, beside the label rather than under it. */
 .font-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; min-width: 0; }
 .size-name { min-width: 5.2rem; }
-.theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice {
+.theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice, .stream-choice {
   padding: 0.2rem 0.5rem;
   font-size: 17px;
   color: var(--muted);
@@ -366,7 +366,7 @@ main {
 :root[data-letters="capitals"] #verses .text { word-break: break-all; }
 .lang-choice:not([data-lang="en"]) { font-family: var(--greek); font-size: 15.5px; }
 .lang-choice[data-lang="en"] { font-size: 14px; }  /* (each language's name in its own script) */
-.pictures-choice { font-size: 14px; }
+.pictures-choice, .stream-choice { font-size: 14px; }
 .pictures-choice[hidden] { display: none; }
 .pictures-clear {
   border: 0; background: transparent; color: var(--muted);
@@ -375,9 +375,9 @@ main {
 .pictures-clear[hidden] { display: none; }
 .pictures-clear:disabled { opacity: 0.35; cursor: default; }
 @media (hover: hover) { .pictures-clear:not(:disabled):hover { color: var(--text); } }  /* (Hover and Card: not on a touch screen; Show and None only there) */
-@media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover { color: var(--text); border-color: var(--current-bar); } }
+@media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
-.accent-choice[aria-pressed="true"], .letters-choice[aria-pressed="true"], .pictures-choice[aria-pressed="true"] { color: var(--text); border-color: var(--current-bar); background: var(--current-bg); }
+.accent-choice[aria-pressed="true"], .letters-choice[aria-pressed="true"], .pictures-choice[aria-pressed="true"], .stream-choice[aria-pressed="true"] { color: var(--text); border-color: var(--current-bar); background: var(--current-bg); }
 .size-value { text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
 .size-step {
   width: 2rem;
@@ -2124,7 +2124,7 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
 .plan-delete.armed { color: #fff; background: #c0392b; border-color: #c0392b; }
 
 /* The new plan dialog (as the downloads panel). */
-#plan-dialog, #anki-dialog {
+#plan-dialog, #anki-dialog, #stream-dialog {
   width: min(28rem, calc(100vw - 32px));
   max-height: min(85vh, 40rem);
   padding: 0;
@@ -2135,7 +2135,7 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
   font: 14px system-ui, sans-serif;
 }
-#plan-dialog::backdrop, #anki-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+#plan-dialog::backdrop, #anki-dialog::backdrop, #stream-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .plan-form { display: grid; gap: 0.5rem; padding: 0.9rem 0 0; }
 .plan-field { display: grid; grid-template-columns: 4.3rem 1fr; align-items: center; gap: 0.5rem; padding: 0 0.9rem; }
 .plan-label { color: var(--muted); }
@@ -2165,6 +2165,10 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
   border-color: var(--current-bar) !important;
 }
 .plan-create:disabled { opacity: 0.5; cursor: default; }
+
+/* Asked before streaming away from Wi-Fi (app.js). */
+#stream-dialog { width: min(22rem, calc(100vw - 32px)); }
+#stream-dialog p { margin: 0; padding: 0.9rem; line-height: 1.5; }
 
 /* The flashcards dialog (as the new plan's): the verses' hint, the options, the first cards. */
 #anki-dialog[open] { display: flex; flex-direction: column; }

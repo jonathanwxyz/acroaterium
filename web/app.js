@@ -179,7 +179,10 @@ function render(data) {
   document.querySelector(".sch-credit").textContent = data.notesCredit ?? "";
   // (The same recording, a chapter carried on in place: left playing as it is.)
   const audioUrl = safeLocalUrl(data.audio);
-  if (audioUrl && audio.src !== audioUrl) audio.src = audioUrl;
+  if (audioUrl && audio.src !== audioUrl) {
+    audio.preload = mustAskToStream() ? "none" : "metadata";  // (its index alone can be over 1 MB)
+    audio.src = audioUrl;
+  }
   showDownloadButton(data, bookLabel);
   if (data.form === "prose") renderProse(data, has);
   else renderVerse(data, has);
@@ -980,9 +983,71 @@ function isPlaying() {
 function togglePlay() {
   if (heldBy) { clearHold(); update(); }  // stay stopped; moving off the word won't resume
   else if (audio.paused && RANGE && verses.length && audio.currentTime >= verses.at(-1).end - 0.05) seekTo(0, { play: true });
-  else if (audio.paused) audio.play();
+  else if (audio.paused) playAudio();
   else audio.pause();
 }
+
+// Streaming on Wi-Fi only, where that's chosen (theme.js's wifiOnly): elsewhere nothing of a
+// recording is fetched until it's played, and playing asks first. "Only once" lasts until
+// the page is left or Wi-Fi is back. A downloaded recording is never asked about.
+let streamAnyway = false;
+let streamDialog = null;
+function mustAskToStream() {
+  if (!window.wifiOnly?.on || !window.wifiOnly.away || streamAnyway || !DATA?.audio) return false;
+  const d = DATA.download;
+  return !(d && downloadStatuses.get(`${DATA.text}/${d.n}`)?.state === "done");
+}
+function playAudio() {
+  if (!mustAskToStream()) return audio.play();
+  askToStream();
+  return Promise.resolve();
+}
+function askToStream() {
+  if (!streamDialog) {
+    streamDialog = createDialog("stream-dialog");
+    const head = el("div", "dl-head"), foot = el("div", "dl-foot");
+    const close = el("button", "dl-close", "×");
+    close.setAttribute("aria-label", tr("Close"));
+    close.addEventListener("click", () => streamDialog.close());
+    const title = el("h2", null, tr("Not on Wi-Fi"));
+    title.id = "stream-title";
+    streamDialog.setAttribute("aria-labelledby", title.id);
+    head.append(title, close);
+    const change = el("button", null, tr("Change setting"));
+    change.addEventListener("click", () => { streamDialog.close(); window.openStreamSetting(); });
+    const once = el("button", "plan-create", tr("Only once"));
+    once.addEventListener("click", () => {
+      streamAnyway = true;
+      streamDialog.close();
+      if (!isPlaying()) togglePlay();
+    });
+    foot.append(change, once);
+    streamDialog.append(head, el("p"), foot);
+    document.body.append(streamDialog);
+  }
+  const size = DATA.download?.size;
+  streamDialog.querySelector("p").textContent = tr("Recordings are set to stream on Wi-Fi only. Play this one anyway?")
+    + (size ? ` ${tr("(The whole recording: {size}.)", { size: formatSize(size) })}` : "");
+  if (!streamDialog.open) streamDialog.showModal();
+}
+function stopStreaming() {
+  clearHold();
+  audio.pause();
+  update();
+}
+window.wifiOnly?.onConnection(() => {
+  if (!window.wifiOnly.away) streamAnyway = false;
+  if (mustAskToStream()) {
+    if (isPlaying()) { stopStreaming(); askToStream(); }  // (Wi-Fi lost while playing)
+  } else {
+    streamDialog?.close();
+    if (audio.preload === "none") audio.preload = "metadata";
+  }
+});
+document.addEventListener("wifionlychange", () => {
+  streamAnyway = false;
+  if (mustAskToStream() && isPlaying()) stopStreaming();
+});
 
 // The recording plays as it was read, its pauses as they are: each jump is a seek, which
 // phones (iPhones above all) make heard, a moment of the old place, a stop, then the new.
@@ -1022,7 +1087,7 @@ function seekTo(i, { play = isPlaying() } = {}) {
   audio.currentTime = verses[i].start;
   lastUserScroll = 0;  // a deliberate jump: let the view follow again
   update();
-  if (play && audio.paused) audio.play();
+  if (play && audio.paused) playAudio();
 }
 
 // Position box: shows the current line; type a line ("40", "1.40" or "1:40") and Enter to jump.
@@ -1126,6 +1191,7 @@ function tick() {
   if (!audio.paused) requestAnimationFrame(tick);
 }
 audio.addEventListener("play", () => {
+  if (mustAskToStream()) { stopStreaming(); askToStream(); return; }  // (played from outside the page: a notification)
   if (heldBy) { released = heldBy; clearHold(); }  // resumed by hand while still hovering
   if (!playCounted) { playCounted = true; window.usage?.track("play", { text: TEXT, book: BOOK }); }
   update();
@@ -3218,7 +3284,7 @@ list.addEventListener("mouseout", (e) => {
   hovered = null;
   if (heldBy) {
     clearHold();
-    audio.play();
+    playAudio();
   }
 });
 
@@ -3377,7 +3443,7 @@ function setSpans() {
     else spans.push([v.start, v.end]);
   }
 }
-const timelineLength = () => (spans ? spans.reduce((n, [a, b]) => n + b - a, 0) : audio.duration || 0);
+const timelineLength = () => (spans ? spans.reduce((n, [a, b]) => n + b - a, 0) : audio.duration || verses.at(-1)?.end || 0);  // (not loaded yet: its last verse's end)
 function toTimeline(t) {  // a time in the file -> a place on the timeline
   if (!spans) return t;
   let at = 0;
@@ -3597,13 +3663,13 @@ dropdown(document.getElementById("title-picker"), titleSelect, titleMenu);
 // way down and up (a focused button or checkbox would act on it as it comes up, a menu as it
 // goes down), and once per press (held, it doesn't repeat).
 window.addEventListener("keydown", (e) => {
-  if (e.key !== " " || e.isComposing || grammarDialog?.open) return;  // (there it scrolls)
+  if (e.key !== " " || e.isComposing || grammarDialog?.open || streamDialog?.open) return;  // (there it scrolls, or presses a button)
   e.preventDefault();
   e.stopImmediatePropagation();
   if (!e.repeat) togglePlay();
 }, true);
 window.addEventListener("keyup", (e) => {
-  if (e.key !== " " || grammarDialog?.open) return;
+  if (e.key !== " " || grammarDialog?.open || streamDialog?.open) return;
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
@@ -3738,11 +3804,11 @@ async function carryOn(next) {
     const start = verses.length && verses[0].start > 1 ? Math.max(0, verses[0].start - LEAD_IN) : 0;
     whenAudioReady(() => {
       audio.currentTime = start;
-      if (playing) audio.play().catch(() => {});
+      if (playing) playAudio().catch(() => {});
       update();
     });
   } else if (playing && audio.paused) {
-    audio.play().catch(() => {});
+    playAudio().catch(() => {});
   }
   carrying = false;
 }
@@ -3783,15 +3849,16 @@ function restorePlace() {
     if (t > 0 && (!audio.duration || t < audio.duration)) audio.currentTime = t;
     restored = true;
     update();
-    if (CARRY_AT) audio.play().catch(() => {});  // the browser may want a tap first: then it waits, there
+    if (CARRY_AT) playAudio().catch(() => {});  // the browser may want a tap first: then it waits, there
     if (current >= 0 && !focusedMode()) centerRow(verses[current].el);
   };
   whenAudioReady(apply);
 }
 
-// Setting currentTime before the audio's metadata is known may be ignored.
+// Setting currentTime before the audio's metadata is known may be ignored. (Not where nothing
+// is fetched until it's played, mustAskToStream: the browsers that has start from there.)
 function whenAudioReady(fn) {
-  if (audio.readyState >= 1) fn();
+  if (audio.readyState >= 1 || audio.preload === "none") fn();
   else audio.addEventListener("loadedmetadata", fn, { once: true });
 }
 
@@ -4261,7 +4328,7 @@ async function planNextPart() {
     const start = verses[0].start > 1 ? Math.max(0, verses[0].start - LEAD_IN) : 0;
     whenAudioReady(() => {
       if (audio.src !== src || Math.abs(audio.currentTime - verses[0].start) > 1.5) audio.currentTime = start;
-      if (playing && audio.paused) audio.play().catch(() => {});
+      if (playing && audio.paused) playAudio().catch(() => {});
       update();
     });
   } catch {
