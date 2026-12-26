@@ -118,7 +118,8 @@ function withDownload(row, items, name, cls) {
 // be; a dot on it while anything is on its way, or has stopped.
 const downloadsOpen = document.getElementById("downloads-button");
 downloadsOpen.addEventListener("click", openPanel);
-// (And in words under the heading, while there's nothing on this device nor on its way.)
+// (And in words under the heading, while no texts & notes are on this device nor on their way,
+// whatever recordings are.)
 const downloadsOffer = document.getElementById("downloads-offer");
 downloadsOffer.firstElementChild.addEventListener("click", openPanel);
 function showDownloads() {
@@ -128,7 +129,7 @@ function showDownloads() {
   if (busy || failed) downloadsOpen.dataset.state = busy ? "running" : "failed";
   else delete downloadsOpen.dataset.state;
   downloadsOffer.firstElementChild.textContent = tr("Download texts & notes to read offline");
-  downloadsOffer.hidden = !localSupported || localAsked() || !!localKept() || all.length > 0;
+  downloadsOffer.hidden = !localSupported || localAsked() || !!localKept();
   downloadsOpen.title = tr("Downloads");
   downloadsOpen.setAttribute("aria-label", downloadsOpen.title);
   if (panel?.open) fillPanel();
