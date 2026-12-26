@@ -3089,7 +3089,8 @@ function closeCard(keepSuda = false) {
 // parsed in its place, as the text's are (/api/paraword): its place goes with it.
 const LOOKUP_IN = ".part-head .part-name, .verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, .para-argument .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
 const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
-function lookupAt(x, y, zone) {
+// The word at a point of the page: its text node, and where in it it begins and ends; or null.
+function wordAt(x, y, zone) {
   let node, offset;
   if (document.caretPositionFromPoint) ({ offsetNode: node, offset } = document.caretPositionFromPoint(x, y) ?? {});
   else ({ startContainer: node, startOffset: offset } = document.caretRangeFromPoint?.(x, y) ?? {});
@@ -3106,6 +3107,12 @@ function lookupAt(x, y, zone) {
   range.setEnd(node, b);
   // (the finger on the word, not past the end of its line)
   if (![...range.getClientRects()].some((r) => x >= r.left - 3 && x <= r.right + 3 && y >= r.top - 3 && y <= r.bottom + 3)) return null;
+  return { node, a, b, word, range };
+}
+function lookupAt(x, y, zone) {
+  const at = wordAt(x, y, zone);
+  if (!at) return null;
+  const { node, a, b, word, range } = at;
   const span = el("span", "w lw");
   span.dataset.lookup = word;
   const place = paraPlace(node, a, b);
@@ -3127,6 +3134,27 @@ function paraPlace(node, a, b) {
   const n = head.slice(0, head.length - lead.length).split(/\s+/).filter(Boolean).length;
   return `${holder.dataset.words}/${Number(holder.dataset.at ?? 0) + n}`;
 }
+// The pointer over one of them: a hand, as over the text's own words (which have it by CSS).
+let pointed = null;  // the zone with a word under the pointer
+let pointing = null;  // the last move, looked at once a frame
+function pointAt(zone) {
+  if (pointed === zone) return;
+  pointed?.classList.remove("on-word");
+  pointed = zone;
+  zone?.classList.add("on-word");
+}
+document.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch") return;
+  if (!pointing) {
+    requestAnimationFrame(() => {
+      const { target, clientX, clientY } = pointing;
+      pointing = null;
+      const zone = target.closest?.(LOOKUP_IN);
+      pointAt(zone && wordAt(clientX, clientY, zone) ? zone : null);
+    });
+  }
+  pointing = e;
+}, { passive: true });
 function unwrapLookup(w) {
   if (!w?.classList.contains("lw") || !w.parentNode) return;
   const parent = w.parentNode;

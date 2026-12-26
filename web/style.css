@@ -2353,7 +2353,7 @@ html.app-no-overscroll { overscroll-behavior: none; }
 
 /* Words looked up outside the text (app.js, lookupAt): a paraphrase, the σχόλια, the Suda;
    the word lit as a text's is. */
-.w.lw, .part-head .part-name { cursor: pointer; }
+.w.lw, .part-head .part-name, .on-word, .on-word * { cursor: pointer; }
 /* Their card: fixed over the word (placeLoose), a popover above all else. */
 :is(#card, #suda-card).loose {
   position: fixed;
