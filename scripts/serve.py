@@ -699,7 +699,7 @@ def notes_json(slug, n, a, b):
     notes = {}
     for first, last, source, body, parts in rows:
         a, b = ref.get(first, str(first)), ref.get(last, str(last))  # (a note's lines may run past the book's)
-        span = {"from": a, "to": b} if a != b else {}
+        span = {"from": a, "to": b, "at": [first, last]} if a != b else {}  # (at: their places, seq)
         if parts:
             notes.setdefault(source, []).append({"parts": json.loads(parts), **span})
         else:

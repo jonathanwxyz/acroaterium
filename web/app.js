@@ -1405,7 +1405,61 @@ function fetchScholia(key) {
   return scholiaCache.get(id);
 }
 
+// The verses a note on several is about: tapped, they're shown, marked in the text beside the
+// column, or together at the top of the popup; tapped again, no longer.
+let rangeShown = null;  // the label tapped
+const rowsAt = ([from, to]) => [...list.querySelectorAll("li.verse")]
+  .filter((li) => Number(li.dataset.from) > 0 && Number(li.dataset.from) <= to && Number(li.dataset.to) >= from);
+function noteRange(n) {
+  const label = `${n.from}–${n.to}`;
+  if (!n.at || rowsAt(n.at).length < 2) return el("span", "range", label);  // (within one paragraph)
+  const b = el("button", "range", label);
+  b.title = tr("Show verses {range}", { range: label });
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("mousedown", (e) => e.preventDefault());  // (Space stays play/pause)
+  b.addEventListener("click", () => (rangeShown === b ? clearRange() : showRange(b, rowsAt(n.at))));
+  return b;
+}
+let lineFades = [];  // the margin's line fading, in or out
+function endLine() {  // (at once: as if it had never been)
+  for (const a of lineFades) a.cancel();
+  lineFades = [];
+  for (const li of list.querySelectorAll(".in-range")) li.classList.remove("in-range", "range-end");
+}
+function fadeLine(rows, frames, done) {
+  lineFades = rows.map((li) => li.animate({ opacity: frames }, { ...SLIDE, fill: "forwards", pseudoElement: "::after" }));
+  if (done && lineFades.length) lineFades[0].onfinish = done;
+}
+function clearRange() {
+  if (!rangeShown) return;
+  rangeShown.setAttribute("aria-pressed", "false");
+  rangeShown = null;
+  if (document.body.classList.contains("scholia-popup")) spreadVerse(null);
+  const rows = [...list.querySelectorAll(".in-range")];
+  if (!canSlide()) return endLine();
+  for (const a of lineFades) a.cancel();
+  fadeLine(rows, [1, 0], endLine);
+}
+function showRange(b, rows) {
+  rangeShown?.setAttribute("aria-pressed", "false");
+  rangeShown = b;
+  b.setAttribute("aria-pressed", "true");
+  if (document.body.classList.contains("scholia-popup")) return spreadVerse(rows);
+  endLine();
+  for (const li of rows) li.classList.add("in-range");
+  rows.at(-1).classList.add("range-end");
+  if (canSlide()) fadeLine(rows, [0, 1]);
+  // Its beginning out of sight: brought in (the panel staying on its verse).
+  const top = rows[0].getBoundingClientRect().top;
+  if (top < 70 || top > innerHeight * 0.75) {
+    clickedAt = Date.now();
+    centerRow(rows[0], canSlide());
+  }
+}
+
 function renderScholia(data) {
+  clearRange();
   scholiaBody.replaceChildren();
   scholiaBody.scrollTop = 0;
   const sources = data.sources.filter((s) => !isHidden(s));
@@ -1426,7 +1480,7 @@ function renderScholia(data) {
     const linked = src.lang === "en" ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;
     for (const n of src.notes) {
       const p = el("p", "sch");
-      if (n.from != null) p.append(el("span", "range", `${n.from}–${n.to}`));
+      if (n.from != null) p.append(noteRange(n));
       if (n.parts) {  // a commentary note: styled runs (l = lemma, i = italic, t = text)
         // (the grammar's sections on the line, monro_lines.py: s = the section, h = its heading, q = what it says there)
         const grammar = n.parts[0]?.[0] === "s";
@@ -1527,6 +1581,7 @@ const popupMode = () => !!scholiaPopupMode?.matches;
 let notedRow = null;  // without a recording: the row the notes are on, marked in the text
 function loadScholia(key) {
   const id = `${key.from}-${key.to}`;
+  clearRange();
   scholiaShown = id;
   scholiaFirst ??= id;
   notedRow?.classList.remove("noted");
@@ -1594,19 +1649,126 @@ function openScholiaPopup(key) {
   else if (!audio.paused) audio.pause();
   closeCard();
   endSlides();
+  endLeaving();
   document.body.classList.add("scholia-popup");
   scholiaPanel.hidden = false;
+  showScholiaVerse(key.li);
   loadScholia(key);
 }
 
+// The verse (or paragraph) the popup's notes are on, above them, as the popup covers it: its
+// words open their cards, as in the text.
+const scholiaVerse = document.getElementById("scholia-verse");
+keepCarved(scholiaVerse, (n) => !n.parentElement.closest(".at, .ref-mark, .speaker"), carve);
+function versePart(row, own) {
+  const text = row?.querySelector(":scope > .text");
+  if (!text) return null;
+  const p = el("p", own ? "own" : null);
+  if (!own) p.append(el("span", "at", row.dataset.label));  // (its own is in the header)
+  p.append(...verseCopy(text));
+  return p;
+}
+let verseShown = null;  // its row
+function showScholiaVerse(li) {
+  verseShown = li;
+  endSpread();
+  const own = versePart(li, true);
+  scholiaVerse.replaceChildren(...(own ? [own] : []));
+  scholiaVerse.classList.remove("several");
+  scholiaVerse.hidden = !own;
+  scholiaVerse.scrollTop = 0;
+}
+// The other verses of a note's range unfold about it, or (null) fold away: it slides to its
+// new place as the box grows or shrinks, its own lines never broken anew.
+let spreads = [];  // the animations under way
+function endSpread() {
+  for (const a of spreads) a.cancel();
+  spreads = [];
+  scholiaVerse.classList.remove("moving");
+}
+function spreadVerse(rows) {
+  const box = scholiaVerse, own = box.querySelector(".own");
+  if (!own) return;
+  const others = () => [...box.children].filter((p) => p !== own);
+  const place = () => ({ height: box.offsetHeight, top: own.getBoundingClientRect().top - box.getBoundingClientRect().top });
+  const from = place();  // (halfway, if turned again)
+  const seen = others().length ? Number(getComputedStyle(others()[0]).opacity) : 0;
+  endSpread();
+  if (selected && box.contains(selected) && !own.contains(selected)) closeCard(true);
+  const alone = () => {
+    for (const p of others()) p.remove();
+    box.classList.remove("several");
+    box.scrollTop = 0;
+  };
+  let to, shift, rest = null;
+  if (rows) {
+    alone();
+    const at = rows.indexOf(verseShown);
+    own.before(...rows.slice(0, Math.max(at, 0)).map((row) => versePart(row)).filter(Boolean));
+    own.after(...rows.slice(at + 1).map((row) => versePart(row)).filter(Boolean));
+    box.classList.add("several");
+    // From the first, unless the verse itself would be out of sight.
+    const below = own.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (below > 0) box.scrollTop = below + 8;
+    to = place();
+    shift = [from.top - to.top, 0];
+  } else {
+    if (!canSlide()) return alone();
+    // Measured as it will be, then kept as it is until folded.
+    const scroll = box.scrollTop, here = place().top;
+    for (const p of others()) p.hidden = true;
+    box.classList.remove("several");
+    box.scrollTop = 0;
+    to = place();
+    for (const p of others()) p.hidden = false;
+    box.classList.add("several");
+    box.scrollTop = scroll;
+    shift = [from.top - here, to.top - here];
+    rest = alone;
+  }
+  if (!canSlide()) return;
+  box.classList.add("moving");
+  const run = (node, frames) => { const a = node.animate(frames, { ...SLIDE, fill: "forwards" }); spreads.push(a); return a; };
+  for (const p of box.children) {
+    run(p, { transform: shift.map((y) => `translateY(${y}px)`), ...(p === own ? {} : { opacity: rows ? [0, 1] : [seen, 0] }) });
+  }
+  run(box, { height: [`${from.height}px`, `${to.height}px`] }).onfinish = () => { rest?.(); endSpread(); };
+}
+function verseCopy(text) {
+  const copy = text.cloneNode(true);
+  const from = document.createTreeWalker(text, NodeFilter.SHOW_TEXT), to = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+  while (from.nextNode() && to.nextNode()) to.currentNode.nodeValue = printed.get(from.currentNode) ?? from.currentNode.nodeValue;
+  for (const w of copy.querySelectorAll(".w")) w.className = "w";  // (not lit as in the text)
+  for (const s of copy.querySelectorAll(".sent")) s.removeAttribute("class");
+  return copy.childNodes;
+}
+scholiaVerse.addEventListener("click", (e) => {
+  const w = e.target.closest(".w");
+  if (w) w === selected ? closeCard(true) : openCard(w);
+});
+
+let popupLeaving = null;  // the popup and its backdrop fading out
+function endLeaving() {
+  for (const a of popupLeaving ?? []) a.cancel();
+  popupLeaving = null;
+}
 function closeScholia() {
   showScholiaMenu(false);
   if (selected && scholiaPanel.contains(selected)) closeCard(true);  // (a note's word's card goes with them)
   notedRow?.classList.remove("noted");
   notedRow = null;
   if (document.body.classList.contains("scholia-popup")) {
-    document.body.classList.remove("scholia-popup");
-    applyScholia();
+    if (popupLeaving) return;
+    const done = () => {
+      endLeaving();
+      document.body.classList.remove("scholia-popup");
+      applyScholia();
+    };
+    if (!canSlide()) return done();
+    const opts = { duration: 150, easing: "ease-in", fill: "forwards" };
+    popupLeaving = [scholiaPanel.animate({ opacity: 0, translate: "0 6px" }, opts),
+      document.body.animate({ opacity: 0 }, { ...opts, pseudoElement: "::after" })];
+    popupLeaving[0].onfinish = done;
   } else switchScholia(false);
 }
 
@@ -1654,6 +1816,7 @@ function switchScholia(on) {
 
 function applyScholia() {
   endSlides();
+  clearRange();
   const panel = hasScholia && showScholia.checked && !popupMode();
   if (panel) document.body.classList.remove("scholia-popup");
   document.body.classList.toggle("show-scholia", panel);

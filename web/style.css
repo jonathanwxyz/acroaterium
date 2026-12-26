@@ -755,6 +755,18 @@ main > #card:not(.loose) {
   font-size: 22px; line-height: 1; cursor: pointer; padding: 0 0.3rem;
 }
 @media (hover: hover) { #scholia-close:hover { color: var(--text); } }
+/* (the popup's: the column stands beside its verse) */
+#scholia-verse { flex: none; max-height: 7.8em; overflow-y: auto; padding: 0.55rem 1.35rem 0.55rem 1rem; border-bottom: 1px solid var(--rule);
+                 background: color-mix(in srgb, var(--current-bg) 45%, transparent); font-size: 1.08em; scrollbar-width: thin; }
+body:not(.scholia-popup) #scholia-verse { display: none; }
+#scholia-verse[hidden] { display: none; }
+#scholia-verse { box-sizing: border-box; scrollbar-gutter: stable; }  /* (its lines broken alike, scrolling or not) */
+#scholia-verse.moving { overflow-y: hidden; }
+#scholia-verse p { margin: 0; }
+#scholia-verse.several { max-height: 45%; }
+#scholia-verse.several p { margin-bottom: 0.3rem; }
+#scholia-verse.several p:not(.own) { color: var(--muted); }
+#scholia-verse .at { margin-right: 0.5rem; font: 11.5px system-ui, sans-serif; color: var(--current-bar); font-variant-numeric: tabular-nums; }
 #scholia-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0.3rem 1.35rem 0.6rem 1rem; }
 /* Scrolling panels: a thin scrollbar in the theme's colours, with its own gutter (classic
    scrollbars) and room in the padding for overlay ones, so it never covers the counts. */
@@ -807,6 +819,27 @@ main > #card:not(.loose) {
   font-size: 11px;
   color: var(--muted);
 }
+.sch button.range {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--current-bar);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+button.range::after { content: ""; position: absolute; inset: -0.5rem -0.4rem; }  /* (room for a finger) */
+button.range[aria-pressed="true"] { background: var(--current-bg); border-color: var(--current-bar); }
+@media (hover: hover) { button.range:hover { border-color: var(--current-bar); } }
+body #verses > li.in-range { content-visibility: visible; }  /* (auto would clip the line; as specific as its rule, after it) */
+.verse.in-range::after {  /* the verses of the note's label tapped: a line down their margin */
+  content: ""; position: absolute; left: -3px; top: 0; bottom: -0.7rem; width: 3px; background: var(--current-bar); pointer-events: none;
+}
+body.no-paraphrase #verses:not(.prose) .verse.in-range::after { bottom: -0.15rem; }
+#verses .verse.in-range.range-end::after { bottom: 0; }
 .sch-credit {
   margin: 0;
   padding: 0.4rem 1rem 0.55rem;
@@ -865,6 +898,12 @@ main > #card:not(.loose) {
 @media (hover: hover) { .sch-btn:hover { opacity: 1; color: var(--current-bar); } }
 /* The page behind the popup doesn't scroll, so only the popup has a scrollbar. */
 html:has(body.scholia-popup) { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  body.scholia-popup::after { animation: popup-in 200ms ease-out; }
+  body.scholia-popup #scholia { animation: popup-in 200ms ease-out, popup-rise 240ms cubic-bezier(0.2, 0, 0, 1); }
+}
+@keyframes popup-in { from { opacity: 0; } }
+@keyframes popup-rise { from { translate: 0 10px; } }
 body.scholia-popup::after {
   content: "";
   position: fixed;
