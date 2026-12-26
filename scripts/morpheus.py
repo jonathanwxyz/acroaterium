@@ -104,6 +104,14 @@ def _analyse_cached(word):
                  for x in found.values())
 
 
+def right_parses(word, lemma, parses):
+    """The analyses with Morpheus's slip on δεῖ put right: it has it as an imperfect only
+    (as if unaugmented), where it's the present; the imperfect is ἔδει."""
+    if lemma == "δεῖ" and re.sub(r"^\W+|\W+$", "", unicodedata.normalize("NFC", word)).lower() in ("δεῖ", "δεὶ", "δεί"):
+        return [re.sub(r"^(?:imperf|pres) ind act 3rd sg(?: masc)?", "pres ind act 3rd sg", p) for p in parses]
+    return list(parses)
+
+
 def analyse(word):
     """[{lemma, form, parses}]: the lemmas a word (as typed: accents, where it has them, are
     held to; capitals tried in small letters too) may be of, in Morpheus's order, each with
@@ -111,7 +119,7 @@ def analyse(word):
     word = unicodedata.normalize("NFC", word.strip())
     if not word or len(word) > MAX_WORD_LEN or not available():
         return []
-    return [{"lemma": l, "form": f, "parses": list(p)} for l, f, p in _analyse_cached(word)]
+    return [{"lemma": l, "form": f, "parses": right_parses(word, l, p)} for l, f, p in _analyse_cached(word)]
 
 if __name__ == "__main__":
     import sys

@@ -16,6 +16,9 @@ the repository shows the format. It is JSON:
         "label": "Ῥαψῳδία {N}",                     -- optional: name the books ({n}: number,
                                                     -- {N}: Greek numeral letter, Α–Ω, as Homer's;
                                                     -- {numeral}: Greek numeral, Ϛʹ, Ιʹ)
+        "themes": {"2": "Ἡσυχία"},                  -- optional: what a book is about, by its
+                                                    -- number: beside it in the library's list
+        "themes_en": {"2": "Stillness"},            -- and in English, under it (in the English interface)
         "source": {"type": "wikisource", "site": "el.wikisource.org", "index": "<index page>"}},
        {..., "collection": "Καινὴ Διαθήκη"},       -- optional: texts sharing a collection (the
                                                     -- books of a Testament) are listed together,
@@ -109,7 +112,7 @@ the treebank's text) and short definitions; its timings go into data/library_aud
 Tables: categories (name, sort), texts (slug, title, author, category, sort, form:
 verse|prose, cite: line|section|verse|label, reader: text, credit, notes_credit, collection, short,
 hidden, eyebrow), divisions (text, n, label:
-a book, or the whole work), segments (text, div, seq, ref: line number or section,
+a book, or the whole work, theme, theme_en: what it's about, for the library's list), segments (text, div, seq, ref: line number or section,
 content, speaker, para: 1 where a paragraph or speech begins), note_sources (text, id,
 siglum, name, lang, sort), notes (text, div, pos_from, pos_to: the segments (seq) a note
 covers, source, seq, body, parts: JSON styled runs as in import_commentaries.py),
@@ -1461,6 +1464,7 @@ def auto_words(slug, segments, gold):
     scripts/lemmatise_library.py) of the words without gold parsing, where the segment still
     reads as it was lemmatised. A word with a choice made (LEMMA_CHOICES, scripts/review_lemmas.py)
     takes the reading chosen there, with no other readings, marked checked."""
+    import morpheus
     path = AUTO_PARSING / f"{slug}.json"
     if not path.exists():
         return []
@@ -1471,6 +1475,7 @@ def auto_words(slug, segments, gold):
         entry = done.get(f"{div}:{seq}")
         if not entry or entry["text"] != content:
             continue
+        chunks = content.split()
         for i, r in entry["words"].items():
             if (div, seq, int(i)) in gold:
                 continue
@@ -1482,11 +1487,12 @@ def auto_words(slug, segments, gold):
             pos = r.get("pos") or "|".join(r.get("pos_options") or []) or None
             if c := chosen.get(f"{div}:{seq}:{i}"):  # (a choice made: the reading chosen)
                 same = c["lemma"] == r["lemma"]
-                out.append((slug, div, seq, int(i), c["lemma"], c.get("headword"), c.get("definition"), pos if same else None,
+                out.append((slug, div, seq, int(i), c["lemma"], c.get("headword"), c.get("definition"), c.get("pos") or (pos if same else None),
                             json.dumps(c.get("morph") or [], ensure_ascii=False), 1.0, None, None, 1))
                 continue
             out.append((slug, div, seq, int(i), r["lemma"], r.get("headword"), r.get("definition"), pos,
-                        json.dumps(r.get("morph") or [], ensure_ascii=False), r.get("confidence"), alt,
+                        json.dumps(morpheus.right_parses(chunks[int(i)], r["lemma"], r.get("morph") or []), ensure_ascii=False),
+                        r.get("confidence"), alt,
                         json.dumps(also, ensure_ascii=False) if also else None, 0))
     return out
 
@@ -2263,7 +2269,7 @@ def iliad_into_library(con, slug="iliad", audio_db=AUDIO_DB, verbose=False):
                 (slug, *ILIAD_TRANSLATION_CREDITS))
     books = dict(il.execute("SELECT book, title FROM books"))
     con.execute("DELETE FROM divisions WHERE text = ?", (slug,))
-    con.executemany("INSERT INTO divisions VALUES (?, ?, ?)",
+    con.executemany("INSERT INTO divisions (text, n, label) VALUES (?, ?, ?)",
                     [(slug, b, f"Ῥαψῳδία {GREEK_NUMERALS[b]}")
                      for (b,) in il.execute("SELECT DISTINCT book FROM verses ORDER BY book")])
     con.execute("UPDATE texts SET reader = 'text', form = 'verse', cite = 'line', notes_credit = ? "
@@ -2539,7 +2545,7 @@ def fix_treebank(con):
 
 
 def lemma_index(con):
-    """lemmas, lemma_forms, lemma_words: every parsed word of the texts listed (a hand-made
+    """lemmas, lemma_forms, lemma_words: every parsed word of the texts listed, their titles aside (a hand-made
     treebank's, the New Testament's or the Septuagint's, the lemmatiser's) under one
     spelling of its lemma, for the references to a lemma in every text; lemma_inflections,
     its words as printed, for the search. (The compact library keeps lemmas and
@@ -2554,7 +2560,7 @@ def lemma_index(con):
     listed = "text IN (SELECT slug FROM texts WHERE hidden IS NOT 1)"  # (as compact_library.py restores it)
     rows = con.execute(f"""
         SELECT text, div, seq, word_index, part, lemma, NULL FROM treebank WHERE {listed}
-        UNION ALL SELECT text, div, seq, word_index, 0, lemma, definition FROM auto_words WHERE {listed}
+        UNION ALL SELECT text, div, seq, word_index, 0, lemma, definition FROM auto_words WHERE {listed} AND seq > 0
         UNION ALL SELECT w.text, w.div, w.seq, w.word_index, 0, coalesce(w.lemma, l.lemma), coalesce(w.gloss, l.gloss)
                   FROM words w LEFT JOIN lexicon l USING (strongs) WHERE w.{listed}""").fetchall()
     keys = {lemma: key(lemma) for lemma in {r[5] for r in rows}}
@@ -2837,7 +2843,7 @@ def main():
         rows_t.append((t["slug"], t["title"], t.get("author"), t["category"], sort, form, cite, "text",
                        t.get("credit"), t.get("notes_credit"), t.get("collection"), t.get("short"), int(bool(t.get("hidden"))),
                        t.get("eyebrow")))
-        rows_d += [(t["slug"], n, label) for n, label in divs]
+        rows_d += [(t["slug"], n, label, t.get("themes", {}).get(str(n)), t.get("themes_en", {}).get(str(n))) for n, label in divs]
         rows_s += [(t["slug"], *s) for s in segs]
 
     DB.parent.mkdir(exist_ok=True)
@@ -2871,6 +2877,8 @@ def main():
             text  TEXT NOT NULL REFERENCES texts,
             n     INTEGER NOT NULL,      -- book number (1 for an undivided work)
             label TEXT,
+            theme TEXT,                  -- what it's about (Ἡσυχία), beside its label in the library
+            theme_en TEXT,               -- the same in English
             PRIMARY KEY (text, n));
         CREATE TABLE segments (
             text    TEXT NOT NULL,
@@ -2996,7 +3004,7 @@ def main():
         con.executemany("INSERT INTO lemma_defs VALUES (?, ?)", defs.items())
     con.executemany("INSERT INTO note_sources VALUES (?, ?, ?, ?, ?, ?)", rows_ns)
     con.executemany("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows_n)
-    con.executemany("INSERT INTO divisions VALUES (?, ?, ?)", rows_d)
+    con.executemany("INSERT INTO divisions VALUES (?, ?, ?, ?, ?)", rows_d)
     con.executemany("INSERT INTO segments VALUES (?, ?, ?, ?, ?, ?, ?)", rows_s)
     con.executemany("INSERT OR IGNORE INTO words VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     nt_numbers(rows_w, {tuple(r[:3]): r[4] for r in rows_s}))

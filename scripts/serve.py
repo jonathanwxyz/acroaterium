@@ -235,7 +235,7 @@ _cache_lock = threading.Lock()
 _table_cols = (None, {})  # (LIBRARY mtime_ns, {table: frozenset(cols)})
 _allowed_images = (None, frozenset())  # (LIBRARY mtime_ns, frozenset(relative file paths))
 _TEXT_COLUMNS = frozenset({"collection", "short", "eyebrow", "hidden"})
-_KNOWN_TABLES = frozenset({"texts", "hymns", "auto_words", "hymn_words", "para_words", "treebank", "lemma_notes"})
+_KNOWN_TABLES = frozenset({"texts", "divisions", "hymns", "auto_words", "hymn_words", "para_words", "treebank", "lemma_notes"})
 _AUTO_TABLES = frozenset({"auto_words", "hymn_words", "para_words"})
 MAX_COMPACT_ITEMS = 2048  # (a 4 MB batch of manager.js: up to 764; the bytes are the real limit)
 MAX_COMPACT_BYTES = 16 << 20
@@ -447,8 +447,10 @@ def library_json():
         return {"categories": [], "missing": True}
     con = sqlite3.connect(LIBRARY)
     books = {}
-    for text, n, label in con.execute("SELECT text, n, label FROM divisions ORDER BY text, n"):
-        books.setdefault(text, []).append({"n": n, "label": label})
+    themes = ", ".join(c if c in table_columns(con, "divisions") else "NULL" for c in ("theme", "theme_en"))  # (a library built before them)
+    for text, n, label, about, about_en in con.execute(f"SELECT text, n, label, {themes} FROM divisions ORDER BY text, n"):
+        books.setdefault(text, []).append({"n": n, "label": label, **({"theme": about} if about else {}),
+                                          **({"themeEn": about_en} if about_en else {})})
     texts, collections = {}, {}
     downloads = downloads_of()
     for slug, title, author, category, reader, collection, hidden in con.execute(
@@ -514,11 +516,11 @@ def words_json(slug, n):
         return None
     with open_db(LIBRARY) as con:
         segs = [(line, text) for line, (_, _, text) in hymn_lines(con, n).items()] if slug == HYMNS else \
-            con.execute("SELECT seq, content FROM segments WHERE text = ? AND div = ? AND seq > 0", (slug, n)).fetchall()
+            con.execute("SELECT seq, content FROM segments WHERE text = ? AND div = ? AND seq >= 0 ORDER BY seq", (slug, n)).fetchall()
         for seq, content in segs:
             for i in range(len(content.split())):
                 card = lexword_json(slug, n, seq, i, con=con)
-                if card and (card.get("tokens") or "gloss" in card):  # (the Iliad's, with Gaza's word, all)
+                if card and (card.get("tokens") or seq and "gloss" in card):  # (the Iliad's, with Gaza's word, all but its titles')
                     out[f"{seq}/{i}"] = card
     return out
 
@@ -837,6 +839,11 @@ def text_json(slug, n):
     except sqlite3.OperationalError:  # a library built before there were any
         marks = {}
     glosses, groups = paraphrase_glosses(con, slug, n)
+    try:  # the titles parsed (lemmatise_library.py --headings): their words' cards as the text's, not looked up
+        parsed_titles = {seq for (seq,) in con.execute(
+            "SELECT DISTINCT seq FROM auto_words WHERE text = ? AND div = ? AND seq = 0", (slug, n))}
+    except sqlite3.OperationalError:  # a library built before automatic parsing
+        parsed_titles = set()
     con.close()
     if not rows:
         return None
@@ -848,7 +855,8 @@ def text_json(slug, n):
              **({"speaker": speaker} if speaker else {}), **({"para": True} if para == 1 else {}),
              **({"br": True} if para == 2 else {}),  # (a new line in the paragraph)
              **({"scholia": notes[seq]} if seq in notes else {}),
-             **({"mark": marks[seq]} if seq in marks else {})}
+             **({"mark": marks[seq]} if seq in marks else {}),
+             **({"parsed": True} if seq in parsed_titles else {})}
         if seq in english:
             v["english"] = english[seq]
         if seq in modern:

@@ -642,7 +642,7 @@
     async libraryJson() {
       const books = Object.create(null);
       const divisions = [...await this.db.table("divisions")].sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : a.n - b.n));
-      for (const r of divisions) (books[r.text] ??= []).push({ n: r.n, label: r.label });
+      for (const r of divisions) (books[r.text] ??= []).push({ n: r.n, label: r.label, ...(truthy(r.theme) ? { theme: r.theme } : {}), ...(truthy(r.theme_en) ? { themeEn: r.theme_en } : {}) });
       const texts = Object.create(null), collections = Object.create(null);
       const downloads = await this.downloadsOf();
       const all = (await this.db.table("texts")).filter((r) => r.hidden !== 1);
@@ -696,11 +696,11 @@
     async wordsJson(slug, n) {
       const out = {};
       for (const s of await this.db.rows("segments", slug, n)) {
-        if (s.seq <= 0) continue;
+        if (s.seq < 0) continue;
         const count = pySplit(s.content).length;
         for (let i = 0; i < count; i++) {
           const card = await this.lexwordJson(slug, n, s.seq, i);
-          if (card && (card.tokens.length || "gloss" in card)) out[`${s.seq}/${i}`] = card;
+          if (card && (card.tokens.length || (s.seq && "gloss" in card))) out[`${s.seq}/${i}`] = card;
         }
       }
       return out;
@@ -791,6 +791,10 @@
       } catch { /* (none) */ }
       const [glosses, groups] = await this.paraphraseGlosses(slug, n);
       const [recording, timed] = await this.libraryAudio(slug, n);
+      const parsedTitles = new Set();  // (their words' cards as the text's, not looked up)
+      for (const r of rows) {
+        if (r.seq === 0 && (await this.db.word("auto_words", slug, n, 0, 0)).length) parsedTitles.add(0);
+      }
       const verses = rows.map((r) => {
         const seq = r.seq;
         const v = { line: seq, ref: r.ref, text: r.content };
@@ -799,6 +803,7 @@
         else if (Number(r.para) === 2) v.br = true;  // (a new line in the paragraph)
         if (notes.has(seq)) v.scholia = notes.get(seq);
         if (marks.has(seq)) v.mark = marks.get(seq);
+        if (parsedTitles.has(seq)) v.parsed = true;
         if (english.has(seq)) v.english = english.get(seq);
         if (modern.has(seq)) v.modern = modern.get(seq);
         if (latin.has(seq)) v.latin = latin.get(seq);

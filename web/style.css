@@ -1469,6 +1469,12 @@ body.library { padding-top: env(safe-area-inset-top); }
 .library .book-list[hidden], .library .member-list[hidden] { display: none; }
 /* Books named by a shared word and a letter (Ῥαψῳδία Α): the word once, above them. */
 .library .book-list.short { grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); }
+/* With each book's theme (the Gerontikon's chapters): the numbers in a column of their own. */
+.library .book-list.themed { grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
+.library .book-list.themed a { display: flex; align-items: baseline; gap: 0.4rem; white-space: normal; }
+.library .book-list .book-n { flex: none; min-width: 5em; color: var(--muted); }
+.library .book-list a[aria-current="true"] .book-n { color: inherit; }
+.library .book-list .book-theme-en { display: block; color: var(--muted); font-size: 0.88em; line-height: 1.3; }
 .library .book-list .book-list-name {
   grid-column: 1 / -1;
   color: var(--muted);
@@ -2285,7 +2291,7 @@ html.app-no-overscroll { overscroll-behavior: none; }
 
 /* Words looked up outside the text (app.js, lookupAt): a paraphrase, the σχόλια, the Suda;
    the word lit as a text's is. */
-.w.lw { cursor: pointer; }
+.w.lw, .part-head .part-name { cursor: pointer; }
 /* Their card: fixed over the word (placeLoose), a popover above all else. */
 :is(#card, #suda-card).loose {
   position: fixed;

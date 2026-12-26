@@ -8,6 +8,7 @@ Run with that project's environment:
     ~/code/lemmatisation/venv/bin/python scripts/lemmatise_library.py crito phaedrus ...
     LEMMATISATION=/path/to/lemmatisation ... (if it's elsewhere)
     ... --redo ion   (lemmatise again what was done, after the lemmatiser changed)
+    ... --headings gerontikon   (its chapters' titles too, segments 0, -1 ...: else looked up, not parsed)
     ... --books 13-24 iliad.psellos   (only those: a long text can be shared by several runs at once)
     ... iliad.psellos, or --paraphrases   (a paraphrase's words, or every one's: scripts/paraphrases.py)
 
@@ -66,6 +67,10 @@ def lemmatise_division(lem, rows, wanted):
                     sentences.append(cur)
                     places.append(cur_places)
                     cur, cur_places = [], []
+        if seq <= 0 and cur:  # (a title: no part of the first sentence)
+            sentences.append(cur)
+            places.append(cur_places)
+            cur, cur_places = [], []
     if cur:
         sentences.append(cur)
         places.append(cur_places)
@@ -101,6 +106,7 @@ def main(argv=None):
     ap.add_argument("--hymns", action="store_true", help="the days' hymns (hymns table -> hymns.json)")
     ap.add_argument("--all-words", action="store_true", help="also the words with gold parsing")
     ap.add_argument("--redo", action="store_true", help="lemmatise again what was done already")
+    ap.add_argument("--headings", action="store_true", help="also the titles read before a chapter")
     ap.add_argument("--books", help="only these divisions (13-24, or 5)")
     args = ap.parse_args(argv)
     first, last = (lambda b: (b[0], b[-1]))(list(map(int, args.books.split("-")))) if args.books else (0, float("inf"))
@@ -125,7 +131,7 @@ def main(argv=None):
             rows_iter = paraphrases.segments(con, slug)
         else:
             rows_iter = con.execute(
-                "SELECT div, seq, content FROM segments WHERE text = ? AND seq > 0 ORDER BY div, seq", (slug,)
+                "SELECT div, seq, content FROM segments WHERE text = ? AND (seq > 0 OR ?) ORDER BY div, seq", (slug, args.headings)
             )
         for div, seq, content in rows_iter:
             if first <= div <= last:

@@ -63,7 +63,9 @@ function foldRow(id, cls, content, panel) {
 // A text's books as links, by their full names (the one last opened marked); a
 // collection's chapters as a grid of numbers.
 // Where every book's name starts with the same word (Ῥαψῳδία Α, Ῥαψῳδία Β, …), the word is
-// said once, above them, and each is just its letter and number: Α (1).
+// said once, above them, and each is just its letter and number: Α (1). A book with a theme
+// (the Gerontikon's chapters) has it after them, in wider columns, and in
+// the English interface in English under it.
 function bookLinks(t, cls) {
   const ul = el("ul", cls);
   const here = bookFor(t);
@@ -73,9 +75,15 @@ function bookLinks(t, cls) {
     ul.classList.add("short");
     ul.append(el("li", "book-list-name", shared));
   }
+  if (cls === "book-list" && t.books.some((b) => b.theme)) ul.classList.add("themed");
   for (const b of t.books) {
     const name = shared ? `${b.label.slice(shared.length + 1)} (${b.n})` : longLabel(b.label, b.n);
     const a = el("a", null, cls === "chapters" ? String(b.n) : name);
+    if (b.theme && cls === "book-list") {
+      const theme = el("span", "book-theme", b.theme);
+      if (b.themeEn && UI_LANG === "en") theme.append(" ", el("span", "book-theme-en", b.themeEn));
+      a.replaceChildren(el("span", "book-n", name), " ", theme);
+    }
     if (shared) a.title = longLabel(b.label, b.n);
     a.href = readerHref(slugOf(t), b.n);
     if (b.label && cls === "chapters") a.title = b.label;

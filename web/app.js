@@ -374,7 +374,7 @@ function renderVerse(data, has) {
     num.textContent = v.line > 0 ? v.label ?? ref : "";
     const text = document.createElement("span");
     text.className = "text";
-    if (v.line > 0 && has.has("words")) {
+    if ((v.line > 0 || v.parsed) && has.has("words")) {
       // One span per whitespace chunk; chunk indices match word_links/paraphrase_links.word_index.
       v.text.split(" ").forEach((chunk, i) => {
         if (i) text.append(" ");
@@ -388,6 +388,8 @@ function renderVerse(data, has) {
         if (v.groups?.[i] != null) w.dataset.group = v.groups[i];
         text.append(w);
       });
+    } else if (v.line <= 0) {
+      titleWords(text, v.text);
     } else {
       text.textContent = v.text;
     }
@@ -588,6 +590,25 @@ function markBare() {
   }
 }
 
+// A title's words (the lines read before the first), a span for each: where they're not among
+// the parsed words (as the Gerontikon's are: "parsed"), their cards are looked up (/api/lookup, fetchWord). A number isn't one (Κεφάλαιον
+// ΣΤʹ, Ῥαψῳδία Α).
+function titleWords(node, str) {
+  let last = "";
+  str.split(/\s+/).filter(Boolean).forEach((chunk, i) => {
+    if (i) node.append(" ");
+    const [, lead, word, tail] = /^(\P{L}*)(.*?)([^\p{L}\p{M}’'᾽ʼ]*)$/u.exec(chunk);
+    if (!/\p{Script=Greek}/u.test(word) || /^[ʹ\u0374]/.test(tail) || (last === "Ῥαψῳδία" && /^\p{Lu}$/u.test(word))) {
+      node.append(chunk);
+    } else {
+      const w = el("span", "w", word);
+      w.dataset.lookup = word;
+      node.append(lead, w, tail);
+    }
+    last = word;
+  });
+}
+
 // Prose: a paragraph per speech (or the editor's paragraph), speaker first. Where a
 // section begins, its number stands in the margin if the paragraph opens with it, and
 // in the text otherwise. Parts named rather than numbered ("cite": label, the prayers):
@@ -668,7 +689,8 @@ function renderProse(data, has) {
     // Parsed words: a span per whitespace chunk, numbered through the segment (as the server's word_index).
     let wordIndex = 0;
     const fill = (node, str) => {
-      if (!(v.line > 0 && has.has("words"))) return node.append(str);
+      if (v.line <= 0 && !v.parsed) return titleWords(node, str);
+      if (!has.has("words")) return node.append(str);
       str.split(/\s+/).filter(Boolean).forEach((chunk, i) => {
         if (i) node.append(" ");
         const w = el("span", "w", chunk);
@@ -2828,12 +2850,12 @@ function closeCard(keepSuda = false) {
   unhostCard();
 }
 
-// Words anywhere else: a paraphrase (Gaza's under a line, a paraphrase's paragraphs), the
-// σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
+// Words anywhere else: a part's heading (a prayer's name), a paraphrase (Gaza's
+// under a line, a paraphrase's paragraphs), the σχόλια, the Suda's entries. Tapped, the word under the finger is found in its text, put in
 // a span of its own (as the text's words are, "w"), and looked up (/api/lookup, fetchWord);
 // the span goes again as the card closes or another word's opens. A paraphrase's word is
 // parsed in its place, as the text's are (/api/paraword): its place goes with it.
-const LOOKUP_IN = ".verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, .para-argument .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
+const LOOKUP_IN = ".part-head .part-name, .verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, .para-argument .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
 const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
 function lookupAt(x, y, zone) {
   let node, offset;
@@ -2884,6 +2906,7 @@ document.addEventListener("click", (e) => {
   if (lw) {  // (the word looked up: tapped again, the card closes)
     e.stopImmediatePropagation();  // (nor the click-off that closes the card)
     e.preventDefault();
+    if (lw.closest(".part-head")) pickPart(null);
     if (lw === selected) closeCard(true);
     else if (lw === sudaSelected) closeSudaCard();
     return;
@@ -2894,6 +2917,8 @@ document.addEventListener("click", (e) => {
   if (!w) return;
   e.stopImmediatePropagation();  // (not a tap on its verse, which would seek, nor a click off the card)
   e.preventDefault();
+  const head = zone.closest(".part-head");
+  if (head) pickPart(head);  // (as a tap on the heading does, for the bookmark button)
   zone.closest(".suda-dialog") ? openSudaCard(w) : openCard(w);
 }, true);
 
