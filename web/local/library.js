@@ -772,6 +772,15 @@
       }
       const noteSources = (this.keeps(["scholia"]) ? await this.db.table("note_sources") : []).filter((s) => s.text === slug).sort(bySeq("sort"))
         .map((s) => ({ id: s.id, siglum: s.siglum, name: s.name, lang: s.lang }));
+      // The rest of its collection's: the books of a Testament share one list of commentators.
+      if (noteSources.length && truthy(t.collection)) {
+        const books = new Set((await this.db.table("texts")).filter((r) => r.collection === t.collection).map((r) => r.slug));
+        const own = new Set(noteSources.map((s) => s.id)), rest = new Map();
+        for (const s of await this.db.table("note_sources")) {
+          if (books.has(s.text) && !own.has(s.id) && !rest.has(s.id)) rest.set(s.id, { id: s.id, siglum: s.siglum, name: s.name, lang: s.lang });
+        }
+        noteSources.push(...[...rest.values()].sort((a, b) => (a.id < b.id ? -1 : 1)));
+      }
       const hasWords = (await this.db.has("words", slug)) || (await this.db.has("treebank", slug)) || (await this.db.has("auto_words", slug));
       const translated = Object.assign(Object.create(null), { en: new Map(), el: new Map(), paraphrase: new Map() });
       for (const r of await this.db.rows("translations", slug, n)) (translated[r.lang] ??= new Map()).set(r.seq, r.content);

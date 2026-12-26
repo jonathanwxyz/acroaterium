@@ -779,6 +779,12 @@ def text_json(slug, n):
             notes[seq] = notes.get(seq, 0) + 1
     note_sources = [{"id": i, "siglum": siglum, "name": name, "lang": lang} for i, siglum, name, lang in con.execute(
         "SELECT id, siglum, name, lang FROM note_sources WHERE text = ? ORDER BY sort", (slug,))]
+    # The rest of its collection's: the books of a Testament share one list of commentators.
+    if note_sources and t and t[6]:
+        own = {s["id"] for s in note_sources}
+        note_sources += [{"id": i, "siglum": siglum, "name": name, "lang": lang} for i, siglum, name, lang in con.execute(
+            "SELECT id, MIN(siglum), MIN(name), MIN(lang) FROM note_sources WHERE text IN "
+            f"(SELECT slug FROM texts WHERE collection = ? AND {listed(con)}) GROUP BY id ORDER BY id", (t[6],)) if i not in own]
     try:  # parsed words (a word card for each): the New Testament, the treebanked texts
         has_words = con.execute("SELECT 1 FROM words WHERE text = ? LIMIT 1", (slug,)).fetchone()
         has_words = has_words or con.execute("SELECT 1 FROM treebank WHERE text = ? LIMIT 1", (slug,)).fetchone()

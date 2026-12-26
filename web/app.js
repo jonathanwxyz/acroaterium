@@ -175,7 +175,7 @@ function render(data) {
   }));
   hasScholia = has.has("scholia");
   scholiaFirst = null;
-  fillScholiaMenu(data.noteSources ?? []);
+  fillScholiaMenu(data.noteSources ?? [], !!data.collection);
   document.querySelector(".sch-credit").textContent = data.notesCredit ?? "";
   // (The same recording, a chapter carried on in place: left playing as it is.)
   const audioUrl = safeLocalUrl(data.audio);
@@ -1504,14 +1504,20 @@ function renderScholia(data) {
   }
 }
 
-// Whose notes show: the panel's menu lists the authors the text has, each to be hidden or
+// Whose notes show: the panel's menu lists the authors the text has (a book of the Bible, all
+// its Testament has: one list, in one order, whichever the book), each to be hidden or
 // shown, or a whole group of them (a catena, Homer's scholia). Remembered by author, so one
 // hidden in a book of the Bible is hidden in all of them, whichever others each has; a group
 // hidden whole is too, with those of its authors that this text hasn't.
 const scholiaMenu = document.getElementById("scholia-menu");
 const scholiaAuthors = document.getElementById("scholia-authors");
-function fillScholiaMenu(sources) {
+const authorKey = (s) => (s.id === "Catena" ? "\uffff" : sourceName(s)[0].replace(/^St\. /, ""));  // (the unnamed last)
+function fillScholiaMenu(sources, shared = false) {
   showScholiaMenu(false);
+  if (shared) {  // (the commentaries of their own, then a catena's)
+    sources = [...sources].sort((a, b) => !!sourceGroup(a) - !!sourceGroup(b)
+      || (authorKey(a) < authorKey(b) ? -1 : 1));
+  }
   scholiaAuthors.hidden = sources.length < 2 && !sources.some(isHidden);
   const groups = new Map();  // its heading (none: null) -> its sources
   for (const s of sources) {
