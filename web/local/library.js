@@ -574,36 +574,48 @@
 
   const PARAPHRASE_PERIOD = "classical";  // (as serve.py's)
 
+  // [path, what makes it, the parts of the library (manager.js's PARTS, beside the texts) it can't
+  // be made without, the parts it takes to be the same as the server's].
   const LOCAL_ROUTES = [
-    [/^\/api\/library$/, (api) => api.libraryJson()],
-    [/^\/api\/text\/([\w-]+)\/(\d+)$/, (api, m) => api.textJson(m[1], Number(m[2]))],
-    [/^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/, (api, m) => api.notesJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
-    [/^\/api\/book\/(\d+)$/, (api, m) => api.bookJson(Number(m[1]))],
-    [/^\/api\/grammar\/(\d+)$/, (api, m) => api.db.grammar(Number(m[1]))],
-    [/^\/api\/grammar\/(contents|text)$/, (api, m) => api.db.grammarIndex(m[1])],
-    [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4]))],
-    [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5]))],
-    [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3]))],
-    [/^\/api\/scholia\/(\d+)\/(\d+)$/, (api, m) => api.scholiaJson(Number(m[1]), Number(m[2]))],
-    [/^\/api\/words\/([\w-]+)\/(\d+)$/, (api, m) => api.wordsJson(m[1], Number(m[2]))],
-    [/^\/api\/offline\/([\w-]+)\/(\d+)$/, (api, m) => api.offlineJson(m[1], Number(m[2]))],
+    [/^\/api\/library$/, (api) => api.libraryJson(), [], []],
+    [/^\/api\/text\/([\w-]+)\/(\d+)$/, (api, m) => api.textJson(m[1], Number(m[2])), [], ["translations", "words", "scholia"]],
+    [/^\/api\/notes\/([\w-]+)\/(\d+)\/(\d+)-(\d+)$/, (api, m) => api.notesJson(m[1], Number(m[2]), Number(m[3]), Number(m[4])), ["scholia"], ["scholia"]],
+    [/^\/api\/book\/(\d+)$/, (api, m) => api.bookJson(Number(m[1])), [], ["translations", "words", "scholia"]],
+    [/^\/api\/grammar\/(\d+)$/, (api, m) => api.db.grammar(Number(m[1])), ["grammar"], ["grammar"]],
+    [/^\/api\/grammar\/(contents|text)$/, (api, m) => api.db.grammarIndex(m[1]), ["grammar"], ["grammar"]],
+    [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4])), ["words"], ["translations", "words", "scholia"]],
+    [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5])), ["translations", "words"], ["translations", "words", "scholia"]],
+    [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3])), ["words"], ["translations", "words", "scholia"]],
+    [/^\/api\/scholia\/(\d+)\/(\d+)$/, (api, m) => api.scholiaJson(Number(m[1]), Number(m[2])), ["scholia"], ["scholia"]],
+    [/^\/api\/words\/([\w-]+)\/(\d+)$/, (api, m) => api.wordsJson(m[1], Number(m[2])), ["words"], ["translations", "words", "scholia"]],
+    [/^\/api\/offline\/([\w-]+)\/(\d+)$/, (api, m) => api.offlineJson(m[1], Number(m[2])), [], []],
   ];
 
   class LocalApi {
-    constructor(lib, sizes) {
+    constructor(lib, sizes, parts = null) {
       this.db = lib;
+      this.parts = parts;  // the parts of the library kept here (null: all)
       this.sizes = Object.assign(Object.create(null), sizes ?? {});  // recordings the server has: {file under recordings/: bytes}
+    }
+
+    keeps(parts) {
+      return !this.parts || parts.every((p) => this.parts.includes(p));
+    }
+
+    // Whether a path's JSON is made here as the server makes it, with no part of it left out.
+    whole(path) {
+      return this.keeps(LOCAL_ROUTES.find(([re]) => re.test(path))?.[3] ?? []);
     }
 
     static handles(path) {
       return LOCAL_ROUTES.some(([re]) => re.test(path));
     }
 
-    // A path's JSON (null: not found, as the server's 404).
+    // A path's JSON (null: not found, as the server's 404, or not kept here).
     route(path) {
-      for (const [re, fn] of LOCAL_ROUTES) {
+      for (const [re, fn, needs] of LOCAL_ROUTES) {
         const m = re.exec(path);
-        if (m) return fn(this, m);
+        if (m) return this.keeps(needs) ? fn(this, m) : null;
       }
       throw new Error(`not made here: ${path}`);
     }
@@ -758,7 +770,8 @@
         const lo = Math.max(minSeq, r.pos_from), hi = Math.min(maxSeq, r.pos_to);
         for (let seq = lo; seq <= hi; seq++) notes.set(seq, (notes.get(seq) ?? 0) + 1);
       }
-      const hasNotes = (await this.db.table("note_sources")).some((s) => s.text === slug);
+      const noteSources = (this.keeps(["scholia"]) ? await this.db.table("note_sources") : []).filter((s) => s.text === slug).sort(bySeq("sort"))
+        .map((s) => ({ id: s.id, siglum: s.siglum, name: s.name, lang: s.lang }));
       const hasWords = (await this.db.has("words", slug)) || (await this.db.has("treebank", slug)) || (await this.db.has("auto_words", slug));
       const translated = Object.assign(Object.create(null), { en: new Map(), el: new Map(), paraphrase: new Map() });
       for (const r of await this.db.rows("translations", slug, n)) (translated[r.lang] ??= new Map()).set(r.seq, r.content);
@@ -853,11 +866,11 @@
         eyebrow: truthy(t.eyebrow) ? t.eyebrow : truthy(t.author) ? `${t.author} · ${t.title}` : t.title,
         ...(truthy(t.short) ? { short: t.short } : {}),
         features: [
-          ...(hasNotes ? ["scholia"] : []), ...(recording ? ["audio"] : []), ...(paraphrase.size || paraPassages.length ? ["paraphrase"] : []),
+          ...(noteSources.length ? ["scholia"] : []), ...(recording ? ["audio"] : []), ...(paraphrase.size || paraPassages.length ? ["paraphrase"] : []),
           ...(psellos.size ? ["psellos"] : []), ...(doukas ? ["doukas"] : []), ...(hasWords ? ["words"] : []), ...(english.size || passages.length ? ["translation"] : []),
           ...(modern.size ? ["modern"] : []), ...(latin.size ? ["latin"] : []),
         ],
-        notesCredit: t.notes_credit,
+        notesCredit: t.notes_credit, ...(noteSources.length ? { noteSources } : {}),
         books: books.length > 1 ? books : [],
         audio: recording ? `/audio/${pyQuote(recording.file)}` : null,
         ...(recording && recording.shared > 1 ? { clip: true } : {}),

@@ -36,7 +36,7 @@ JSON against `scripts/serve.py` across every route); `scripts/compact_read.py` i
 Python reading side of its format. Its docstring describes the format. It stays out of git.
 The server hands it out at `/api/compact` (its version in `X-Version`: the start of the
 SHA-256 of what it holds, so the same library built anywhere has the same); the reader keeps
-it, where asked, as the whole library on the device (`web/local/`: the service worker then
+it, where asked, on the device, whole or the parts of it chosen (`web/local/`: the service worker then
 makes the API's books, cards and notes from it), and the Android app comes with it
 (`mobile/README.md`).
 

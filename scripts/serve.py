@@ -777,7 +777,8 @@ def text_json(slug, n):
     for a, b in con.execute("SELECT pos_from, pos_to FROM notes WHERE text = ? AND div = ?", (slug, n)):
         for seq in range(a, b + 1):
             notes[seq] = notes.get(seq, 0) + 1
-    has_notes = con.execute("SELECT 1 FROM note_sources WHERE text = ? LIMIT 1", (slug,)).fetchone()
+    note_sources = [{"id": i, "siglum": siglum, "name": name, "lang": lang} for i, siglum, name, lang in con.execute(
+        "SELECT id, siglum, name, lang FROM note_sources WHERE text = ? ORDER BY sort", (slug,))]
     try:  # parsed words (a word card for each): the New Testament, the treebanked texts
         has_words = con.execute("SELECT 1 FROM words WHERE text = ? LIMIT 1", (slug,)).fetchone()
         has_words = has_words or con.execute("SELECT 1 FROM treebank WHERE text = ? LIMIT 1", (slug,)).fetchone()
@@ -913,12 +914,13 @@ def text_json(slug, n):
             **({"collection": collection, "collectionTexts": members} if collection else {}),
             **({"next": n + 1} if goes_on else {}),
             "eyebrow": eyebrow or (f"{author} · {title}" if author else title), **({"short": short} if short else {}),
-            "features": (["scholia"] if has_notes else []) + (["audio"] if recording else [])
+            "features": (["scholia"] if note_sources else []) + (["audio"] if recording else [])
                         + (["paraphrase"] if paraphrase or para_passages else []) + (["psellos"] if psellos else [])
                         + (["doukas"] if doukas else [])
                         + (["words"] if has_words else []) + (["translation"] if english or passages else [])
                         + (["modern"] if modern else []) + (["latin"] if latin else []),
-            "notesCredit": notes_credit, "books": books if len(books) > 1 else [],
+            "notesCredit": notes_credit, **({"noteSources": note_sources} if note_sources else {}),
+            "books": books if len(books) > 1 else [],
             "audio": f"/audio/{urllib.parse.quote(recording[0])}" if recording else None,
             # The recording reads other books too (a book of the Bible, its chapters in one
             # file): the reader's timeline spans this one's verses, not the whole file.

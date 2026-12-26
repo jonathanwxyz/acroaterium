@@ -16,8 +16,10 @@
 // and always in the app): the compact library's file (data/library_compact.sqlite), in
 // pieces in a cache of its own. The API's books, word cards and notes are then made here,
 // from the file (local/library.js, reading only the pages it needs: local/sqlite.js),
-// before the network is asked; anything not made here, or failing, goes to the server.
-const VERSION = "v252";
+// before the network is asked; anything not made here, or failing, goes to the server. Where
+// only some parts of it are kept, what would be made without the others is asked of the
+// server first, and made here only when it's out of reach.
+const VERSION = "v260";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -158,7 +160,7 @@ function localLibrary() {
       version: state.version,
       sizesKnown: !!sizes,
       store,
-      api: new LocalApi(new CompactLibrary(new IdbBackend(store)), sizes),
+      api: new LocalApi(new CompactLibrary(new IdbBackend(store)), sizes, state.parts ?? null),
     };
   })().catch(() => null);
   return local;
@@ -189,8 +191,11 @@ async function api(request) {
   };
   if (!LocalApi.handles(path)) return networkFirst(request, DATA);
   const lib = await localLibrary();
-  if (lib && !lib.sizesKnown) {
-    try { return await networkFirst(request, DATA); } catch { return (await local()) ?? Response.error(); }
+  if (lib && !(lib.sizesKnown && lib.api.whole(path))) {
+    let response = null;
+    try { response = await networkFirst(request, DATA); } catch {}
+    if (response && response.status < 500) return response;
+    return (await local()) ?? response ?? Response.error();
   }
   return (await local()) ?? networkFirst(request, DATA);
 }

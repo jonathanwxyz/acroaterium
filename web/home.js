@@ -114,47 +114,112 @@ function withDownload(row, items, name, cls) {
   return line;
 }
 
-// What's downloaded, under the heading: the space it takes, and on an iPhone not run from
-// the Home Screen, that it should be (Safari otherwise clears it after a week unused).
+// The downloads button, by the search: its panel has what's kept on this device and what can
+// be; a dot on it while anything is on its way, or has stopped.
+const downloadsOpen = document.getElementById("downloads-button");
+downloadsOpen.addEventListener("click", openPanel);
+// (And in words under the heading, while there's nothing on this device nor on its way.)
+const downloadsOffer = document.getElementById("downloads-offer");
+downloadsOffer.firstElementChild.addEventListener("click", openPanel);
 function showDownloads() {
-  const box = document.getElementById("downloads");
-  if (!box) return;
   const all = [...downloadStatuses.values()];
-  const texts = localKept();
-  box.hidden = !all.length && !texts;
-  box.replaceChildren();
-  if (all.length || texts) {
-    const waiting = all.filter((s) => s.state === "running" || s.state === "queued").length;
-    const open = el("button", "dl-open", tr("Downloaded: {size}", { size: formatSize(all.reduce((n, s) => n + (s.have ?? 0), texts)) })
-                    + (waiting ? ` · ${tr("{n} to go", { n: waiting })}` : "") + " ›");
-    open.title = tr("Your downloads: see, pause or remove them");
-    open.addEventListener("click", openPanel);
-    box.append(open);
-    if (offline.needsHomeScreen && all.length) {
-      box.append(el("div", "dl-note", tr("To keep downloads, add the reader to your Home Screen (Share → Add to Home Screen) and open it from there.")));
-    }
-  }
+  const busy = localStatus?.state === "running" || all.some((s) => s.state === "running" || s.state === "queued");
+  const failed = localStatus?.state === "failed" || all.some((s) => s.state === "failed");
+  if (busy || failed) downloadsOpen.dataset.state = busy ? "running" : "failed";
+  else delete downloadsOpen.dataset.state;
+  downloadsOffer.firstElementChild.textContent = tr("Download texts & notes to read offline");
+  downloadsOffer.hidden = !localSupported || localAsked() || !!localKept() || all.length > 0;
+  downloadsOpen.title = tr("Downloads");
+  downloadsOpen.setAttribute("aria-label", downloadsOpen.title);
   if (panel?.open) fillPanel();
 }
 
-// The downloads panel: the texts of the whole library, where they're kept on this device (all
-// in one, with a way to let them go; not in the app, which comes with them); then the
-// recordings: every download saved or on its way, by name (the library's books),
-// each with its state, a pause or resume button and a remove button; "Resume all", "Pause all",
-// "Remove queued" (every download not finished) and "Remove all" at the foot (a second tap to confirm removing all, no
-// system dialog).
+// The downloads panel, in two sections, each with its own buttons for all of it on its
+// heading's line: the library's texts and notes, a part at a time (not to be chosen in the app,
+// which comes with them all); then the recordings, every one saved or on its way, by name,
+// each with its state, a pause or resume button and a bin.
 const downloadNames = new Map();  // "<slug>/<n>" -> [name, size]
 let panel = null;
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
 const RESUME_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v11M7 10.5l5 5 5-5M5.5 19.5h13"/></svg>';
 const BIN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13M10 10v6M14 10v6"/></svg>';
+// A bin at a row's end: tapped again within a few seconds to confirm. (Which one is waiting
+// for that is kept apart from the button: the rows are drawn afresh as a download goes on.)
+let armedBin = null;  // {id, timer}
+const disarmBin = () => { clearTimeout(armedBin?.timer); armedBin = null; };
+function binButton(id, title, bytes, onConfirm, label = null) {  // (label: a button in words, not a bin)
+  const armed = armedBin?.id === id;
+  const bin = el("button", (label ? "download remove-all" : "icon-btn remove") + (armed ? " armed" : ""));
+  bin.dataset.part = id;
+  if (armed) bin.textContent = bytes ? tr("Tap again to remove {size}", { size: formatSize(bytes) }) : tr("Tap again to remove");
+  else if (label) bin.textContent = label;
+  else bin.innerHTML = BIN_ICON;
+  bin.title = title;
+  bin.setAttribute("aria-label", armed ? `${title}: ${bin.textContent}` : title);
+  bin.addEventListener("click", () => {
+    const confirmed = armedBin?.id === id;
+    disarmBin();
+    if (confirmed) onConfirm();
+    else armedBin = { id, timer: setTimeout(() => { armedBin = null; if (panel?.open) fillPanel(); }, 4000) };
+    fillPanel();
+  });
+  return bin;
+}
+// The texts' bin, while other parts are kept or on their way: greyed, and a tap says why for
+// a while, under the texts' name.
+let textsNote = null;  // its timer, while it shows
+const hideTextsNote = () => { clearTimeout(textsNote); textsNote = null; };
+function lockedBin(id, title) {
+  const bin = el("button", "icon-btn remove locked");
+  bin.dataset.part = id;
+  bin.innerHTML = BIN_ICON;
+  bin.title = title;
+  bin.setAttribute("aria-label", title);
+  bin.setAttribute("aria-disabled", "true");  // (not disabled: it's to be tapped, for the reason)
+  bin.addEventListener("click", () => {
+    disarmBin();
+    hideTextsNote();
+    textsNote = setTimeout(() => { textsNote = null; if (panel?.open) fillPanel(); }, 8000);
+    fillPanel();
+  });
+  return bin;
+}
 function openPanel() {
   if (!panel) {
     panel = createDialog("dl-panel");
     document.body.append(panel);
   }
+  disarmBin();
+  hideTextsNote();
   fillPanel();
   panel.showModal();
+  if (localSupported) {
+    loadLocalManager().then(async (m) => { partSizes = await m.sizes() ?? partSizes; if (panel.open) fillPanel(); }).catch(() => {});
+  }
+}
+// The recordings' heading, with what can be done with all of them: said in the buttons to be the
+// recordings', as the library's own are said to be its texts' and notes'.
+function recordingsHead(keys, total) {
+  const line = el("li", "dl-row dl-all"), tools = el("span", "dl-tools");
+  const having = (...states) => keys.filter((k) => states.includes(downloadStatuses.get(k).state));
+  const waiting = having("running", "queued"), paused = having("partial", "failed");
+  const add = (cls, text, onClick) => {
+    const b = el("button", cls, text);
+    b.addEventListener("click", onClick);
+    tools.append(b);
+    return b;
+  };
+  if (paused.length) add("download", tr("Resume all"), () => startDownload(paused));
+  if (waiting.length) add("download", tr("Pause all"), () => offline.pause(waiting));
+  const unfinished = keys.filter((k) => downloadStatuses.get(k).state !== "done");
+  if (unfinished.length && unfinished.length < keys.length) {  // (with some finished: else it's all of them)
+    add("download remove-all", tr("Remove queued"), () => offline.remove(unfinished))
+      .title = tr("Cancel every download not finished (running, waiting or paused), and what it had saved");
+  }
+  const label = total ? tr("Remove all recordings ({size})", { size: formatSize(total) }) : tr("Remove all recordings");
+  tools.append(binButton("recordings", label, total, () => offline.remove(keys), label));
+  line.append(el("span", "dl-section", tr("Recordings")), tools);
+  return line;
 }
 function fillPanel() {
   const ORDER = { running: 0, queued: 1, failed: 2, partial: 3, done: 4 };
@@ -169,29 +234,9 @@ function fillPanel() {
   close.addEventListener("click", () => panel.close());
   head.append(el("h2", null, tr("Downloads")), el("span", "dl-total", keys.length || texts ? formatSize(total + texts) : ""), close);
   const list = el("ul", "dl-list");
-  if (texts) {
-    list.append(el("li", "dl-section", tr("Texts")));
-    const row = el("li", "dl-row");
-    const what = el("span", "dl-name-box");
-    what.append(el("span", "dl-name", tr("Every text in the library")),
-                el("span", "dl-sub", window.nativeApp ? tr("With their notes and parsing; they come with the app")
-                                                        : tr("With their notes and parsing; no recordings")));
-    row.append(what, el("span", "dl-state", formatSize(texts)));
-    if (!window.nativeApp) {
-      const bin = el("button", "icon-btn remove");
-      bin.innerHTML = BIN_ICON;
-      bin.title = tr("Remove the texts from this device");
-      bin.setAttribute("aria-label", bin.title);
-      wireArmedAction(bin, {
-        onArm: () => { row.classList.add("armed"); bin.textContent = tr("Tap again to remove {size}", { size: formatSize(texts) }); },
-        onReset: () => { row.classList.remove("armed"); bin.innerHTML = BIN_ICON; },
-        onConfirm: () => loadLocalManager().then((m) => m.remove()),
-      });
-      row.append(bin);
-    }
-    list.append(row);
-    if (keys.length) list.append(el("li", "dl-section", tr("Recordings")));
-  }
+  const parts = partRows();
+  list.append(...parts);
+  if (keys.length) list.append(recordingsHead(keys, total));
   for (const key of keys) {
     const s = downloadStatuses.get(key);
     const [name, size] = downloadNames.get(key) ?? [key, s.size];
@@ -209,57 +254,125 @@ function fillPanel() {
       go.addEventListener("click", () => (waiting ? offline.pause([key]) : startDownload([key])));
       row.append(go);
     }
-    const bin = el("button", "icon-btn remove");
-    bin.innerHTML = BIN_ICON;
-    bin.title = tr("Remove {name}", { name });
-    bin.setAttribute("aria-label", bin.title);
-    bin.addEventListener("click", () => offline.remove([key]));
-    row.append(bin);
+    row.append(binButton(key, tr("Remove {name}", { name }), s.state === "done" ? size : s.have, () => offline.remove([key])));
     list.append(row);
   }
-  if (!keys.length && !texts) list.append(el("li", "dl-empty", tr("Nothing downloaded.")));
-  const foot = el("div", "dl-foot");
-  const waiting = keys.filter((k) => ["running", "queued"].includes(downloadStatuses.get(k).state));
-  const paused = keys.filter((k) => ["partial", "failed"].includes(downloadStatuses.get(k).state));
-  if (paused.length) {
-    const resume = el("button", null, tr("Resume all"));
-    resume.addEventListener("click", () => startDownload(paused));
-    foot.append(resume);
+  if (!keys.length && !parts.length) list.append(el("li", "dl-empty", tr("Nothing downloaded.")));
+  // (On an iPhone not run from the Home Screen: Safari clears it all after a week unused.)
+  const note = offline.needsHomeScreen && (keys.length || texts)
+    ? [el("div", "dl-note", tr("To keep downloads, add the reader to your Home Screen (Share → Add to Home Screen) and open it from there."))] : [];
+  const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.part : null;
+  const scrolled = panel.querySelector(".dl-list")?.scrollTop ?? 0;
+  for (const n of [...panel.children]) if (!n.classList.contains("dl-menu")) n.remove();  // (a button's menu stays open)
+  panel.prepend(head, ...note, list);
+  list.scrollTop = scrolled;
+  if (focused) panel.querySelector(`[data-part="${focused}"]`)?.focus();
+}
+
+// The library's parts (local/manager.js's), each with a download button as the recordings
+// have (offline.js), and over them one for them all. The texts come with any of the others,
+// and none is kept without them.
+const PART_NAMES = {
+  texts: "Texts", translations: "Paraphrases & translations", words: "Definitions & parsing",
+  scholia: "Scholia & commentaries", grammar: "Grammar",
+};
+const PARTS = Object.keys(PART_NAMES);
+let partSizes = null;
+function partRows() {
+  if (window.nativeApp) {
+    if (!localKept()) return [];
+    const row = el("li", "dl-row"), what = el("span", "dl-name-box");
+    what.append(el("span", "dl-name", tr("Every text in the library")),
+                el("span", "dl-sub", tr("With their notes and parsing; they come with the app")));
+    row.append(what, el("span", "dl-state", formatSize(localKept())));
+    return [el("li", "dl-section", tr("Texts & notes")), row];
   }
-  if (waiting.length) {
-    const pause = el("button", null, tr("Pause all"));
-    pause.addEventListener("click", () => offline.pause(waiting));
-    foot.append(pause);
-  }
-  const unfinished = keys.filter((k) => downloadStatuses.get(k).state !== "done");
-  if (unfinished.length && unfinished.length < keys.length) {  // (with some finished: else it's "Remove all")
-    const clear = el("button", "remove-queued", tr("Remove queued"));
-    clear.title = tr("Cancel every download not finished (running, waiting or paused), and what it had saved");
-    clear.addEventListener("click", () => offline.remove(unfinished));
-    foot.append(clear);
-  }
-  if (keys.length) {
-    const label = texts ? tr("Remove all recordings") : tr("Remove all");  // (the texts aren't among them)
-    const all = el("button", "remove-all", label);
-    wireArmedAction(all, {
-      onArm: () => { all.textContent = tr("Tap again to remove {size}", { size: formatSize(total) }); },
-      onReset: () => { all.textContent = label; },
-      onConfirm: () => offline.remove(keys),
+  if (!localSupported) return [];
+  const held = localStatus?.held?.parts ?? [];
+  const wanted = !localAsked() ? [] : window.localLibrary ? window.localLibrary.chosen() : held;
+  const failed = localStatus?.state === "failed";
+  const size = (parts) => (partSizes && window.localLibrary ? window.localLibrary.sizeOf(parts, partSizes) : 0);
+  const mb = (n) => (n ? formatSize(n) : "");
+  // (each part's: what it adds to those before it, so that they add up to the whole)
+  const sizes = PARTS.map((p, i) => size(PARTS.slice(0, i + 1)) - size(PARTS.slice(0, i)));
+  const doing = localStatus?.state === "running" ? localStatus : null;
+  const stateOf = (p) => (held.includes(p) ? "done" : doing?.part === p ? "running"
+    : !wanted.includes(p) ? "none" : failed ? "failed" : "queued");
+  const fracOf = (p) => (held.includes(p) ? 1 : doing?.part === p && doing.size ? doing.have / doing.size : 0);
+  const keep = (parts) => loadLocalManager().then((m) => (parts.length ? m.start(parts) : m.remove())).catch(() => {});
+  const get = (parts) => { if (homeScreenFirst()) keep(PARTS.filter((p) => p === "texts" || wanted.includes(p) || parts.includes(p))); };
+
+  // What's at a row's end: its size (or how far it is) and a round button, an arrow, then a
+  // ring, then a bin, as the recordings below. For them all, a button in words.
+  const textsNeeded = PARTS.some((p) => p !== "texts" && (held.includes(p) || wanted.includes(p)));
+  if (!textsNeeded) hideTextsNote();
+  const button = (id, state, frac, label, name, bytes, onGet, onDrop, dropAll) => {
+    const all = mb(bytes), words = id === "all";
+    const atEnd = (text, b) => { const end = el("span", "dl-had"); end.append(el("span", "dl-state", text), b); return end; };
+    if (state === "done") {
+      const remove = dropAll ? tr("Remove all ({size})", { size: formatSize(localKept()) }) : tr("Remove {name}", { name });
+      if (words) {
+        const label = tr("Remove all texts & notes ({size})", { size: formatSize(localKept()) });
+        return binButton(id, label, localKept(), onDrop, label);
+      }
+      return atEnd(all, id === "texts" && textsNeeded ? lockedBin(id, tr("Remove {name}", { name }))
+        : binButton(id, remove, dropAll ? localKept() : bytes, onDrop));
+    }
+    const b = el("button", words ? "download" : "icon-btn");
+    b.dataset.part = id;
+    const pct = `${Math.floor(100 * frac)}%`;
+    const [text, title] = {
+      none: [label, tr("Download {name} to read offline ({size})", { name, size: all })],
+      queued: [tr("queued"), tr("{name}: waiting to download", { name })],
+      running: [pct, tr("{name}: downloading, {pct} of {size}", { name, pct, size: all })],
+      failed: [tr("stopped"), tr("{name}: the download stopped", { name })],
+    }[state];
+    paintDownload(b, state, frac, words ? text : "", title);
+    b.addEventListener("click", () => {
+      if (state === "none") return onGet();
+      openDownloadMenu(b, [
+        ...(state === "failed" ? [[tr("Resume download"), onGet]] : []),
+        [tr("Cancel and remove"), onDrop, true],
+      ], name);
     });
-    foot.append(all);
-  }
-  panel.replaceChildren(head, list, foot);
+    return words ? b : atEnd(text, b);
+  };
+
+  const states = PARTS.map(stateOf);
+  const whole = sizes.reduce((n, x) => n + x, 0);
+  const allState = states.every((x) => x === "done") ? "done" : states.includes("none") ? "none"
+    : failed ? "failed" : states.includes("running") ? "running" : "queued";
+  const got = whole ? PARTS.reduce((n, p, i) => n + sizes[i] * fracOf(p), 0) / whole : 0;
+  const left = whole - PARTS.reduce((n, p, i) => n + (states[i] === "none" ? 0 : sizes[i]), 0);
+  const top = el("li", "dl-row dl-all");
+  top.append(el("span", "dl-section", tr("Texts & notes")), button("all", allState, got, left < whole ? tr("Download the rest ({size})", { size: mb(left) })
+    : whole ? tr("Download all ({size})", { size: mb(whole) }) : tr("Download all"),
+    tr("Texts & notes"), whole, () => get(PARTS), () => keep([]), true));
+  const rows = [top];
+  PARTS.forEach((part, i) => {
+    const row = el("li", "dl-row dl-part"), what = el("span", "dl-name-box"), name = tr(PART_NAMES[part]);
+    what.append(el("span", "dl-name", name));
+    if (part === "scholia") what.append(el("span", "dl-sub", tr("The Suda too, with the definitions")));
+    if (part === "texts" && textsNote) {
+      const why = el("span", "dl-sub", tr("The rest of the library can't be read without the texts. To remove them, remove the rest first."));
+      why.setAttribute("role", "status");
+      what.append(why);
+    }
+    row.append(what, button(part, states[i], fracOf(part), mb(sizes[i]), name, sizes[i], () => get([part]),
+      () => keep(part === "texts" ? [] : wanted.filter((p) => p !== part)), part === "texts"));
+    rows.push(row);
+  });
+  if (failed) rows.push(el("li", "dl-note", tr("The download stopped: {error}", { error: tr(localStatus.error) })));
+  return rows;
 }
 
 document.addEventListener("downloadschange", showDownloads);
 
-// The texts of the whole library kept on this device, to read every one offline (not the
-// recordings: local/manager.js; the service worker reads it): offered under the heading,
-// with its size; once asked for, the progress; once kept, nothing here but the space it
-// takes, in the downloads line, and in the downloads panel, with a way to let it go. The
-// manager is loaded only where it's in use: asked for here, or in the app, which always
-// keeps it (from its own copy) and so shows nothing here but an update's progress.
-const localBox = document.getElementById("local-library");
+// The library kept on this device, or the parts of it chosen, to read offline (not the
+// recordings: local/manager.js; the service worker reads it): chosen in the downloads panel.
+// The manager is loaded only where it's in use: the panel opened, a library kept, or in the
+// app, which always keeps it (from its own copy).
+const localSupported = "caches" in window && "serviceWorker" in navigator;
 let localManager = null;
 function loadLocalManager() {
   localManager ??= new Promise((ok, fail) => {
@@ -278,47 +391,14 @@ function localAsked() {
   if (window.nativeApp) return true;
   try { return localStorage.getItem("localLibrary") === "1"; } catch { return false; }
 }
-let localSize = 0;  // the file's size, as the server gave it (offered with it)
 let localStatus = null;
 // The size of the texts kept on this device (0: none, or not yet whole).
-const localKept = () => (localStatus?.state === "ready" ? localStatus.size : 0);
-// (Its size, for the offer: the server's, asked for cheaply, once.)
-let sizeAsked = false;
-function offerSize() {
-  if (sizeAsked) return;
-  sizeAsked = true;
-  fetch("/api/compact", { method: "HEAD" })
-    .then((r) => { if (r.ok) { localSize = Number(r.headers.get("Content-Length")) || 0; showLocal(); } })
-    .catch(() => {});
-}
+const localKept = () => localStatus?.held?.size ?? 0;
 function showLocal(st) {
-  if (st) localStatus = st;
-  const supported = "caches" in window && "serviceWorker" in navigator;
-  let state = st?.state ?? (localAsked() ? "checking" : "off");
-  if (state === "none" && !localAsked()) state = "off";  // (let go of: offered again)
-  localBox.replaceChildren();
-  if (state === "off" && supported) {
-    if (!localSize) offerSize();
-    const keep = el("button", "ll-keep", localSize ? tr("Keep every text offline ({size}, no recordings)", { size: formatSize(localSize) })
-                                                    : tr("Keep every text offline (no recordings)"));
-    keep.title = tr("Read every text, with its notes and its words' parsing, offline: the recordings are downloaded separately");
-    keep.addEventListener("click", () => {
-      keep.disabled = true;
-      loadLocalManager().then((m) => m.start()).catch(() => { keep.disabled = false; });
-    });
-    localBox.append(keep);
-  } else if (state === "running") {
-    localBox.append(tr("Keeping the texts on this device: {pct} of {size}",
-                       { pct: `${Math.floor((100 * st.have) / st.size)}%`, size: formatSize(st.size) }));
-  } else if (state === "failed") {
-    const again = el("button", "ll-remove", tr("Try again"));
-    again.addEventListener("click", () => loadLocalManager().then((m) => m.start()));
-    localBox.append(tr("The texts couldn't be kept on this device: {error}", { error: st.error }), " · ", again);
-  }
-  localBox.hidden = !localBox.childNodes.length;
+  localStatus = st;
   showDownloads();
 }
-showLocal();
+showDownloads();
 if (localAsked()) {
   loadLocalManager().then((m) => m.check()).catch(() => {});
 }
@@ -1109,7 +1189,6 @@ let saved = null;
 try { saved = JSON.parse(localStorage.getItem(SHOWN)); } catch {}
 if (saved?.data?.categories) {
   show(saved);
-  showDownloads();  // (the line under the heading, likewise: so it doesn't push the list down after)
 }
 
 function fetchAll(request = fetch("/api/library")) {

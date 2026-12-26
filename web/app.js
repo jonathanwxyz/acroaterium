@@ -174,6 +174,7 @@ function render(data) {
     return p;
   }));
   hasScholia = has.has("scholia");
+  fillScholiaMenu(data.noteSources ?? []);
   document.querySelector(".sch-credit").textContent = data.notesCredit ?? "";
   // (The same recording, a chapter carried on in place: left playing as it is.)
   const audioUrl = safeLocalUrl(data.audio);
@@ -1380,6 +1381,14 @@ let scholiaShown = null;         // "from-to" of the line(s) the panel shows
 let scholiaFolded = new Set();
 try { scholiaFolded = new Set(JSON.parse(localStorage.getItem("scholiaFolded")) ?? []); } catch {}
 
+let scholiaHidden = new Set();   // the authors hidden, and the groups hidden whole ("group:…")
+try { scholiaHidden = new Set(JSON.parse(localStorage.getItem("scholiaHidden")) ?? []); } catch {}
+// A source's name, and the collection it's from ("name | collection": a catena's commentators).
+const sourceName = (src) => { const [name, from = null] = src.name.split(" | "); return [name, from]; };
+// Its group in the menu: a collection, or on Homer the scholia or the commentaries.
+const sourceGroup = (src) => (HOMER.has(TEXT) ? NOTE_TREES[src.lang] : sourceName(src)[1]) ?? null;
+const isHidden = (src) => scholiaHidden.has(src.id) || scholiaHidden.has(`group:${sourceGroup(src)}`);
+
 function fetchScholia(key) {
   const id = `${key.from}-${key.to}`;
   if (!scholiaCache.has(id)) {
@@ -1394,13 +1403,14 @@ function fetchScholia(key) {
 function renderScholia(data) {
   scholiaBody.replaceChildren();
   scholiaBody.scrollTop = 0;
-  if (!data.sources.length) scholiaBody.append(el("p", "note", tr("No notes here.")));
+  const sources = data.sources.filter((s) => !isHidden(s));
+  if (!sources.length) scholiaBody.append(el("p", "note", tr(data.sources.length ? "The notes here are hidden." : "No notes here.")));
   // A text with both: the Greek scholia and the English commentaries each folded under a
   // heading of its own, closed until opened (and then as last left).
-  const trees = noteTrees(data.sources);
+  const trees = noteTrees(sources);
   let collection = null;  // (a catena's commentators, "name | collection", under a line naming it)
-  for (const src of data.sources) {
-    const [name, from = null] = src.name.split(" | ");
+  for (const src of sources) {
+    const [name, from] = sourceName(src);
     if (from && from !== collection) scholiaBody.append(el("p", "sch-from", from));
     collection = from;
     const box = el("details", "sch-src");
@@ -1437,6 +1447,75 @@ function renderScholia(data) {
     (trees?.[src.lang] ?? scholiaBody).append(box);
   }
 }
+
+// Whose notes show: the panel's menu lists the authors the text has, each to be hidden or
+// shown, or a whole group of them (a catena, Homer's scholia). Remembered by author, so one
+// hidden in a book of the Bible is hidden in all of them, whichever others each has; a group
+// hidden whole is too, with those of its authors that this text hasn't.
+const scholiaMenu = document.getElementById("scholia-menu");
+const scholiaAuthors = document.getElementById("scholia-authors");
+function fillScholiaMenu(sources) {
+  showScholiaMenu(false);
+  scholiaAuthors.hidden = sources.length < 2 && !sources.some(isHidden);
+  const groups = new Map();  // its heading (none: null) -> its sources
+  for (const s of sources) {
+    const group = sourceGroup(s);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(s);
+  }
+  const boxes = [];  // [checkbox, the sources it's for]
+  const row = (own, group, ...content) => {  // (group: the one it stands for, or its author is in)
+    const whole = `group:${group}`;
+    const label = el("label"), box = el("input");
+    box.type = "checkbox";
+    box.addEventListener("change", () => {
+      const all = groups.get(group);
+      if (own === all && group) {
+        for (const s of all) scholiaHidden.delete(s.id);
+        box.checked ? scholiaHidden.delete(whole) : scholiaHidden.add(whole);
+      } else {
+        // (one shown again out of a hidden group: the rest of it here stays hidden)
+        if (scholiaHidden.delete(whole)) for (const s of all) scholiaHidden.add(s.id);
+        box.checked ? scholiaHidden.delete(own[0].id) : scholiaHidden.add(own[0].id);
+      }
+      try { localStorage.setItem("scholiaHidden", JSON.stringify([...scholiaHidden])); } catch {}
+      mark();
+      if (scholiaLoaded.has(scholiaShown)) renderScholia(scholiaLoaded.get(scholiaShown));
+    });
+    boxes.push([box, own]);
+    label.append(box, ...content);
+    return label;
+  };
+  const mark = () => {
+    for (const [box, own] of boxes) {
+      const shown = own.filter((s) => !isHidden(s)).length;
+      box.checked = shown > 0;
+      box.indeterminate = shown > 0 && shown < own.length;
+    }
+    scholiaAuthors.classList.toggle("some-hidden", sources.some(isHidden));
+  };
+  scholiaMenu.replaceChildren(...[...groups].map(([group, own]) => {
+    const part = el("div", group ? "sch-group" : null);
+    if (group) part.append(row(own, group, el("span", "sch-group-name", tr(group))));
+    for (const s of own) part.append(row([s], group, el("span", "siglum", s.siglum), el("span", null, sourceName(s)[0])));
+    return part;
+  }));
+  mark();
+}
+function showScholiaMenu(on) {
+  scholiaMenu.hidden = !on;
+  scholiaAuthors.setAttribute("aria-expanded", String(on));
+}
+scholiaAuthors.addEventListener("click", () => showScholiaMenu(scholiaMenu.hidden));
+document.addEventListener("pointerdown", (e) => {
+  if (!scholiaMenu.hidden && !scholiaMenu.contains(e.target) && !scholiaAuthors.contains(e.target)) showScholiaMenu(false);
+}, true);
+// (before the panel's own Escape; Enter ticks a box, Space being play/pause)
+document.addEventListener("keydown", (e) => {
+  if (scholiaMenu.hidden) return;
+  if (e.key === "Escape") { e.stopImmediatePropagation(); showScholiaMenu(false); scholiaAuthors.focus(); }
+  else if (e.key === "Enter" && scholiaMenu.contains(e.target)) { e.preventDefault(); e.target.click(); }
+}, true);
 
 let notesOpen = new Set();  // the languages whose tree is open
 try { notesOpen = new Set(JSON.parse(localStorage.getItem("notesOpen")) ?? []); } catch {}
@@ -1542,6 +1621,7 @@ function openScholiaPopup(key) {
 }
 
 function closeScholia() {
+  showScholiaMenu(false);
   if (selected && scholiaPanel.contains(selected)) closeCard(true);  // (a note's word's card goes with them)
   notedRow?.classList.remove("noted");
   notedRow = null;

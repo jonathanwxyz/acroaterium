@@ -262,7 +262,7 @@ main {
 
 /* Text size menu (Aa): text and interface, each stepped smaller or larger. */
 #size-picker { position: relative; flex: none; display: flex; }  /* flex: no line box (and descent) around the button */
-#size-button, #grammar-button, #search-button, #anki-button {
+#size-button, #grammar-button, #search-button, #anki-button, #downloads-button {
   height: 1.85rem;
   padding: 0 0.45rem;
   font: 15px var(--greek);
@@ -273,8 +273,15 @@ main {
   cursor: pointer;
 }
 #size-button[aria-expanded="true"], #search-button[aria-expanded="true"] { color: var(--text); border-color: var(--current-bar); }
-@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button):hover { color: var(--text); border-color: var(--current-bar); } }
-#search-button, #anki-button { display: flex; align-items: center; }
+@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button, #downloads-button):hover { color: var(--text); border-color: var(--current-bar); } }
+#search-button, #anki-button, #downloads-button { display: flex; align-items: center; }
+/* (A download on its way, or one that stopped: a dot on the button.) */
+#downloads-button { position: relative; }
+#downloads-button[data-state]::after {
+  content: ""; position: absolute; top: -1px; right: -1px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--current-bar);
+}
+#downloads-button[data-state="failed"]::after { background: #c0392b; }
 /* The grammars: round, as the bookmark, and before it, so the others keep their places. */
 #grammar-button { flex: none; margin-left: auto; width: 1.85rem; padding: 0; font-size: 18px; line-height: 1; }
 #grammar-button + #bookmark { margin-left: 0; }
@@ -710,8 +717,40 @@ main > #card:not(.loose) {
 .sch-title { font-size: 1.1em; }
 #scholia-line { font-family: system-ui, sans-serif; font-size: 12.5px; color: var(--current-bar);
                 font-variant-numeric: tabular-nums; }
-#scholia-close {
+#scholia-authors {
+  align-self: center;
   margin-left: auto;
+  display: grid;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0.25rem;
+}
+#scholia-authors[hidden] { display: none; }
+#scholia-authors[hidden] + #scholia-close { margin-left: auto; }
+#scholia-authors.some-hidden { color: var(--current-bar); }
+@media (hover: hover) { #scholia-authors:hover { color: var(--text); } }
+#scholia-menu {
+  position: absolute;
+  top: 2.9rem;
+  right: 0.6rem;
+  z-index: 1;
+  max-width: calc(100% - 1.2rem);
+  max-height: calc(100% - 3.6rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0.5rem 0.9rem 0.6rem 0.7rem;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font: 13px system-ui, sans-serif;
+  color: var(--muted);
+}
+#scholia-menu[hidden] { display: none; }
+#scholia-menu label { display: flex; align-items: center; gap: 0.45rem; padding: 0.2rem 0; cursor: pointer; }
+#scholia-menu input { flex: none; margin: 0; accent-color: var(--current-bar); }
+#scholia-menu .sch-group:not(:first-child) { margin-top: 0.45rem; padding-top: 0.4rem; border-top: 1px solid var(--rule); }
+#scholia-menu .sch-group label:not(:first-child) { margin-left: 1.25rem; }
+#scholia-menu .sch-group-name { font-weight: 600; }
+#scholia-close {
   border: 0; background: transparent; color: var(--muted);
   font-size: 22px; line-height: 1; cursor: pointer; padding: 0 0.3rem;
 }
@@ -1664,35 +1703,14 @@ body.library { padding-top: env(safe-area-inset-top); }
 @media (hover: hover) { .dl-menu-item:hover { background: var(--current-bg); } }
 .dl-menu-item:focus-visible { outline: 2px solid var(--current-bar); outline-offset: -2px; }
 
-/* What's downloaded, under the library's heading: a button opening the downloads panel. */
-#downloads { text-align: center; color: var(--muted); font: 12px system-ui, sans-serif; margin: -1rem 0 1.5rem; }
-#downloads[hidden] { display: none; }
-#downloads .dl-open {
-  font: inherit;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  padding: 0.3rem 0.8rem;
-  cursor: pointer;
+/* The offer to download, under the library's heading, while nothing is: it opens the panel. */
+#downloads-offer { text-align: center; margin: -0.8rem 0 1.5rem; }
+#downloads-offer[hidden] { display: none; }
+#downloads-offer button {
+  font: 12px system-ui, sans-serif; color: var(--muted); background: transparent;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 0.3rem 0.8rem; cursor: pointer;
 }
-@media (hover: hover) { #downloads .dl-open:hover { border-color: var(--current-bar); } }
-#downloads .dl-note { margin-top: 0.5rem; }
-/* The texts of the whole library on this device (home.js): offered, then their progress
-   (once kept, they're in the downloads panel). */
-#local-library { text-align: center; color: var(--muted); font: 12px system-ui, sans-serif; margin: -0.8rem 0 1.5rem; }
-#local-library[hidden] { display: none; }
-#local-library .ll-keep {
-  font: inherit;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  padding: 0.3rem 0.8rem;
-  cursor: pointer;
-}
-#local-library .ll-remove { font: inherit; color: var(--muted); background: none; border: 0; padding: 0.2rem; text-decoration: underline; cursor: pointer; }
-@media (hover: hover) { #local-library .ll-keep:hover { border-color: var(--current-bar); color: var(--text); } }
+@media (hover: hover) { #downloads-offer button:hover { border-color: var(--current-bar); color: var(--text); } }
 /* The downloads panel: everything saved or on its way, each with its own control, and all
    of them removed at once. */
 #dl-panel {
@@ -1747,19 +1765,27 @@ body.library { padding-top: env(safe-area-inset-top); }
   font: inherit; padding: 0.45rem 0.9rem; color: var(--text); background: transparent;
   border: 1px solid var(--rule); border-radius: 999px; cursor: pointer;
 }
-.dl-foot .remove-queued { color: #c0392b; }
 .dl-foot { flex-wrap: wrap; }
-.dl-foot .remove-all { color: #c0392b; border-color: color-mix(in srgb, #c0392b 50%, var(--rule)); }
-.dl-foot .remove-all.armed { color: #fff; background: #c0392b; border-color: #c0392b; }
+.dl-all .remove-all { color: #c0392b; border-color: color-mix(in srgb, #c0392b 50%, var(--rule)); }
+.dl-all .remove-all.armed { color: #fff; background: #c0392b; border-color: #c0392b; }
 /* The texts, then the recordings, each under its own small heading. */
 .dl-section { padding: 0.55rem 0.9rem 0.15rem; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 .dl-section + .dl-row { border-top: 0; }
 .dl-name-box { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dl-sub { color: var(--muted); font-size: 12px; }
-.dl-row.armed { flex-wrap: wrap; }  /* (the confirmation on a line of its own, where there's no room) */
-.dl-row.armed .dl-name-box { flex-basis: 12rem; }
-.dl-row.armed .icon-btn.remove { margin-left: auto; }
+.dl-row .icon-btn:is([data-state="running"], [data-state="queued"]) { color: var(--text); }
+.dl-row .icon-btn.remove.locked { color: var(--muted); opacity: 0.5; }
+.dl-row:has(.remove.armed) .dl-state { display: none; }  /* (its room given to the confirmation, which says the size) */
 .dl-foot:empty { display: none; }
+/* The library's parts to keep offline, a download button each, and one over them for all. */
+#dl-panel .dl-name { font: 14px system-ui, sans-serif; }  /* (one size for every name, and 12px for all beside them) */
+.dl-part .dl-name { white-space: normal; }
+.dl-all { flex-wrap: wrap; }
+.dl-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; margin-left: auto; }
+.dl-row + .dl-all:not(:first-child) { margin-top: 0.9rem; }
+.dl-all .dl-section { flex: 1; padding: 0; }
+.dl-had { display: flex; align-items: center; gap: 0.6rem; }
+.dl-note { padding: 0.6rem 0.9rem; color: var(--muted); font-size: 12px; }
 .dl-row .icon-btn.remove.armed { width: auto; padding: 0 0.7rem; border-radius: 999px; color: #fff; background: #c0392b; border-color: #c0392b; font: 12px system-ui, sans-serif; white-space: nowrap; }
 .dl-empty { padding: 1.2rem 0.9rem; color: var(--muted); text-align: center; }
 

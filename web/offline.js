@@ -348,6 +348,15 @@ const downloadButtons = [];  // {b, items, name, compact}
   };
   window.downloadsTogether = together;
 
+  // A button drawn in a state: its icon (a ring filled to frac), a label by it, its title.
+  window.paintDownload = (b, state, frac, label, title) => {
+    b.dataset.state = state;
+    b.innerHTML = { none: ARROW, queued: ring(frac, STOP, true), running: ring(frac, STOP), partial: ring(frac, RESUME),
+                    failed: ring(frac, BANG), done: TICK }[state];
+    if (label) b.append(Object.assign(document.createElement("span"), { textContent: label }));
+    b.title = title;
+    b.setAttribute("aria-label", title);
+  };
   const show = (d) => {
     const { b, items, name, compact } = d;
     const s = together(items);
@@ -355,20 +364,16 @@ const downloadButtons = [];  // {b, items, name, compact}
     const pct = `${Math.floor(100 * frac)}%`;
     const size = formatSize(s.size);
     const many = items.length > 1;
-    b.dataset.state = s.state;
-    const [icon, label, title] = {
-      none: [ARROW, size, tr("Download {name} to read and hear offline ({size})", { name, size })],
-      queued: [ring(frac, STOP, true), tr("queued"), tr("{name}: waiting to download", { name })],
-      running: [ring(frac, STOP), pct, tr("{name}: downloading, {pct} of {size}", { name, pct, size })],
-      partial: [ring(frac, RESUME), s.have ? pct : tr("paused"),
+    const [label, title] = {
+      none: [size, tr("Download {name} to read and hear offline ({size})", { name, size })],
+      queued: [tr("queued"), tr("{name}: waiting to download", { name })],
+      running: [pct, tr("{name}: downloading, {pct} of {size}", { name, pct, size })],
+      partial: [s.have ? pct : tr("paused"),
                 s.have ? tr("{name}: paused at {pct} of {size}", { name, pct, size }) : tr("{name}: paused", { name })],
-      failed: [ring(frac, BANG), tr("stopped"), tr("{name}: the download stopped", { name })],
-      done: [TICK, "", tr(many ? "{name} are downloaded ({size})" : "{name} is downloaded ({size})", { name, size })],
+      failed: [tr("stopped"), tr("{name}: the download stopped", { name })],
+      done: ["", tr(many ? "{name} are downloaded ({size})" : "{name} is downloaded ({size})", { name, size })],
     }[s.state];
-    b.innerHTML = icon;
-    if (label && !compact) b.append(Object.assign(document.createElement("span"), { textContent: label }));
-    b.title = title;
-    b.setAttribute("aria-label", title);
+    window.paintDownload(b, s.state, frac, compact ? "" : label, title);
   };
   const showAll = () => {
     try { localStorage.setItem("downloadStatuses", JSON.stringify([...downloadStatuses])); } catch {}
@@ -382,7 +387,7 @@ const downloadButtons = [];  // {b, items, name, compact}
   // On an iPhone or iPad in Safari, before the first download: Safari deletes it after a
   // week without a visit, and the Home Screen app keeps its own copy, so download there
   // instead. Asked once (remembered on the device).
-  const homeScreenFirst = () => {
+  const homeScreenFirst = window.homeScreenFirst = () => {
     if (!offline.needsHomeScreen) return true;
     try { if (localStorage.getItem("downloadWarned")) return true; } catch {}
     const ok = confirm(tr("Downloads made in Safari are deleted after a week without a visit, and the Home Screen " +
@@ -455,7 +460,7 @@ const downloadButtons = [];  // {b, items, name, compact}
       item.addEventListener("click", (e) => { e.stopPropagation(); closeMenu(); run(); });
       menu.append(item);
     }
-    document.body.append(menu);
+    (anchor.closest("dialog") ?? document.body).append(menu);  // (over an open dialog, only what's in it can be used)
     const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
     const below = r.bottom + 6 + m.height < innerHeight - 8;
     menu.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - m.height)}px`;

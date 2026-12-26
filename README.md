@@ -44,7 +44,9 @@ the notes, B bookmarks the verse.
 - **Bookmarks**: the bookmark button (or B) marks the verse being read. Bookmarks and
   plans are kept by each device, in its browser.
 - **Downloads**: a text with a recording can be kept on the device, books and recording,
-  to read and hear offline; the whole library's text (without recordings) can be kept too.
+  to read and hear offline. The whole library (without recordings) can be kept too, or parts
+  of it, chosen from the downloads button by the search: texts, paraphrases and translations,
+  definitions and parsing, scholia and commentaries (with the Suda), grammar.
 - **Interface** in English or modern Greek.
 
 Which texts and categories make up the library is local: list them in
