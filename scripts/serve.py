@@ -87,6 +87,10 @@ Routes:
                        only that)
   /api/compact/sizes   JSON: {file: bytes} of the recordings there are, as the compact
                        library can't know them (the books' audio and downloads depend on them)
+  /api/pictures        JSON: every picture of the words' lemmas, and whose they are, to be
+                       kept on a device (pictures_index; /api/pictures/info: only its version
+                       and size)
+  POST /api/pictures/items  the pictures themselves, some at a time (picture_items)
   POST /api/usage      the app's usage (web/shared.js): {visitor, events: [{id, t, e, page,
                        app, lang, online, text, book}]}, kept in data/usage.sqlite (no IP);
                        Grafana shows it (scripts/usage_titles.py)
@@ -528,6 +532,95 @@ def words_json(slug, n):
     return out
 
 
+def para_lemmas(con, words, shown):
+    """{a paraphrase's word: the lemma it's a printed form of, where that has pictures (shown)}."""
+    printed = {}
+    for word in words:
+        printed.setdefault(search_spelling(word), set()).add(word)
+    forms = {}
+    for i in range(0, len(printed), 500):
+        keys = list(printed)[i:i + 500]
+        for bare, lemma, form, k in con.execute(f"""
+                SELECT i.bare, l.lemma, i.form, i.n FROM lemma_inflections i JOIN lemmas l ON l.id = i.lemma
+                WHERE i.bare IN ({",".join("?" * len(keys))})""", keys):
+            forms.setdefault(bare, []).append((form, k, lemma))
+    out = {}
+    for word in words:
+        w = unicodedata.normalize("NFC", unicodedata.normalize("NFD", word).replace("\u0300", "\u0301"))
+        hits = forms.get(search_spelling(w), [])
+        same = [h for h in hits if h[0] in (w, w.lower())]
+        lemma = max(same or hits, key=lambda h: h[1])[2] if same or hits else None
+        if lemma in shown and lemma != "ὁ":
+            out[word] = lemma
+    return out
+
+
+_pictures = (None, None)  # (LIBRARY mtime_ns, pictures_index's)
+MAX_PICTURES = 1000  # asked for at once
+
+
+def pictures_index():
+    """Every picture of the library's lemmas, to be kept on a device (web/local/pictures.js):
+    {"version", "size": bytes, "files": [[file under data/lemma_images/, bytes, hash], …],
+    "lemmas": {lemma: [[file's place in "files", source, headword], …], as images_json orders
+    them}, "words": {a paraphrase's word: the lemma whose pictures it has}, "sources": {source: name}}."""
+    global _pictures
+    if not LIBRARY.exists():
+        return None
+    stamp = LIBRARY.stat().st_mtime_ns
+    if _pictures[0] == stamp:
+        return _pictures[1]
+    files, place, lemmas = [], {}, {}
+    try:
+        with open_db(LIBRARY) as con:
+            for lemma, file, source, headword in con.execute("""
+                    SELECT i.lemma, i.file, i.source, i.headword FROM lemma_images i JOIN image_sources s USING (source)
+                    WHERE i.lemma IS NOT NULL AND NOT s.hidden ORDER BY i.lemma, s.rank, i.method != 'lemma', i.note, i.ord"""):
+                if file not in place:
+                    path = LEMMA_IMAGES / file
+                    if not path.is_file():
+                        continue
+                    data = path.read_bytes()
+                    place[file] = len(files)
+                    files.append([file, len(data), hashlib.sha256(data).hexdigest()[:12]])
+                lemmas.setdefault(lemma, []).append([place[file], source, headword])
+            words = para_lemmas(con, {w.strip(PARA_PUNCT) for (w,) in con.execute(
+                "SELECT DISTINCT para_word FROM paraphrase_links")}, lemmas)
+            sources = dict(con.execute("SELECT source, name FROM image_sources WHERE NOT hidden"))
+    except sqlite3.OperationalError:  # a library without pictures
+        return None
+    if not files:
+        return None
+    index = {"size": sum(size for _, size, _ in files), "files": files, "lemmas": lemmas, "words": dict(sorted(words.items())), "sources": sources}
+    index = {"version": hashlib.sha256(json.dumps(index, ensure_ascii=False).encode()).hexdigest()[:16], **index}
+    with _cache_lock:
+        _pictures = (stamp, index)
+    return index
+
+
+def picture_items(raw):
+    """The bytes of some of pictures_index's files, one after another: asked for as {"version",
+    "files": [places in its "files"]}. (status, version, body or None)."""
+    index = pictures_index()
+    if not index:
+        return HTTPStatus.NOT_FOUND, None, None
+    try:
+        req = json.loads(raw)
+        version, want = req["version"], req["files"]
+    except (ValueError, KeyError, TypeError):
+        return HTTPStatus.BAD_REQUEST, None, None
+    if version != index["version"]:
+        return HTTPStatus.CONFLICT, index["version"], None
+    if not isinstance(want, list) or not all(type(i) is int and 0 <= i < len(index["files"]) for i in want):
+        return HTTPStatus.BAD_REQUEST, None, None
+    if len(want) > MAX_PICTURES or sum(index["files"][i][1] for i in want) > MAX_COMPACT_BYTES:
+        return HTTPStatus.REQUEST_ENTITY_TOO_LARGE, None, None
+    body = b"".join((LEMMA_IMAGES / index["files"][i][0]).read_bytes() for i in want)
+    if len(body) != sum(index["files"][i][1] for i in want):  # (one changed since it was counted)
+        return HTTPStatus.CONFLICT, index["version"], None
+    return HTTPStatus.OK, index["version"], body
+
+
 def images_json(slug, n):
     """The pictures of a book's words' lemmas (lemma_images, from Anki decks: see
     scripts/import_anki_images.py), for the reader to show by a word: {"lemmas": [{lemma,
@@ -537,8 +630,8 @@ def images_json(slug, n):
     hidden; a word in parts (κἀγώ), its first part with pictures. A word without pictures of
     its own has its paraphrase's (Gaza's Attic for the Iliad's Homeric, paraphrase_links:
     μῆνιν, τὴν ὀργὴν: ὀργή), where a word of it (not the article) is a printed form of a lemma
-    with pictures (lemma_inflections: as accented, else the lemma most so printed). Served
-    only, never kept offline (the service worker leaves them to the network)."""
+    with pictures (lemma_inflections: as accented, else the lemma most so printed). Of a
+    book, as it's read; all of them together, to keep offline: pictures_index."""
     if not LIBRARY.exists():
         return None
     con = sqlite3.connect(LIBRARY)
@@ -553,26 +646,12 @@ def images_json(slug, n):
         para = [r for r in con.execute(
             "SELECT seq, word_index, para_word FROM paraphrase_links WHERE text = ? AND div = ? "
             "ORDER BY seq, word_index, para_seq, para_index", (slug, n)) if (r[0], r[1]) not in own]
-        printed = {}
-        for word in {w for *_, w in para}:
-            printed.setdefault(search_spelling(word.strip(PARA_PUNCT)), set()).add(word)
-        forms = {}
-        for i in range(0, len(printed), 500):
-            keys = list(printed)[i:i + 500]
-            for bare, lemma, form, k in con.execute(f"""
-                    SELECT i.bare, l.lemma, i.form, i.n FROM lemma_inflections i JOIN lemmas l ON l.id = i.lemma
-                    WHERE i.bare IN ({",".join("?" * len(keys))})""", keys):
-                forms.setdefault(bare, []).append((form, k, lemma))
+        lemma_of = para_lemmas(con, {w.strip(PARA_PUNCT) for *_, w in para}, shown)
         via = {}
         for seq, index, word in para:
-            if (seq, index) in via:
-                continue
-            w = unicodedata.normalize("NFC", unicodedata.normalize("NFD", word.strip(PARA_PUNCT)).replace("\u0300", "\u0301"))
-            hits = forms.get(search_spelling(w), [])
-            same = [h for h in hits if h[0] in (w, w.lower())]
-            lemma = max(same or hits, key=lambda h: h[1])[2] if same or hits else None
-            if lemma in shown and lemma != "ὁ":
-                via[seq, index] = (lemma, word.strip(PARA_PUNCT))
+            word = word.strip(PARA_PUNCT)
+            if (seq, index) not in via and word in lemma_of:
+                via[seq, index] = (lemma_of[word], word)
         names = sorted({r[2] for r in rows} | {lemma for lemma, _ in via.values()})
         images = {}
         for i in range(0, len(names), 500):
@@ -1786,6 +1865,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(m, compress=True, extra={"Cache-Control": "no-cache", **({"X-Version": m["version"]} if m else {})})
         if self.path == "/api/compact/sizes":
             return self.send_json(recording_sizes())
+        if self.path == "/api/pictures":
+            return self.send_json(pictures_index(), compress=True, extra={"Cache-Control": "no-cache"})
+        if self.path == "/api/pictures/info":
+            p = pictures_index()
+            return self.send_json(p and {k: p[k] for k in ("version", "size")}, extra={"Cache-Control": "no-cache"})
         if self.path == "/api/library":
             return self.send_json(library_json())
         if self.path.startswith("/lemma-images/"):
@@ -1805,11 +1889,11 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if self.path == "/api/compact/items":
+        if self.path in ("/api/compact/items", "/api/pictures/items"):
             raw = self._read_body(524288)
             if raw is None:
                 return
-            status, version, body = compact_items_body(raw)
+            status, version, body = (compact_items_body if self.path == "/api/compact/items" else picture_items)(raw)
             if status != HTTPStatus.OK:
                 self.send_response(status)
                 if version:

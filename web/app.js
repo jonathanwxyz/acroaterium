@@ -2002,12 +2002,12 @@ window.addEventListener("scroll", () => { gloss.hidden = true; }, { passive: tru
 // Pictures of words, from vocabulary decks (scripts/import_anki_images.py), where the word's
 // lemma has some: resting the pointer on a word shows its best, its card too (cardPicture),
 // as the Aa menu's Pictures says; on a touch screen its card does. A book's pictures (/api/images) come as the first is wanted,
-// from the server only: never kept offline (sw.js).
+// from the server; offline, the pictures downloaded are found by the word's card (savedPictures).
 const pictures = window.wordPictures;  // where they're shown, as chosen (theme.js)
 const wordPic = document.getElementById("word-pic");
 const bookPictures = new Map();  // "text/div" -> promise of /api/images
 function picturesOf(w) {
-  if (navigator.onLine === false) return Promise.resolve(null);
+  if (navigator.onLine === false) return savedPictures(w);
   const div = w.dataset.div ?? BOOK, key = `${TEXT}/${div}`;
   if (!bookPictures.has(key)) {
     bookPictures.set(key, fetch(`/api/images/${encodeURIComponent(TEXT)}/${div}`)
@@ -2020,7 +2020,23 @@ function picturesOf(w) {
     if (e == null) return null;
     const [i, via] = Array.isArray(e) ? e : [e, null];
     return { ...data.lemmas[i], via, sources: data.sources };
-  });
+  }, (err) => (err instanceof TypeError ? savedPictures(w) : Promise.reject(err)));  // (the server out of reach)
+}
+// Offline, of the pictures kept on this device (local/pictures.js), if they are: by the lemmas
+// on the word's card, else by its paraphrase's words, as the server finds them.
+let pictureIndex = null;
+const PARA_PUNCT = /^[.,;·:—–“”‘’'"()[\]⟨⟩«»]+|[.,;·:—–“”‘’'"()[\]⟨⟩«»]+$/g;
+async function savedPictures(w) {
+  if (w.dataset.line == null || w.dataset.paraword) return null;
+  pictureIndex ??= await caches.match("/__local/pictures-index", { cacheName: "pictures" }).then((r) => r?.json()) ?? null;
+  if (!pictureIndex) return null;
+  const { files, lemmas, words, sources } = pictureIndex, word = await fetchWord(w);
+  let via = null, lemma = word.tokens?.map((t) => t.references?.lemma).find((l) => l && Object.hasOwn(lemmas, l));
+  if (!lemma) {
+    via = (word.gloss ?? "").split(" ").map((g) => g.replace(PARA_PUNCT, "")).find((g) => Object.hasOwn(words, g)) ?? null;
+    lemma = via && words[via];
+  }
+  return lemma ? { lemma, via, sources, images: lemmas[lemma].map(([i, source, headword]) => ({ src: `/lemma-images/${files[i]}`, source, headword })) } : null;
 }
 
 let picWord = null, picTimer = null;

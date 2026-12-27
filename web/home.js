@@ -124,8 +124,8 @@ const downloadsOffer = document.getElementById("downloads-offer");
 downloadsOffer.firstElementChild.addEventListener("click", openPanel);
 function showDownloads() {
   const all = [...downloadStatuses.values()];
-  const busy = localStatus?.state === "running" || all.some((s) => s.state === "running" || s.state === "queued");
-  const failed = localStatus?.state === "failed" || all.some((s) => s.state === "failed");
+  const busy = localStatus?.state === "running" || ["running", "queued"].includes(picturesState().state) || all.some((s) => s.state === "running" || s.state === "queued");
+  const failed = localStatus?.state === "failed" || picturesState().state === "failed" || all.some((s) => s.state === "failed");
   if (busy || failed) downloadsOpen.dataset.state = busy ? "running" : "failed";
   else delete downloadsOpen.dataset.state;
   downloadsOffer.firstElementChild.textContent = tr("Download texts & notes to read offline");
@@ -196,6 +196,7 @@ function openPanel() {
   panel.showModal();
   if (localSupported) {
     loadLocalManager().then(async (m) => { partSizes = await m.sizes() ?? partSizes; if (panel.open) fillPanel(); }).catch(() => {});
+    loadPictureStore().then((p) => p.info()).catch(() => {});
   }
 }
 // The recordings' heading, with what can be done with all of them: said in the buttons to be the
@@ -228,14 +229,15 @@ function fillPanel() {
     (ORDER[downloadStatuses.get(a).state] ?? 5) - (ORDER[downloadStatuses.get(b).state] ?? 5)
     || (downloadNames.get(a)?.[0] ?? a).localeCompare(downloadNames.get(b)?.[0] ?? b));
   const total = [...downloadStatuses.values()].reduce((n, s) => n + (s.have ?? 0), 0);
-  const texts = localKept();
+  const pictures = picturesState();
+  const texts = localKept() + (pictures.state === "none" ? 0 : pictures.have);
   const head = el("div", "dl-head");
   const close = el("button", "dl-close", "×");
   close.setAttribute("aria-label", tr("Close"));
   close.addEventListener("click", () => panel.close());
   head.append(el("h2", null, tr("Downloads")), el("span", "dl-total", keys.length || texts ? formatSize(total + texts) : ""), close);
   const list = el("ul", "dl-list");
-  const parts = partRows();
+  const parts = [...partRows(), ...pictureRow()];
   list.append(...parts);
   if (keys.length) list.append(recordingsHead(keys, total));
   for (const key of keys) {
@@ -374,6 +376,45 @@ function partRows() {
   return rows;
 }
 
+// The words' pictures (local/pictures.js): a row as the library's parts', but a download by
+// itself, and in the app too, which comes without them. Downloaded, they're shown.
+function picturesState() { return window.pictureStore?.status() ?? { state: "none", have: 0, size: 0 }; }
+function pictureRow() {
+  const { state, have, size } = picturesState();
+  if (!localSupported || (!size && state === "none")) return [];  // (not known yet, or none)
+  const row = el("li", "dl-row dl-part"), what = el("span", "dl-name-box"), name = tr("Pictures");
+  what.append(el("span", "dl-name", name),
+    el("span", "dl-sub", state === "failed" ? tr("The download stopped: {error}", { error: tr(picturesState().error) }) : tr("For the word cards; not part of “Download all”")));
+  const end = el("span", "dl-had"), all = size ? formatSize(size) : "";
+  const get = () => {
+    if (!homeScreenFirst()) return;
+    window.wordPictures.show();
+    window.pictureStore.start();
+  };
+  const drop = () => window.pictureStore.remove();
+  if (state === "done") {
+    end.append(el("span", "dl-state", all), binButton("pictures", tr("Remove {name}", { name }), size, drop));
+  } else {
+    const frac = size ? have / size : 0, pct = `${Math.floor(100 * frac)}%`;
+    const b = el("button", "icon-btn");
+    b.dataset.part = "pictures";
+    const [text, title] = {
+      none: [all, tr("Download {name} to read offline ({size})", { name, size: all })],
+      queued: [tr("queued"), tr("{name}: waiting to download", { name })],
+      running: [pct, tr("{name}: downloading, {pct} of {size}", { name, pct, size: all })],
+      failed: [tr("stopped"), tr("{name}: the download stopped", { name })],
+    }[state];
+    paintDownload(b, state, frac, "", title);
+    b.addEventListener("click", () => {
+      if (state === "none") return get();
+      openDownloadMenu(b, [...(state === "failed" ? [[tr("Resume download"), get]] : []), [tr("Cancel and remove"), drop, true]], name);
+    });
+    end.append(el("span", "dl-state", text), b);
+  }
+  row.append(what, end);
+  return [row];
+}
+
 document.addEventListener("downloadschange", showDownloads);
 
 // The library kept on this device, or the parts of it chosen, to read offline (not the
@@ -381,6 +422,20 @@ document.addEventListener("downloadschange", showDownloads);
 // The manager is loaded only where it's in use: the panel opened, a library kept, or in the
 // app, which always keeps it (from its own copy).
 const localSupported = "caches" in window && "serviceWorker" in navigator;
+let picturesLoading = null;
+function loadPictureStore() {
+  picturesLoading ??= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "local/pictures.js";
+    s.onload = () => {
+      window.pictureStore.onChange(showDownloads);
+      ok(window.pictureStore);
+    };
+    s.onerror = () => { picturesLoading = null; fail(new Error("not loaded")); };
+    document.head.append(s);
+  });
+  return picturesLoading;
+}
 let localManager = null;
 function loadLocalManager() {
   localManager ??= new Promise((ok, fail) => {
@@ -407,6 +462,9 @@ function showLocal(st) {
   showDownloads();
 }
 showDownloads();
+try {
+  if (localSupported && localStorage.getItem("picturesKept") === "1") loadPictureStore().then((p) => p.check()).catch(() => {});
+} catch {}
 if (localAsked()) {
   loadLocalManager().then((m) => m.check()).catch(() => {});
 }

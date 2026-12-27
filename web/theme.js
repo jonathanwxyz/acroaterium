@@ -55,6 +55,7 @@ window.wordPictures = (() => {
       try { localStorage.setItem("pictures", mode); localStorage.removeItem("showPictures"); } catch {}
       document.dispatchEvent(new Event("pictureschange"));
     },
+    show() { if (mode === "off") this.choose(this.touch ? "show" : "card"); },  // (somewhere, if they aren't)
     onScreen(fn) { noHover?.addEventListener?.("change", fn); },
   };
 })();
@@ -267,6 +268,7 @@ window.wordPictures = (() => {
   }
   showPictures();
   window.wordPictures.onScreen(showPictures);
+  document.addEventListener("pictureschange", showPictures);
   // The interface's language (i18n.js): English, Modern Greek or Ancient Greek, remembered
   // per browser; the page is loaded again in it.
   for (const b of sizeMenu.querySelectorAll(".lang-choice")) {
@@ -330,7 +332,6 @@ window.wordPictures = (() => {
     const picturesBtn = e.target.closest(".pictures-choice, .pictures-clear");
     if (picturesBtn) {
       window.wordPictures.choose(picturesBtn.dataset.pictures ?? "off");
-      showPictures();
       return;
     }
     const langBtn = e.target.closest(".lang-choice");

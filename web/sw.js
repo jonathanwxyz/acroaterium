@@ -19,7 +19,7 @@
 // before the network is asked; anything not made here, or failing, goes to the server. Where
 // only some parts of it are kept, what would be made without the others is asked of the
 // server first, and made here only when it's out of reach.
-const VERSION = "v275";
+const VERSION = "v276";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -28,7 +28,8 @@ const FONTS = "fonts";  // kept across versions
 const OFFLINE = "offline";  // downloaded texts' books (and their records), kept across versions
 const AUDIO = "audio";  // downloaded recordings, in pieces, kept across versions
 const LOCAL = "local-library";  // the whole library's metadata/sizes (local/manager.js), kept across versions
-const SHELL_FILES = ["./", "index.html", "boot.js", "fonts.css", "home.js", "read.html", "grammar.js", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/idb.js", "local/sqlite.js", "local/morph.json",
+const PICTURES = "pictures";  // the words' pictures (local/pictures.js), kept across versions
+const SHELL_FILES = ["./", "index.html", "boot.js", "fonts.css", "home.js", "read.html", "grammar.js", "app.js", "refs.html", "refs.js", "i18n.js", "theme.js", "shared.js", "offline.js", "native.js", "style.css", "local/manager.js", "local/pictures.js", "local/idb.js", "local/sqlite.js", "local/morph.json",
                      "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png", "icons/icon-32.png"];
 
 self.addEventListener("install", (e) => {
@@ -38,7 +39,7 @@ self.addEventListener("install", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
-  const keep = new Set([SHELL, DATA, FONTS, OFFLINE, AUDIO, LOCAL]);
+  const keep = new Set([SHELL, DATA, FONTS, OFFLINE, AUDIO, LOCAL, PICTURES]);
   e.waitUntil(caches.keys()
     .then((names) => Promise.all(names.filter((n) => !keep.has(n)).map((n) => caches.delete(n))))
     .then(() => self.clients.claim()));
@@ -213,12 +214,14 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== location.origin || url.pathname.startsWith("/__app/") || url.pathname.startsWith("/api/compact")
-      || url.pathname.startsWith("/api/images/") || url.pathname.startsWith("/lemma-images/")
+      || url.pathname.startsWith("/api/images/") || url.pathname.startsWith("/api/pictures")
       || url.pathname.startsWith("/api/anki")) {  // (flashcards: made afresh each time, never kept)
     // (The browser handles it: another site; the app's own copy of the library; the
     // library's file and its recordings' sizes, fetched for local/manager.js; the words'
-    // pictures, from the server only, never kept offline.)
+    // pictures: which a book's are, and all of them, fetched for local/pictures.js.)
     return;
+  } else if (url.pathname.startsWith("/lemma-images/")) {  // (as downloaded, where they are)
+    e.respondWith(caches.match(url.pathname, { cacheName: PICTURES }).catch(() => null).then((kept) => kept ?? fetch(request)));
   } else if (url.pathname.startsWith("/fonts/")) {
     e.respondWith(cacheFirst(request));
   } else if (url.pathname.startsWith("/audio/")) {
