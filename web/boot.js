@@ -90,6 +90,13 @@
     if (localStorage.getItem("letters") === "capitals") document.documentElement.dataset.letters = "capitals";
     if (localStorage.getItem("suda") === "show") document.documentElement.dataset.suda = "show";
   } catch {}
+  // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
+  try {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handIota", ["line", "none"]], ["handContinua", ["on"]]]) {
+      const v = localStorage.getItem(key);
+      if (values.includes(v)) document.documentElement.dataset[key] = v;
+    }
+  } catch {}
   {
     let font = "gentium";
     const FONTS = {
@@ -101,19 +108,21 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
+      menologion: "menologion-0720-400",
     };
     try {
       const f = localStorage.getItem("font");
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
     const file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    for (const part of file ? ["greek", "greek-ext"] : []) {
+    // (Menologion is one file: fonts.css.)
+    for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
         as: "font",
         type: "font/woff2",
         crossOrigin: "anonymous",
-        href: `fonts/${file}-${part}.woff2`,
+        href: `fonts/${file}${part}.woff2`,
       });
       document.head.append(link);
     }

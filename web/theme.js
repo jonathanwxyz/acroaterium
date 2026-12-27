@@ -126,6 +126,7 @@ window.wordPictures = (() => {
           <option value="didot">Didot</option>
           <option value="garamond">Garamond</option>
           <option value="gentium" selected>Gentium</option>
+          <option value="menologion">Menologion</option>
           <option value="neohellenic">Neohellenic</option>
           <option value="porson">Porson</option>
           <option value="system">System</option>
@@ -136,6 +137,36 @@ window.wordPictures = (() => {
         <span class="font-choices">
           <button class="letters-choice" data-letters="book" aria-pressed="false" title="Minuscule: small letters, accents and spaces, as printed" aria-label="Minuscule" lang="grc">Μικρά</button>
           <button class="letters-choice" data-letters="capitals" aria-pressed="false" title="Majuscule, in scriptio continua: capitals only, without accents, spaces or punctuation" aria-label="Majuscule" lang="grc">ΚΕΦΑΛΑΙΑ</button>
+        </span>
+      </div>
+      <div class="font-row hand-row" role="group" aria-label="Ligatures" title="Extra: αγ, εγ, ει, εν, επ, εσ, ετ, ου, σε too, and ην and υν at the end of a word, written as one sign">
+        <span class="size-name">Ligatures</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handLigatures" data-value="" aria-pressed="false">Usual</button>
+          <button class="hand-choice" data-key="handLigatures" data-value="extra" aria-pressed="false">Extra</button>
+        </span>
+      </div>
+      <div class="font-row hand-row" role="group" aria-label="Majuscule forms" title="Majuscule shapes among the small letters (β, ε, η, θ, κ, ν, π, ω)">
+        <span class="size-name">Majuscule forms</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handForms" data-value="none" aria-pressed="false">None</button>
+          <button class="hand-choice" data-key="handForms" data-value="" aria-pressed="false">Usual</button>
+          <button class="hand-choice" data-key="handForms" data-value="more" aria-pressed="false">More</button>
+        </span>
+      </div>
+      <div class="font-row hand-row" role="group" aria-label="Iota subscript" title="Under the letter, after it on the line, or left out, as in the manuscript">
+        <span class="size-name">Iota subscript</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handIota" data-value="" aria-pressed="false">Below</button>
+          <button class="hand-choice" data-key="handIota" data-value="line" aria-pressed="false">On the line</button>
+          <button class="hand-choice" data-key="handIota" data-value="none" aria-pressed="false">None</button>
+        </span>
+      </div>
+      <div class="font-row hand-row continua-row" role="group" aria-label="Scriptio continua" title="The text without spaces between the words">
+        <span class="size-name">Scriptio continua</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">Off</button>
+          <button class="hand-choice" data-key="handContinua" data-value="on" aria-pressed="false">On</button>
         </span>
       </div>
       <h2 class="size-section">Lexical information</h2>
@@ -212,8 +243,8 @@ window.wordPictures = (() => {
     }
   }
   // The font for the Greek: Gentium Book Plus (the default), EB Garamond, GFS Didot,
-  // GFS Neohellenic, GFS Porson, GFS Decker, GFS Complutum, Alegreya or the device's own
-  // (sans-serif), from a list.
+  // GFS Neohellenic, GFS Porson, GFS Decker, GFS Complutum, Alegreya, Menologion or the
+  // device's own (sans-serif), from a list.
   const fontSelect = sizeMenu.querySelector(".font-select");
   function showFont() {
     const font = document.documentElement.dataset.font ?? "gentium";
@@ -236,6 +267,14 @@ window.wordPictures = (() => {
     const letters = document.documentElement.dataset.letters ?? "book";
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
+  // Menologion's own rows (a Byzantine minuscule): its ligatures, majuscule forms, iota
+  // subscript and word spaces. The usual is "", and not kept (boot.js, style.css).
+  function showHand() {
+    for (const b of sizeMenu.querySelectorAll(".hand-choice")) {
+      b.setAttribute("aria-pressed", String((document.documentElement.dataset[b.dataset.key] ?? "") === b.dataset.value));
+    }
+  }
+  showHand();
   function showStream() {
     for (const b of sizeMenu.querySelectorAll(".stream-choice")) b.setAttribute("aria-pressed", String((b.dataset.stream === "wifi") === window.wifiOnly.on));
   }
@@ -310,6 +349,16 @@ window.wordPictures = (() => {
       try { letters === "book" ? localStorage.removeItem("letters") : localStorage.setItem("letters", letters); } catch {}
       showLetters();
       document.dispatchEvent(new Event("letterschange"));
+      document.dispatchEvent(new Event("sizechange"));
+      return;
+    }
+    const handBtn = e.target.closest(".hand-choice");
+    if (handBtn) {
+      const { key, value } = handBtn.dataset;
+      if (value) document.documentElement.dataset[key] = value;
+      else delete document.documentElement.dataset[key];
+      try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
+      showHand();
       document.dispatchEvent(new Event("sizechange"));
       return;
     }
