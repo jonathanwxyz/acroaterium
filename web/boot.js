@@ -108,15 +108,16 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "menologion-0720-400",
+      menologion: "menologion-0814-400",
+      menologion2: "menologion-0900-400",
     };
     try {
       const f = localStorage.getItem("font");
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
     const file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    // (Menologion is one file: fonts.css.)
-    for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
+    // (Menologion is one file, either of them: fonts.css.)
+    for (const part of !file ? [] : font.startsWith("menologion") ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
         as: "font",

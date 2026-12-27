@@ -23,30 +23,31 @@
 :root[data-font="complutum"] { --greek: "GFS Complutum", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.89; }  /* (Greek only) */
 :root[data-font="decker"] { --greek: "GFS Decker", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.98; }  /* (uncial: its small letters are small capitals; Greek only) */
 :root[data-font="system"] { --greek: system-ui, "Metrical", "Noto Sans", Roboto, sans-serif; --font-scale: 0.82; }  /* (the device's own sans-serif, the interface's: nothing to download) */
-/* (A Byzantine minuscule, whose optional features the Aa menu's rows for it turn on, by the
+/* (A Byzantine minuscule in two drawings, whose optional features the Aa menu's rows for it turn on, by the
    names fonts.css gives them: "usual" and "apart" name none.) */
-:root[data-font="menologion"] {
-  --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
+:root[data-font^="menologion"] {
+  --greek: "Menologion 1", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
   --font-scale: 0.91;
   --hand-forms: usual;
   --hand-iota: usual;
   --hand-spaces: apart;
 }
-:root[data-font="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
-:root[data-font="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
-:root[data-font="menologion"][data-hand-iota="line"] { --hand-iota: iota-on-line; }
-:root[data-font="menologion"][data-hand-iota="none"] { --hand-iota: no-iota; }
-:root[data-font="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
+:root[data-font="menologion2"] { --greek: "Menologion 2", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+:root[data-font^="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
+:root[data-font^="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
+:root[data-font^="menologion"][data-hand-iota="line"] { --hand-iota: iota-on-line; }
+:root[data-font^="menologion"][data-hand-iota="none"] { --hand-iota: no-iota; }
+:root[data-font^="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
 /* (Scriptio continua is the text's alone, as the majuscule's is; a line still breaks between words.) */
-:root[data-font="menologion"][data-hand-continua="on"] :is(#verses .text, #scholia-verse) { --hand-spaces: continua; }
-:root[data-font="menologion"], :root[data-font="menologion"] :is(#verses .text, #scholia-verse) {
+:root[data-font^="menologion"][data-hand-continua="on"] :is(#verses .text, #scholia-verse) { --hand-spaces: continua; }
+:root[data-font^="menologion"], :root[data-font^="menologion"] :is(#verses .text, #scholia-verse) {
   font-variant-alternates: styleset(var(--hand-forms), var(--hand-iota), var(--hand-spaces));
 }
 /* The English and Latin are Gentium's whole, stops and spaces too. */
-:where(:root[data-font="menologion"]) :where(:lang(en), :lang(la)) {
+:where(:root[data-font^="menologion"]) :where(:lang(en), :lang(la)) {
   --greek: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
 }
-:where(:root[data-font="menologion"] :is([lang="en"], [lang="la"])) { font-family: var(--greek); }
+:where(:root[data-font^="menologion"] :is([lang="en"], [lang="la"])) { font-family: var(--greek); }
 :root[data-font="porson"] { --greek: "GFS Porson", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
 :root.dark {
   color-scheme: dark;
@@ -378,7 +379,8 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .font-select[data-font="garamond"], .font-select option[value="garamond"] { font-family: "EB Garamond", serif; font-size: 17px; }
 .font-select[data-font="didot"], .font-select option[value="didot"] { font-family: "GFS Didot", serif; font-size: 15.5px; }
 .font-select[data-font="neohellenic"], .font-select option[value="neohellenic"] { font-family: "GFS Neohellenic", serif; font-size: 17px; }
-.font-select[data-font="menologion"], .font-select option[value="menologion"] { font-family: "Menologion", "Gentium Book Plus", serif; font-size: 17px; }
+.font-select[data-font="menologion"], .font-select option[value="menologion"] { font-family: "Menologion 1", "Gentium Book Plus", serif; font-size: 17px; }
+.font-select[data-font="menologion2"], .font-select option[value="menologion2"] { font-family: "Menologion 2", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="porson"], .font-select option[value="porson"] { font-family: "GFS Porson", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="alegreya"], .font-select option[value="alegreya"] { font-family: "Alegreya", serif; font-size: 16.5px; }
 .font-select[data-font="complutum"], .font-select option[value="complutum"] { font-family: "GFS Complutum", "Gentium Book Plus", serif; font-size: 16px; }
@@ -397,7 +399,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .pictures-choice, .stream-choice, .suda-choice, .hand-choice { font-size: 14px; }
 /* Menologion's own rows: only while it's the font. (Majuscule is in scriptio continua already;
    the paraphrases stay minuscule, so the others still count.) */
-:root:not([data-font="menologion"]) #size-menu .hand-row,
+:root:not([data-font^="menologion"]) #size-menu .hand-row,
 :root[data-letters="capitals"] #size-menu .continua-row { display: none; }
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }
@@ -482,7 +484,7 @@ body.hide-paraphrase #paraphrase-credit { display: none; }
 /* (In italics, as he prints it; upright in the fonts that have none, rather than slanted
    by the browser.) */
 .para-argument .para-body { font-style: italic; }
-:root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"], [data-font="menologion"]) .para-argument .para-body { font-style: normal; }
+:root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"], [data-font^="menologion"]) .para-argument .para-body { font-style: normal; }
 body.hide-passages .para-argument { display: none; }
 /* (Always drawn: one item at the top. Left to content-visibility: auto, Safari loses it as
    the iPad turns and the paragraphs go beside the lines, until it's scrolled off and back.) */

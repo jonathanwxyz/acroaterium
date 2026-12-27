@@ -15,7 +15,8 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| Menologion 0.720 | `menologion-0720-400` | (none given yet) |
+| Menologion 1 (version 0.814) | `menologion-0814-400` | (none given yet) |
+| Menologion 2 (version 0.900) | `menologion-0900-400` | (none given yet) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -30,9 +31,10 @@ GFS Complutum draws ) ] > to the left of their place: its files leave out the br
 < >, for Gentium's.
 
 Menologion is a Byzantine minuscule after the hand of Vat. gr. 1613, from its own project
-(`byz_min`, `fonts/Menologion-Regular.woff2`, unchanged). It's one file, not split by script:
-its letters join, and wouldn't across two files. Its version is in the file's name: a newer
-one is added under its own, and named in `../fonts.css` and `../boot.js`.
+(`byz_min`, `fonts/Menologion-Regular.woff2`, unchanged), in two drawings: 1 (that project's
+branch `main`) is finer and plainer, 2 (branch `hand`) closer to the manuscript. Each is one
+file, not split by script: its letters join, and wouldn't across two files. The version is in
+the file's name: a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
 
 `metrical-400.woff2` is this site's own: one sign, ⏑ (U+23D1, a short syllable), which none of
 the fonts has, drawn as wide as Gentium's en dash (the long one) and level with it.
