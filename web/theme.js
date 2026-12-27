@@ -166,8 +166,8 @@ window.wordPictures = (() => {
       <div class="font-row hand-row continua-row" role="group" aria-label="Scriptio continua" title="The text without spaces between the words">
         <span class="size-name">Scriptio continua</span>
         <span class="font-choices">
-          <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">Off</button>
-          <button class="hand-choice" data-key="handContinua" data-value="on" aria-pressed="false">On</button>
+          <button class="hand-choice" data-key="handContinua" data-value="off" aria-pressed="false">Off</button>
+          <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">On</button>
         </span>
       </div>
       <h2 class="size-section">Lexical information</h2>

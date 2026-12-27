@@ -38,8 +38,9 @@
 :root[data-font^="menologion"][data-hand-iota="line"] { --hand-iota: iota-on-line; }
 :root[data-font^="menologion"][data-hand-iota="none"] { --hand-iota: no-iota; }
 :root[data-font^="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
-/* (Scriptio continua is the text's alone, as the majuscule's is; a line still breaks between words.) */
-:root[data-font^="menologion"][data-hand-continua="on"] :is(#verses .text, #scholia-verse) { --hand-spaces: continua; }
+/* (Scriptio continua, unless turned off, as in the manuscript: the text's alone, as the
+   majuscule's is; a line still breaks between words.) */
+:root[data-font^="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #scholia-verse) { --hand-spaces: continua; }
 :root[data-font^="menologion"], :root[data-font^="menologion"] :is(#verses .text, #scholia-verse) {
   font-variant-alternates: styleset(var(--hand-forms), var(--hand-iota), var(--hand-spaces));
 }
