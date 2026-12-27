@@ -176,7 +176,7 @@ function render(data) {
   hasScholia = has.has("scholia");
   scholiaFirst = null;
   fillScholiaMenu(data.noteSources ?? [], !!data.collection);
-  document.querySelector(".sch-credit").textContent = data.notesCredit ?? "";
+  scholiaCredit.textContent = data.notesCredit ?? "";
   // (The same recording, a chapter carried on in place: left playing as it is.)
   const audioUrl = safeLocalUrl(data.audio);
   if (audioUrl && audio.src !== audioUrl) {
@@ -1441,7 +1441,15 @@ applyMain();
 const showScholia = document.getElementById("show-scholia");
 const scholiaPanel = document.getElementById("scholia");
 const scholiaBody = document.getElementById("scholia-body");
+const scholiaCredit = document.querySelector(".sch-credit");  // (after the last note, scrolling with them: renderScholia)
 const scholiaLine = document.getElementById("scholia-line");
+let scholiaRow = null;  // the verse the panel shows: its number, clicked, brings it back into view
+scholiaLine.addEventListener("click", () => {
+  if (!scholiaRow?.isConnected) return;
+  lastUserScroll = 0;  // (let the view follow again)
+  clickedAt = Date.now();  // (the panel stays on it as the page scrolls)
+  centerRow(scholiaRow, canSlide());
+});
 const scholiaCache = new Map();  // "from-to" -> response promise
 const scholiaLoaded = new Map(); // "from-to" -> response, once it has arrived
 let scholiaShown = null;         // "from-to" of the line(s) the panel shows
@@ -1525,11 +1533,12 @@ function showRange(b, rows) {
 }
 
 function renderScholia(data) {
+  clearTimeout(scholiaWait);
   clearRange();
   scholiaBody.replaceChildren();
   scholiaBody.scrollTop = 0;
   const sources = data.sources.filter((s) => !isHidden(s));
-  if (!sources.length) scholiaBody.append(el("p", "note", data.sources.length ? tr("The notes here are hidden.") : noNotes()));
+  if (!sources.length) scholiaBody.append(el("p", "note", data.sources.length ? tr("This passage has notes, but only by commentators you have hidden.") : noNotes()));
   let last = null;  // (a group's sources under a line naming it: a catena, on Homer the scholia or the commentaries)
   for (const src of sources) {
     const [name] = sourceName(src), group = sourceGroup(src);
@@ -1568,19 +1577,20 @@ function renderScholia(data) {
     });
     scholiaBody.append(box);
   }
+  scholiaBody.append(scholiaCredit);
 }
 
-// Whose notes show: the panel's menu lists the authors the text has (a book of the Bible, all
-// its Testament has: one list, in one order, whichever the book), each to be hidden or
-// shown, or a whole group of them (a catena, Homer's scholia). Remembered by author, so one
-// hidden in a book of the Bible is hidden in all of them, whichever others each has; a group
-// hidden whole is too, with those of its authors that this text hasn't.
+// Whose notes show: the panel's menu lists the authors the text has (a book of the Bible, its
+// own), each with how many notes it has there, to be hidden or shown, or a whole group of them
+// (a catena, Homer's scholia). Remembered by author, so one hidden in a book of the Bible is
+// hidden in all of them, whichever others each has; a group hidden whole is too, with those of
+// its authors that this text hasn't.
 const scholiaMenu = document.getElementById("scholia-menu");
 const scholiaAuthors = document.getElementById("scholia-authors");
 const authorKey = (s) => (s.id === "Catena" ? "\uffff" : sourceName(s)[0].replace(/^St\. /, ""));  // (the unnamed last)
-function fillScholiaMenu(sources, shared = false) {
+function fillScholiaMenu(sources, byName = false) {
   showScholiaMenu(false);
-  if (shared) {  // (the commentaries of their own, then a catena's)
+  if (byName) {  // (the Bible's: the commentaries of their own, then a catena's)
     sources = [...sources].sort((a, b) => !!sourceGroup(a) - !!sourceGroup(b)
       || (authorKey(a) < authorKey(b) ? -1 : 1));
   }
@@ -1592,6 +1602,24 @@ function fillScholiaMenu(sources, shared = false) {
     groups.get(group).push(s);
   }
   const boxes = [];  // [checkbox, the sources it's for]
+  const changed = () => {
+    try { localStorage.setItem("scholiaHidden", JSON.stringify([...scholiaHidden])); } catch {}
+    mark();
+    if (scholiaLoaded.has(scholiaShown)) renderScholia(scholiaLoaded.get(scholiaShown));
+  };
+  const every = (label, show) => {  // (a button for all of them at once)
+    const b = el("button", null, tr(label));
+    b.type = "button";
+    b.addEventListener("mousedown", (e) => e.preventDefault());  // (Space stays play/pause)
+    b.addEventListener("click", () => {
+      for (const [group, own] of groups) {
+        for (const s of own) show || group ? scholiaHidden.delete(s.id) : scholiaHidden.add(s.id);
+        if (group) show ? scholiaHidden.delete(`group:${group}`) : scholiaHidden.add(`group:${group}`);
+      }
+      changed();
+    });
+    return b;
+  };
   const row = (own, group, ...content) => {  // (group: the one it stands for, or its author is in)
     const whole = `group:${group}`;
     const label = el("label"), box = el("input");
@@ -1606,9 +1634,7 @@ function fillScholiaMenu(sources, shared = false) {
         if (scholiaHidden.delete(whole)) for (const s of all) scholiaHidden.add(s.id);
         box.checked ? scholiaHidden.delete(own[0].id) : scholiaHidden.add(own[0].id);
       }
-      try { localStorage.setItem("scholiaHidden", JSON.stringify([...scholiaHidden])); } catch {}
-      mark();
-      if (scholiaLoaded.has(scholiaShown)) renderScholia(scholiaLoaded.get(scholiaShown));
+      changed();
     });
     boxes.push([box, own]);
     label.append(box, ...content);
@@ -1621,11 +1647,16 @@ function fillScholiaMenu(sources, shared = false) {
       box.indeterminate = shown > 0 && shown < own.length;
     }
     scholiaAuthors.classList.toggle("some-hidden", sources.some(isHidden));
+    selectAll.disabled = !sources.some(isHidden);
+    clearAll.disabled = sources.every(isHidden);
   };
-  scholiaMenu.replaceChildren(...[...groups].map(([group, own]) => {
+  const selectAll = every("Select all", true), clearAll = every("Clear", false), both = el("div", "sch-every");
+  both.append(selectAll, clearAll);
+  scholiaMenu.replaceChildren(both, ...[...groups].map(([group, own]) => {
     const part = el("div", group ? "sch-group" : null);
     if (group) part.append(row(own, group, el("span", "sch-group-name", tr(group))));
-    for (const s of own) part.append(row([s], group, el("span", "siglum", s.siglum), el("span", null, sourceName(s)[0])));
+    for (const s of own) part.append(row([s], group, el("span", "siglum", s.siglum), el("span", null, sourceName(s)[0]),
+      ...(s.count != null ? [el("span", "count", s.count.toLocaleString(UI_LOCALE))] : [])));
     return part;
   }));
   mark();
@@ -1651,6 +1682,12 @@ const scholiaPopupMode = window.matchMedia?.("(max-width: 75.99rem)");
 const popupMode = () => !!scholiaPopupMode?.matches;
 
 let notedRow = null;  // without a recording: the row the notes are on, marked in the text
+let scholiaWait = 0;  // the grey lines to come, if the notes don't first
+function fillScholia(node) {  // (in the notes' place; the credit stays at the foot)
+  clearTimeout(scholiaWait);
+  scholiaBody.replaceChildren(node, scholiaCredit);
+  scholiaBody.scrollTop = 0;
+}
 function loadScholia(key) {
   const id = `${key.from}-${key.to}`;
   clearRange();
@@ -1660,21 +1697,25 @@ function loadScholia(key) {
   notedRow = DATA && !DATA.audio ? key.li : null;
   notedRow?.classList.add("noted");
   scholiaLine.textContent = key.label;
+  scholiaRow = key.li;
+  scholiaLine.disabled = document.body.classList.contains("scholia-popup");  // (the popup has its verse at its top)
   if (!(key.to > 0)) {  // a title, read before the text
-    scholiaBody.replaceChildren(el("p", "note", noNotes(true)));
+    fillScholia(el("p", "note", noNotes(true)));
     return;
   }
-  // Already here: shown at once. Otherwise grey lines until it comes, never the notes of
-  // the verse before.
+  // Already here: shown at once. Otherwise the column keeps the notes of the verse before for
+  // the moment they usually take (grey lines at once would flicker), then grey lines until
+  // they come. The popup, opening, has grey lines from the start (style.css: seen after as long).
   if (scholiaLoaded.has(id)) return renderScholia(scholiaLoaded.get(id));
   const skel = el("div", "sch-skel");
   for (let i = 0; i < 4; i++) skel.append(el("span"));
-  scholiaBody.replaceChildren(skel);
-  scholiaBody.scrollTop = 0;
+  clearTimeout(scholiaWait);
+  if (document.body.classList.contains("scholia-popup") || !scholiaBody.querySelector(".sch-src, .note")) fillScholia(skel);
+  else scholiaWait = setTimeout(() => fillScholia(skel), 250);
   fetchScholia(key)
     .then((data) => { if (scholiaShown === id) renderScholia(data); })
     .catch((err) => {
-      if (scholiaShown === id) scholiaBody.replaceChildren(el("p", "note", tr("Could not load: {error}", { error: err.message })));
+      if (scholiaShown === id) fillScholia(el("p", "note", tr("Could not load: {error}", { error: err.message })));
     });
 }
 
@@ -1900,7 +1941,7 @@ function applyScholia() {
     else if (DATA && !DATA.audio) showScholiaFor(noteKey(readingRow() ?? list.querySelector("li.verse")));
     if (scholiaShown == null) {  // (a recording not begun)
       scholiaLine.textContent = "";
-      scholiaBody.replaceChildren(el("p", "note", noNotes(true)));
+      fillScholia(el("p", "note", noNotes(true)));
     }
   }
 }
@@ -3526,7 +3567,7 @@ showVolume();
 
 // Buttons don't keep keyboard focus after a click, so Space stays play/pause (rather
 // than pressing the last-clicked button again on top of it).
-for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #size-button, #grammar-button, .size-step, .toggle, #scholia-close")) {
+for (const b of document.querySelectorAll(".tbtn, #focus-controls button, #size-button, #grammar-button, .size-step, .toggle, #scholia-close, #scholia-line")) {
   b.addEventListener("mousedown", (e) => e.preventDefault());
 }
 

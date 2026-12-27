@@ -234,6 +234,12 @@ def _build_into(dst, tmp, out, prev_dicts):
         cols = [r[1] for r in lib_con.execute(f'PRAGMA table_info("{name}")')]
         where, params = not_hidden(name, cols, hidden)
         rows = [list(r) for r in lib_con.execute(f'SELECT * FROM "{name}" WHERE {where} ORDER BY rowid', params)]
+        if name == "note_sources":  # with how many notes each has on its text
+            counts = {(t, s): c for t, s, c in lib_con.execute("SELECT text, source, COUNT(*) FROM notes GROUP BY text, source")}
+            text_at, id_at = cols.index("text"), cols.index("id")
+            cols.append("count")
+            for r in rows:
+                r.append(counts.get((r[text_at], r[id_at]), 0))
         put_blob(f"t:{name}", [cols, rows])
 
     # recordings (intern repeated file & credit strings; drop unused frames).

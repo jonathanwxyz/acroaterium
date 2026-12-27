@@ -92,6 +92,7 @@ Routes:
 import argparse
 import contextlib
 import datetime
+import functools
 import gzip
 import hashlib
 import json
@@ -759,6 +760,13 @@ def grammar_index_json(what):
     return {"sections": [list(r) for r in rows]}
 
 
+@functools.lru_cache(maxsize=128)
+def note_counts(slug, _mtime):
+    """{source: how many notes it has on a text} (_mtime: the library's, counted again when it changes)."""
+    with contextlib.closing(sqlite3.connect(LIBRARY)) as con:
+        return dict(con.execute("SELECT source, COUNT(*) FROM notes WHERE text = ? GROUP BY source", (slug,)))
+
+
 def text_json(slug, n):
     if slug == HYMNS:
         return hymns_text_json(n)
@@ -777,14 +785,11 @@ def text_json(slug, n):
     for a, b in con.execute("SELECT pos_from, pos_to FROM notes WHERE text = ? AND div = ?", (slug, n)):
         for seq in range(a, b + 1):
             notes[seq] = notes.get(seq, 0) + 1
-    note_sources = [{"id": i, "siglum": siglum, "name": name, "lang": lang} for i, siglum, name, lang in con.execute(
-        "SELECT id, siglum, name, lang FROM note_sources WHERE text = ? ORDER BY sort", (slug,))]
-    # The rest of its collection's: the books of a Testament share one list of commentators.
-    if note_sources and t and t[6]:
-        own = {s["id"] for s in note_sources}
-        note_sources += [{"id": i, "siglum": siglum, "name": name, "lang": lang} for i, siglum, name, lang in con.execute(
-            "SELECT id, MIN(siglum), MIN(name), MIN(lang) FROM note_sources WHERE text IN "
-            f"(SELECT slug FROM texts WHERE collection = ? AND {listed(con)}) GROUP BY id ORDER BY id", (t[6],)) if i not in own]
+    # Whose they are, each with how many it has in the whole text (count).
+    counts = note_counts(slug, LIBRARY.stat().st_mtime_ns)
+    note_sources = [{"id": i, "siglum": siglum, "name": name, "lang": lang, "count": counts.get(i, 0)}
+                    for i, siglum, name, lang in con.execute(
+                        "SELECT id, siglum, name, lang FROM note_sources WHERE text = ? ORDER BY sort", (slug,))]
     try:  # parsed words (a word card for each): the New Testament, the treebanked texts
         has_words = con.execute("SELECT 1 FROM words WHERE text = ? LIMIT 1", (slug,)).fetchone()
         has_words = has_words or con.execute("SELECT 1 FROM treebank WHERE text = ? LIMIT 1", (slug,)).fetchone()
