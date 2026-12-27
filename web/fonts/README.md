@@ -15,8 +15,8 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| Menologion 1 (version 0.816) | `menologion-0816-400` | (none given yet) |
-| Menologion 2 (version 0.900) | `menologion-0900-400` | (none given yet) |
+| Menologion 1 (version 0.818) | `menologion-0818-400` | [OFL-menologion.txt](OFL-menologion.txt) |
+| Menologion 2 (version 0.902) | `menologion-0902-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -39,5 +39,5 @@ the file's name: a newer one is added under its own, and named in `../fonts.css`
 `metrical-400.woff2` is this site's own: one sign, ⏑ (U+23D1, a short syllable), which none of
 the fonts has, drawn as wide as Gentium's en dash (the long one) and level with it.
 
-All but Menologion and the metrical sign are under the SIL Open Font License 1.1, which allows them to be bundled and
+All but the metrical sign are under the SIL Open Font License 1.1, which allows them to be bundled and
 redistributed with software.

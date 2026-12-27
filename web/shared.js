@@ -18,7 +18,7 @@ function carveIn(root, accept, how) {
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (printed.has(n)) continue;
-    printed.set(n, n.nodeValue);
+    printed.set(n, whole(n.nodeValue));
     n.nodeValue = how(n.nodeValue);
   }
 }
@@ -45,13 +45,78 @@ function keepCarved(root, accept, how) {
   document.addEventListener("letterschange", () => (carving() ? carveIn(root, accept, how) : uncarveIn(root)));
   if (carving()) carveIn(root, accept, how);
 }
+// In Menologion's scriptio continua the lines are filled, as a scribe's are: a word goes on
+// in the next line from any syllable, without a hyphen. A soft hyphen (style.css: drawn as
+// nothing) marks where it may: before a consonant and its vowel, or before the consonants
+// that can begin a word, a mute and μ or ν among them (ἄ-στυ, πρᾶ-γμα, ἐλ-πίς); between
+// vowels that aren't a diphthong. Never one letter alone.
+const SOFT = "\u00ad";
+const BEGIN = new Set("βδ βλ βρ γδ γλ γμ γν γρ δμ δν δρ θλ θμ θν θρ κλ κμ κν κρ κτ μν πλ πν πρ πτ σβ σγ σθ σκ σμ σπ στ σφ σχ τλ τμ τν τρ φθ φλ φν φρ χθ χλ χμ χν χρ".split(" "));
+const DIPHTHONGS = new Set("αι ει οι υι αυ ευ ου ηυ ωυ".split(" "));
+function syllables(word) {
+  const letters = word.match(/\p{L}\p{M}*/gu), marks = letters.map((l) => l.normalize("NFD"));
+  const bare = marks.map((l) => l[0].toLowerCase()), vowel = bare.map((l) => "αεηιουω".includes(l));
+  const cuts = new Set();
+  for (let i = vowel.indexOf(true); i >= 0;) {
+    let end = i + 1;  // (after the vowel, or the diphthong: no accent on its first, no diaeresis on its second)
+    if (DIPHTHONGS.has(bare[i] + bare[end]) && !/[\u0300\u0301\u0313\u0314\u0342]/.test(marks[i]) && !marks[end].includes("\u0308")) end++;
+    const next = vowel.indexOf(true, end);
+    if (next < 0) break;
+    let cut = Math.max(end, next - 1);
+    while (cut > end && BEGIN.has(bare[cut - 1] + bare[cut])) cut--;
+    if (cut > 1 && cut < letters.length - 1) cuts.add(cut);
+    i = next;
+  }
+  return letters.map((l, i) => (cuts.has(i) ? SOFT + l : l)).join("");
+}
+const whole = (s) => s.replaceAll(SOFT, "");
+const breakable = (s) => whole(s).replace(/(?:(?=\p{L})\p{Script=Greek}\p{M}*){4,}/gu, syllables);
+const filling = () => {
+  const { font, handContinua } = document.documentElement.dataset;
+  return !!font?.startsWith("menologion") && handContinua !== "off";
+};
+// The text under root, of the elements fills() takes, so marked while that's the setting:
+// now, as it changes, and as more is drawn (a word cut out of its text, to be looked up, too).
+function keepFilled(root, fills) {
+  const fillIn = (node) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const s = filling() && fills(n.parentElement) ? breakable(n.nodeValue) : whole(n.nodeValue);
+      if (s !== n.nodeValue) n.nodeValue = s;
+    }
+  };
+  new MutationObserver((changes) => {
+    if (!filling()) return;
+    for (const c of changes) {
+      for (const n of c.addedNodes) {
+        if (n.nodeType === 1) fillIn(n);
+        else if (n.nodeType === 3 && n.parentNode) fillIn(n.parentNode);
+      }
+    }
+  }).observe(root, { childList: true, subtree: true });
+  let was = null;
+  const again = () => {
+    if (was === (was = `${filling()} ${carving()}`)) return;
+    fillIn(root);
+  };
+  for (const setting of ["letterschange", "sizechange"]) document.addEventListener(setting, again);
+  again();
+}
+// Copied, the words are whole again.
+document.addEventListener("copy", (e) => {
+  const text = String(window.getSelection?.() ?? "");
+  if (e.defaultPrevented || !text.includes(SOFT)) return;
+  e.clipboardData.setData("text/plain", whole(text));
+  e.preventDefault();
+});
+
 // An element's text as printed, whatever's shown (the word card's heading, a bookmark's
 // words), leaving out what's within `skip`.
 function shownText(node, skip) {
   let out = "";
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (!skip || !n.parentElement.closest(skip)) out += printed.get(n) ?? n.nodeValue;
+    if (!skip || !n.parentElement.closest(skip)) out += printed.get(n) ?? whole(n.nodeValue);
   }
   return out;
 }

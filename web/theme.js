@@ -155,15 +155,7 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handForms" data-value="more" aria-pressed="false">More</button>
         </span>
       </div>
-      <div class="font-row hand-row" role="group" aria-label="Iota subscript" title="Under the letter, after it on the line, or left out, as in the manuscript">
-        <span class="size-name">Iota subscript</span>
-        <span class="font-choices">
-          <button class="hand-choice" data-key="handIota" data-value="" aria-pressed="false">Below</button>
-          <button class="hand-choice" data-key="handIota" data-value="line" aria-pressed="false">On the line</button>
-          <button class="hand-choice" data-key="handIota" data-value="none" aria-pressed="false">None</button>
-        </span>
-      </div>
-      <div class="font-row hand-row continua-row" role="group" aria-label="Scriptio continua" title="The text without spaces between the words">
+      <div class="font-row hand-row" role="group" aria-label="Scriptio continua" title="No spaces between the words, and prose fills its lines">
         <span class="size-name">Scriptio continua</span>
         <span class="font-choices">
           <button class="hand-choice" data-key="handContinua" data-value="off" aria-pressed="false">Off</button>
@@ -268,8 +260,8 @@ window.wordPictures = (() => {
     const letters = document.documentElement.dataset.letters ?? "book";
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
-  // Menologion's own rows (a Byzantine minuscule): its ligatures, majuscule forms, iota
-  // subscript and word spaces. The usual is "", and not kept (boot.js, style.css).
+  // Menologion's own rows (a Byzantine minuscule): its ligatures, majuscule forms and word
+  // spaces. The usual is "", and not kept (boot.js, style.css).
   function showHand() {
     for (const b of sizeMenu.querySelectorAll(".hand-choice")) {
       b.setAttribute("aria-pressed", String((document.documentElement.dataset[b.dataset.key] ?? "") === b.dataset.value));

@@ -86,6 +86,9 @@ const list = document.getElementById("verses");
 // Majuscule in scriptio continua (the Aa menu's Script: shared.js): the verses' text, the
 // verse numbers, section marks and speakers aside.
 keepCarved(list, (n) => n.parentElement.closest(".text") && !n.parentElement.closest(".num, .ref-mark, .speaker"), carve);
+// In Menologion's (shared.js), prose fills its lines, and Doukas's paraphrase; so do the
+// Greek σχόλια (below).
+keepFilled(list, (e) => !!e.closest(".para-body") || (!carving() && list.classList.contains("prose") && !!e.closest(".text")));
 const position = document.getElementById("position");
 const follow = document.getElementById("follow");
 const showParaphrase = document.getElementById("show-paraphrase");
@@ -1442,6 +1445,7 @@ const showScholia = document.getElementById("show-scholia");
 const scholiaPanel = document.getElementById("scholia");
 const scholiaBody = document.getElementById("scholia-body");
 const scholiaCredit = document.querySelector(".sch-credit");  // (after the last note, scrolling with them: renderScholia)
+keepFilled(scholiaBody, (e) => !!e.closest(".sch-src[lang=grc] .sch"));
 const scholiaLine = document.getElementById("scholia-line");
 let scholiaRow = null;  // the verse the panel shows: its number, clicked, brings it back into view
 scholiaLine.addEventListener("click", () => {
@@ -3175,7 +3179,7 @@ function closeCard(keepSuda = false) {
 // the span goes again as the card closes or another word's opens. A paraphrase's word is
 // parsed in its place, as the text's are (/api/paraword): its place goes with it.
 const LOOKUP_IN = ".part-head .part-name, .verse .para, .verse .ps, .para-passage .para-body, .para-paragraph .para-body, .para-argument .para-body, #scholia-body .sch, .suda-dialog .greek, .suda-dialog h3";
-const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ]/u;
+const GREEK_WORD = /[\p{Script=Greek}\p{M}’'᾽ʼ\u00ad]/u;  // (\u00ad: where it may go on in the next line, shared.js)
 // The word at a point of the page: its text node, and where in it it begins and ends; or null.
 function wordAt(x, y, zone) {
   let node, offset;
@@ -3187,7 +3191,7 @@ function wordAt(x, y, zone) {
   while (a > 0 && GREEK_WORD.test(s[a - 1])) a--;
   while (b < s.length && GREEK_WORD.test(s[b])) b++;
   while (a < b && /[’'᾽ʼ\p{M}]/u.test(s[a])) a++;  // (a word begins with its letter)
-  const word = s.slice(a, b);
+  const word = whole(s.slice(a, b));
   if (!/\p{L}/u.test(word)) return null;
   const range = document.createRange();
   range.setStart(node, a);
