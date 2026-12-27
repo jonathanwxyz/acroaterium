@@ -6,8 +6,9 @@
 // pages' own HTML is translated as it loads (translatePage), its text and its titles,
 // labels and placeholders, where they are phrases below. A phrase not translated stays
 // in English.
-// Ancient Greek isn't offered yet but on a local server (its wording still to be checked).
-const GRC_READY = ["localhost", "127.0.0.1"].includes(location.hostname);
+// Ancient Greek is set aside for now, offered nowhere (its wording was still to be checked):
+// true here offers it again.
+const GRC_READY = false;
 let UI_LANG = "en";
 try {
   const l = localStorage.getItem("uiLang");

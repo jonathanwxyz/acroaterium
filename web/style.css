@@ -370,14 +370,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .lang-choice:not([data-lang="en"]) { font-family: var(--greek); font-size: 15.5px; }
 .lang-choice[data-lang="en"] { font-size: 14px; }  /* (each language's name in its own script) */
 .pictures-choice, .stream-choice, .suda-choice { font-size: 14px; }
-.pictures-choice[hidden] { display: none; }
-.pictures-clear {
-  border: 0; background: transparent; color: var(--muted);
-  font-size: 20px; line-height: 1; padding: 0.1rem 0.35rem; cursor: pointer; align-self: center;
-}
-.pictures-clear[hidden] { display: none; }
-.pictures-clear:disabled { opacity: 0.35; cursor: default; }
-@media (hover: hover) { .pictures-clear:not(:disabled):hover { color: var(--text); } }  /* (Hover and Card: not on a touch screen; Show and None only there) */
+.pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
 .accent-choice[aria-pressed="true"], .letters-choice[aria-pressed="true"], .pictures-choice[aria-pressed="true"], .stream-choice[aria-pressed="true"], .suda-choice[aria-pressed="true"] { color: var(--text); border-color: var(--current-bar); background: var(--current-bg); }

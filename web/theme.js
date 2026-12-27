@@ -30,7 +30,7 @@ window.cardHeaders = () => (document.documentElement.dataset.suda !== "show" ? {
 
 // Where the words' pictures are shown (the settings' Pictures; app.js shows them): with a
 // pointer that hovers, two toggles, Hover and Card (in the word's card), neither on by default, kept as
-// "hover", "card", "both" or "off"; on a touch screen Show (in the card) or None, kept as
+// "hover", "card", "both" or "off"; on a touch screen Show (in the card); on either Hide; kept as
 // "show" or "off". (Each the other's, on the other kind of screen: show as hover; hover, card
 // or both as show.) A change fires "pictureschange".
 window.wordPictures = (() => {
@@ -151,9 +151,8 @@ window.wordPictures = (() => {
         <span class="font-choices">
           <button class="pictures-choice" data-pictures="show" aria-pressed="false" title="In the word's card" hidden>Show</button>
           <button class="pictures-choice" data-pictures="hover" aria-pressed="false" title="On hover: on or off">Hover</button>
-          <button class="pictures-choice" data-pictures="card" aria-pressed="true" title="In the word's card: on or off">Card</button>
-          <button class="pictures-choice" data-pictures="off" aria-pressed="false" hidden>None</button>
-          <button class="pictures-clear" title="No pictures" aria-label="No pictures">×</button>
+          <button class="pictures-choice" data-pictures="card" aria-pressed="false" title="In the word's card: on or off">Card</button>
+          <button class="pictures-choice" data-pictures="off" aria-pressed="true" title="No pictures">Hide</button>
         </span>
       </div>
       <div class="size-row" data-key="pictureScale" data-prop="--picture-scale">
@@ -257,14 +256,10 @@ window.wordPictures = (() => {
     const pictures = window.wordPictures, { touch } = pictures;
     for (const b of sizeMenu.querySelectorAll(".pictures-choice")) {
       const m = b.dataset.pictures;
-      b.hidden = touch !== (m === "show" || m === "off");
-      const on = { show: pictures.inCard, off: !pictures.inCard, hover: pictures.hoverChosen, card: pictures.cardChosen }[m];
+      b.hidden = m !== "off" && touch !== (m === "show");
+      const on = { show: pictures.inCard, off: !pictures.inCard && !pictures.onHover, hover: pictures.hoverChosen, card: pictures.cardChosen }[m];
       b.setAttribute("aria-pressed", String(on));
     }
-    // (with the toggles, an × to turn both off: plainly, pictures needn't be shown)
-    const clear = sizeMenu.querySelector(".pictures-clear");
-    clear.hidden = touch;
-    clear.disabled = !pictures.hoverChosen && !pictures.cardChosen;
   }
   showPictures();
   window.wordPictures.onScreen(showPictures);
@@ -329,9 +324,9 @@ window.wordPictures = (() => {
       window.setSuda(sudaBtn.dataset.suda === "show");
       return;
     }
-    const picturesBtn = e.target.closest(".pictures-choice, .pictures-clear");
+    const picturesBtn = e.target.closest(".pictures-choice");
     if (picturesBtn) {
-      window.wordPictures.choose(picturesBtn.dataset.pictures ?? "off");
+      window.wordPictures.choose(picturesBtn.dataset.pictures);
       return;
     }
     const langBtn = e.target.closest(".lang-choice");
