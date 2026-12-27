@@ -15,7 +15,7 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| Menologion 1 (version 0.814) | `menologion-0814-400` | (none given yet) |
+| Menologion 1 (version 0.816) | `menologion-0816-400` | (none given yet) |
 | Menologion 2 (version 0.900) | `menologion-0900-400` | (none given yet) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
@@ -32,7 +32,7 @@ GFS Complutum draws ) ] > to the left of their place: its files leave out the br
 
 Menologion is a Byzantine minuscule after the hand of Vat. gr. 1613, from its own project
 (`byz_min`, `fonts/Menologion-Regular.woff2`, unchanged), in two drawings: 1 (that project's
-branch `main`) is finer and plainer, 2 (branch `hand`) closer to the manuscript. Each is one
+branch `main`) is plainer, 2 (branch `hand`) closer to the manuscript. Each is one
 file, not split by script: its letters join, and wouldn't across two files. The version is in
 the file's name: a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
 
