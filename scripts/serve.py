@@ -38,6 +38,8 @@ Routes:
   /api/paraword/<slug>/<n>/<lang>/<seq>/<i>  JSON: the same for a word of a paraphrase
                        (lang: paraphrase, psellos, doukas, argument, ...; seq its line, or its
                        passage's first): the lemmatiser's parsing (para_words), else looked up
+                       (Words' cards, here and below: without the Suda's entries where the
+                       request has the header X-Suda: off.)
   /api/lookup?w=…&text=  JSON: a card (as /api/lexword's) for a word read outside a parsed
                        text (a paraphrase, the scholia, the Suda), worked out live: Morpheus's
                        lemmas for it, the likeliest first, the rest as "also"; text: the
@@ -1110,6 +1112,15 @@ def complete_card(card, slug, period=None, con=None):
     return card
 
 
+def without_suda(data):
+    """A word's card, or a book's of them (words_json), without the Suda's entries: asked for so
+    where the reader has them hidden (the header X-Suda: off)."""
+    for card in (data or {}).values() if "tokens" not in (data or {}) else [data]:
+        for token in card["tokens"]:
+            token.pop("suda", None)
+    return data
+
+
 SUDA_SHOWN = 3  # entries on a card at most
 
 
@@ -1740,18 +1751,22 @@ class Handler(SimpleHTTPRequestHandler):
         (re.compile(r"/api/grammar/(\d+)"), lambda h, m: h._send_int_json(grammar_json, (), (m[1],))),
         (re.compile(r"/api/grammar/(contents|text)"), lambda h, m: h.send_json(grammar_index_json(m[1]), compress=True)),
         (re.compile(r"/api/book/(\d+)"), lambda h, m: h._send_int_json(book_json, (), (m[1],))),
-        (re.compile(r"/api/lexword/([\w-]+)/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(lexword_json, (m[1],), m.groups()[1:])),
-        (re.compile(r"/api/word/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(word_json, (), m.groups())),
+        (re.compile(r"/api/lexword/([\w-]+)/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(h.cards(lexword_json), (m[1],), m.groups()[1:])),
+        (re.compile(r"/api/word/(\d+)/(\d+)/(\d+)"), lambda h, m: h._send_int_json(h.cards(word_json), (), m.groups())),
         (re.compile(r"/api/scholia/(\d+)/(\d+)"), lambda h, m: h._send_int_json(scholia_json, (), m.groups())),
-        (re.compile(r"/api/words/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(words_json, (m[1],), (m[2],))),
+        (re.compile(r"/api/words/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(h.cards(words_json), (m[1],), (m[2],))),
         (re.compile(r"/api/images/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(images_json, (m[1],), (m[2],), compress=True)),
         (re.compile(r"/api/offline/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(offline_json, (m[1],), (m[2],))),
         (re.compile(r"/api/lectionary/(\d{4}-\d\d-\d\d)"), lambda h, m: h.send_json(lectionary_json(m[1]))),
         (re.compile(r"/api/lemmas(?:\?(.*))?"), lambda h, m: h.send_json(lemmas_json(m[1] or ""))),
         (re.compile(r"/api/paraword/([\w-]+)/(\d+)/([\w-]+)/(\d+)/(\d+)"), lambda h, m: h._send_paraword(m)),
-        (re.compile(r"/api/lookup\?(.*)"), lambda h, m: h.send_json(lookup_json(m[1]))),
+        (re.compile(r"/api/lookup\?(.*)"), lambda h, m: h.send_json(h.cards(lookup_json)(m[1]))),
         (re.compile(r"/api/references/([^/?]+)(?:\?(.*))?"), lambda h, m: h.send_json(references_json(urllib.parse.unquote(m[1]), m[2] or ""))),
     )
+
+    def cards(self, fn):
+        """What makes words' cards, as this request wants them: with the Suda's entries or not."""
+        return (lambda *a: without_suda(fn(*a))) if self.headers.get("X-Suda") == "off" else fn
 
     def _send_int_json(self, fn, prefix, raw_nums, compress=False):
         nums = [_safe_int(x) for x in raw_nums]
@@ -1759,7 +1774,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _send_paraword(self, m):
         nums = [_safe_int(m[2]), _safe_int(m[4]), _safe_int(m[5])]
-        self.send_json(None if any(x is None for x in nums) else paraword_json(m[1], nums[0], m[3], nums[1], nums[2]))
+        self.send_json(None if any(x is None for x in nums) else self.cards(paraword_json)(m[1], nums[0], m[3], nums[1], nums[2]))
 
     def do_GET(self):
         if "\x00" in self.path:

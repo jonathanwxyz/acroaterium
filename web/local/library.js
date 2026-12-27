@@ -583,11 +583,11 @@
     [/^\/api\/book\/(\d+)$/, (api, m) => api.bookJson(Number(m[1])), [], ["translations", "words", "scholia"]],
     [/^\/api\/grammar\/(\d+)$/, (api, m) => api.db.grammar(Number(m[1])), ["grammar"], ["grammar"]],
     [/^\/api\/grammar\/(contents|text)$/, (api, m) => api.db.grammarIndex(m[1]), ["grammar"], ["grammar"]],
-    [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4])), ["words"], ["translations", "words", "scholia"]],
-    [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5])), ["translations", "words"], ["translations", "words", "scholia"]],
-    [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3])), ["words"], ["translations", "words", "scholia"]],
+    [/^\/api\/lexword\/([\w-]+)\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson(m[1], Number(m[2]), Number(m[3]), Number(m[4])), ["words"], ["translations", "words", "suda"]],
+    [/^\/api\/paraword\/([\w-]+)\/(\d+)\/([\w-]+)\/(\d+)\/(\d+)$/, (api, m) => api.parawordJson(m[1], Number(m[2]), m[3], Number(m[4]), Number(m[5])), ["translations", "words"], ["translations", "words", "suda"]],
+    [/^\/api\/word\/(\d+)\/(\d+)\/(\d+)$/, (api, m) => api.lexwordJson("iliad", Number(m[1]), Number(m[2]), Number(m[3])), ["words"], ["translations", "words", "suda"]],
     [/^\/api\/scholia\/(\d+)\/(\d+)$/, (api, m) => api.scholiaJson(Number(m[1]), Number(m[2])), ["scholia"], ["scholia"]],
-    [/^\/api\/words\/([\w-]+)\/(\d+)$/, (api, m) => api.wordsJson(m[1], Number(m[2])), ["words"], ["translations", "words", "scholia"]],
+    [/^\/api\/words\/([\w-]+)\/(\d+)$/, (api, m) => api.wordsJson(m[1], Number(m[2])), ["words"], ["translations", "words", "suda"]],
     [/^\/api\/offline\/([\w-]+)\/(\d+)$/, (api, m) => api.offlineJson(m[1], Number(m[2])), [], []],
   ];
 
@@ -602,9 +602,10 @@
       return !this.parts || parts.every((p) => this.parts.includes(p));
     }
 
-    // Whether a path's JSON is made here as the server makes it, with no part of it left out.
-    whole(path) {
-      return this.keeps(LOCAL_ROUTES.find(([re]) => re.test(path))?.[3] ?? []);
+    // Whether a path's JSON is made here as the server makes it, with no part of it left out
+    // (but one not wanted).
+    whole(path, unwanted = null) {
+      return this.keeps((LOCAL_ROUTES.find(([re]) => re.test(path))?.[3] ?? []).filter((p) => p !== unwanted));
     }
 
     static handles(path) {

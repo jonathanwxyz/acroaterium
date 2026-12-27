@@ -987,7 +987,7 @@ function togglePlay() {
   else audio.pause();
 }
 
-// Streaming on Wi-Fi only, where that's chosen (theme.js's wifiOnly): elsewhere nothing of a
+// Streaming on Wi-Fi only, unless chosen otherwise (theme.js's wifiOnly): elsewhere nothing of a
 // recording is fetched until it's played, and playing asks first. "Only once" lasts until
 // the page is left or Wi-Fi is back. A downloaded recording is never asked about.
 let streamAnyway = false;
@@ -2003,16 +2003,8 @@ window.addEventListener("scroll", () => { gloss.hidden = true; }, { passive: tru
 // lemma has some: resting the pointer on a word shows its best, its card too (cardPicture),
 // as the Aa menu's Pictures says; on a touch screen its card does. A book's pictures (/api/images) come as the first is wanted,
 // from the server only: never kept offline (sw.js).
-// The Aa menu's Pictures: with a pointer that hovers, two toggles, Hover and Card (in the
-// word's card; on by default), kept as "hover", "card", "both" or "off"; on a touch screen Show (in
-// the card) or None, kept as "show" or "off". (Each the other's, on the other kind of screen:
-// show as hover; hover, card or both as show.)
-let picturesMode = "card";
+const pictures = window.wordPictures;  // where they're shown, as chosen (theme.js)
 const wordPic = document.getElementById("word-pic");
-const noHover = window.matchMedia?.("(hover: none)");
-const picturesOnHoverMode = () => ["show", "hover", "both"].includes(picturesMode);
-const picturesOnHover = () => !noHover?.matches && picturesOnHoverMode();
-const picturesInCard = () => (noHover?.matches ? picturesMode !== "off" : picturesMode === "card" || picturesMode === "both");
 const bookPictures = new Map();  // "text/div" -> promise of /api/images
 function picturesOf(w) {
   if (navigator.onLine === false) return Promise.resolve(null);
@@ -2039,7 +2031,7 @@ function hidePicture() {
 }
 list.addEventListener("pointerover", (e) => {
   const w = e.target.closest(".w");
-  if (!w || w === picWord || e.pointerType === "touch" || !picturesOnHover()) return;
+  if (!w || w === picWord || e.pointerType === "touch" || !pictures.onHover) return;
   hidePicture();
   picWord = w;
   // (a moment's rest on the word first: not a picture for every word the pointer crosses)
@@ -2077,7 +2069,7 @@ window.addEventListener("scroll", hidePicture, { passive: true });
 // next, if there are more.
 async function cardPicture(w) {
   cardBody.querySelector(".card-pic")?.remove();
-  if (!picturesInCard() || w.dataset.lookup != null) return;
+  if (!pictures.inCard || w.dataset.lookup != null) return;
   const pics = await picturesOf(w).catch(() => null);
   if (!pics || selected !== w || !cardBody.querySelector("h2") || cardBody.querySelector(".card-skel, .card-pic")) return;
   const fig = el("figure", "card-pic"), img = el("img"), cap = el("figcaption");
@@ -2101,48 +2093,19 @@ async function cardPicture(w) {
   else cardBody.append(fig);
 }
 
-// Where they're shown: the Aa menu's Pictures, remembered per browser; their size is its
-// Picture size (theme.js, as the text's: --picture-scale).
-function showPicturesChoice() {
-  const touch = !!noHover?.matches;
-  for (const b of document.querySelectorAll(".pictures-choice")) {
-    const m = b.dataset.pictures;
-    b.hidden = touch ? m !== "show" && m !== "off" : m !== "hover" && m !== "card";
-    const on = touch ? (m === "off") === (picturesMode === "off")
-      : m === "hover" ? picturesOnHoverMode() : ["card", "both"].includes(picturesMode);
-    b.setAttribute("aria-pressed", String(on));
-  }
-  // (with the toggles, an × to turn both off: plainly, pictures needn't be shown)
-  const clear = document.querySelector(".pictures-clear");
-  if (clear) {
-    clear.hidden = touch;
-    clear.disabled = picturesMode === "off" || picturesMode === "show";
-  }
-}
-try {
-  const m = localStorage.getItem("pictures");
-  if (["show", "hover", "card", "both", "off"].includes(m)) picturesMode = m;
-  else if (localStorage.getItem("showPictures") === "0") picturesMode = "off";  // (as Hide was kept before)
-} catch {}
-showPicturesChoice();
-noHover?.addEventListener?.("change", showPicturesChoice);
-document.getElementById("size-menu").addEventListener("click", (e) => {
-  const choice = e.target.closest(".pictures-choice, .pictures-clear");
-  if (!choice) return;
-  const m = choice.dataset.pictures;
-  if (choice.classList.contains("pictures-clear")) picturesMode = "off";
-  else if (noHover?.matches) picturesMode = m;
-  else {  // (a toggle: the other as it is)
-    const hover = picturesOnHoverMode() !== (m === "hover");
-    const card = ["card", "both"].includes(picturesMode) !== (m === "card");
-    picturesMode = hover && card ? "both" : hover ? "hover" : card ? "card" : "off";
-  }
-  try { localStorage.setItem("pictures", picturesMode); localStorage.removeItem("showPictures"); } catch {}
-  showPicturesChoice();
+// The Suda hidden or shown (the settings): an open card is a line shorter or taller. The cards
+// had while it was hidden came without it: shown again, they're asked for again.
+document.addEventListener("sudachange", () => {
+  if (document.documentElement.dataset.suda !== "show") return placeCard({ again: true });
+  wordCache.clear();
+  wordLoaded.clear();
+  chapterWords.clear();
+  if (selected) openCard(selected);
+});
+document.addEventListener("pictureschange", () => {
   hidePicture();
   if (selected) cardPicture(selected);
 });
-
 
 // Parsing card: clicking a word shows its treebank analysis (instead of seeking).
 let selected = null;
@@ -2950,7 +2913,7 @@ function savedWord(id) {
   const [div, line, index] = id.split("/");
   const key = `${TEXT}/${div}`;
   if (!chapterWords.has(key)) {
-    chapterWords.set(key, fetch(`/api/words/${encodeURIComponent(TEXT)}/${div}`)
+    chapterWords.set(key, fetch(`/api/words/${encodeURIComponent(TEXT)}/${div}`, { headers: window.cardHeaders() })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .catch((err) => { chapterWords.delete(key); throw err; }));
   }
@@ -2959,15 +2922,16 @@ function savedWord(id) {
 function fetchWord(w) {
   const id = wordId(w);
   if (!wordCache.has(id)) {
-    wordCache.set(id, fetch(w.dataset.paraword
+    const asked = fetch(w.dataset.paraword
       ? `/api/paraword/${encodeURIComponent(TEXT)}/${w.dataset.paraword}`  // (a paraphrase's, parsed in its place: paraPlace)
       : w.dataset.lookup != null
       ? `/api/lookup?${new URLSearchParams({ w: w.dataset.lookup, text: TEXT })}`  // (worked out live: lookupAt)
-      : `/api/lexword/${encodeURIComponent(TEXT)}/${id}`)
+      : `/api/lexword/${encodeURIComponent(TEXT)}/${id}`, { headers: window.cardHeaders() })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .catch((err) => (err instanceof TypeError ? savedWord(id) : Promise.reject(err)))  // (offline)
-      .then((data) => { wordLoaded.set(id, data); return data; })
-      .catch((err) => { wordCache.delete(id); throw err; }));
+      .then((data) => { if (wordCache.get(id) === asked) wordLoaded.set(id, data); return data; })
+      .catch((err) => { if (wordCache.get(id) === asked) wordCache.delete(id); throw err; });
+    wordCache.set(id, asked);
   }
   return wordCache.get(id);
 }

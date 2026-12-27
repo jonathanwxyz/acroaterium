@@ -80,9 +80,7 @@
     if (["red", "purple", "blue"].includes(a)) document.documentElement.dataset.accent = a;
   } catch {}
   try {
-    const scales = page === "read"
-      ? [["textScale", "--text-scale"], ["uiScale", "--ui-scale"], ["pictureScale", "--picture-scale"]]
-      : [["textScale", "--text-scale"], ["uiScale", "--ui-scale"]];
+    const scales = [["textScale", "--text-scale"], ["uiScale", "--ui-scale"], ["pictureScale", "--picture-scale"]];
     for (const [key, prop] of scales) {
       const v = parseFloat(localStorage.getItem(key));
       if (Number.isFinite(v) && v > 0) document.documentElement.style.setProperty(prop, String(clamp(v, 0.8, 1.7)));
@@ -90,6 +88,7 @@
   } catch {}
   try {
     if (localStorage.getItem("letters") === "capitals") document.documentElement.dataset.letters = "capitals";
+    if (localStorage.getItem("suda") === "show") document.documentElement.dataset.suda = "show";
   } catch {}
   {
     let font = "gentium";

@@ -109,19 +109,20 @@ const offline = (() => {
     job.have = saved(info, keys);
     job.size = info.size;
     tell(job.key, { state: "running", have: job.have, size: job.size });
-    // (Small: fetched again each time, so they're fresh. Not needed where the whole
-    // library is on this device: local/manager.js.)
+    // (Small: fetched again each time, so they're fresh. Not needed where this device's
+    // library makes them: local/manager.js. Of its parts, the word cards need the definitions,
+    // and a book is whole only with all that it shows.)
     const sameOrigin = (u) => {
       const resolved = new URL(u, location.href);
       if (resolved.origin !== location.origin) throw new Error("unexpected download origin");
       return resolved.href;
     };
     const local = await (await caches.match("/__local/meta", { cacheName: "local-library" }))?.json().catch(() => null);
-    if (!local?.done) {
-      for (const page of info.pages) {
-        const pageUrl = sameOrigin(page);
-        await books.put(pageUrl, await fetchOk(pageUrl, { signal, cache: "no-cache" }));
-      }
+    const has = (...parts) => !!local?.done && (!local.parts || parts.every((p) => local.parts.includes(p)));
+    for (const page of info.pages) {
+      if (page.startsWith("/api/words/") ? has("words") : has("translations", "words", "scholia")) continue;
+      const pageUrl = sameOrigin(page);
+      await books.put(pageUrl, await fetchOk(pageUrl, { signal, cache: "no-cache", headers: window.cardHeaders() }));
     }
     for (const a of info.audio) {
       const url = sameOrigin(a.url);

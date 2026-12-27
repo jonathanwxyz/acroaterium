@@ -272,10 +272,10 @@ function fillPanel() {
 
 // The library's parts (local/manager.js's), each with a download button as the recordings
 // have (offline.js), and over them one for them all. The texts come with any of the others,
-// and none is kept without them.
+// and none is kept without them; so the definitions with the Suda, read on their cards.
 const PART_NAMES = {
   texts: "Texts", translations: "Paraphrases & translations", words: "Definitions & parsing",
-  scholia: "Scholia & commentaries", grammar: "Grammar",
+  suda: "Suda", scholia: "Scholia & commentaries", grammar: "Grammar",
 };
 const PARTS = Object.keys(PART_NAMES);
 let partSizes = null;
@@ -301,7 +301,14 @@ function partRows() {
     : !wanted.includes(p) ? "none" : failed ? "failed" : "queued");
   const fracOf = (p) => (held.includes(p) ? 1 : doing?.part === p && doing.size ? doing.have / doing.size : 0);
   const keep = (parts) => loadLocalManager().then((m) => (parts.length ? m.start(parts) : m.remove())).catch(() => {});
-  const get = (parts) => { if (homeScreenFirst()) keep(PARTS.filter((p) => p === "texts" || wanted.includes(p) || parts.includes(p))); };
+  const get = (parts) => {
+    if (!homeScreenFirst()) return;
+    // (The Suda, hidden unless chosen, is shown once it's downloaded; among them all, not where it was hidden by choice.)
+    let chosen = null;
+    try { chosen = localStorage.getItem("suda"); } catch {}
+    if (parts.includes("suda") && (parts.length === 1 || !chosen)) window.setSuda(true);
+    keep(PARTS.filter((p) => p === "texts" || wanted.includes(p) || parts.includes(p)));
+  };
 
   // What's at a row's end: its size (or how far it is) and a round button, an arrow, then a
   // ring, then a bin, as the recordings below. For them all, a button in words.
@@ -353,14 +360,14 @@ function partRows() {
   PARTS.forEach((part, i) => {
     const row = el("li", "dl-row dl-part"), what = el("span", "dl-name-box"), name = tr(PART_NAMES[part]);
     what.append(el("span", "dl-name", name));
-    if (part === "scholia") what.append(el("span", "dl-sub", tr("The Suda too, with the definitions")));
+    if (part === "suda") what.append(el("span", "dl-sub", tr("On the word cards, with the definitions")));
     if (part === "texts" && textsNote) {
       const why = el("span", "dl-sub", tr("The rest of the library can't be read without the texts. To remove them, remove the rest first."));
       why.setAttribute("role", "status");
       what.append(why);
     }
     row.append(what, button(part, states[i], fracOf(part), mb(sizes[i]), name, sizes[i], () => get([part]),
-      () => keep(part === "texts" ? [] : wanted.filter((p) => p !== part)), part === "texts"));
+      () => keep(part === "texts" ? [] : wanted.filter((p) => p !== part && !(part === "words" && p === "suda"))), part === "texts"));
     rows.push(row);
   });
   if (failed) rows.push(el("li", "dl-note", tr("The download stopped: {error}", { error: tr(localStatus.error) })));

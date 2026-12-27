@@ -315,14 +315,17 @@ main {
 #size-menu.narrow .font-row .size-name { width: 100%; }
 #size-menu.narrow :is(.theme-row, .accent-row, .letters-row, .stream-row) .font-choices { flex-wrap: wrap; }
 #size-menu[hidden] { display: none; }
+body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player there) */
 /* The rows share the menu's two columns (subgrid): the labels', as wide as the longest in the
    language in use ("Γραμματοσειρά" is longer than "Font"), and the choices'. */
 .size-row, .font-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.size-section { grid-column: 1 / -1; margin: 0; font: 11px system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.size-section:not(:first-child) { margin-top: 0.1rem; padding-top: 0.75rem; border-top: 1px solid var(--rule); }
 .size-steps { display: grid; grid-template-columns: 2rem 3.2rem 2rem; align-items: center; }
 /* The choices wrap among themselves, beside the label rather than under it. */
 .font-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; min-width: 0; }
 .size-name { min-width: 5.2rem; }
-.theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice, .stream-choice {
+.theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice, .stream-choice, .suda-choice {
   padding: 0.2rem 0.5rem;
   font-size: 17px;
   color: var(--muted);
@@ -366,7 +369,7 @@ main {
 :root[data-letters="capitals"] #verses .text { word-break: break-all; }
 .lang-choice:not([data-lang="en"]) { font-family: var(--greek); font-size: 15.5px; }
 .lang-choice[data-lang="en"] { font-size: 14px; }  /* (each language's name in its own script) */
-.pictures-choice, .stream-choice { font-size: 14px; }
+.pictures-choice, .stream-choice, .suda-choice { font-size: 14px; }
 .pictures-choice[hidden] { display: none; }
 .pictures-clear {
   border: 0; background: transparent; color: var(--muted);
@@ -375,9 +378,9 @@ main {
 .pictures-clear[hidden] { display: none; }
 .pictures-clear:disabled { opacity: 0.35; cursor: default; }
 @media (hover: hover) { .pictures-clear:not(:disabled):hover { color: var(--text); } }  /* (Hover and Card: not on a touch screen; Show and None only there) */
-@media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover { color: var(--text); border-color: var(--current-bar); } }
+@media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
-.accent-choice[aria-pressed="true"], .letters-choice[aria-pressed="true"], .pictures-choice[aria-pressed="true"], .stream-choice[aria-pressed="true"] { color: var(--text); border-color: var(--current-bar); background: var(--current-bg); }
+.accent-choice[aria-pressed="true"], .letters-choice[aria-pressed="true"], .pictures-choice[aria-pressed="true"], .stream-choice[aria-pressed="true"], .suda-choice[aria-pressed="true"] { color: var(--text); border-color: var(--current-bar); background: var(--current-bg); }
 .size-value { text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
 .size-step {
   width: 2rem;
@@ -621,6 +624,7 @@ body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 :is(#card, #suda-card) .suda .chevron { flex: none; color: var(--current-bar); font-family: system-ui, sans-serif; }
 @media (hover: hover) { :is(#card, #suda-card) .suda:hover .chevron { transform: translateX(2px); } }
 :is(#card, #suda-card) .suda .chevron { transition: transform 0.12s; }
+:root:not([data-suda="show"]) :is(#card, #suda-card) .suda { display: none; }  /* (the settings' Suda) */
 :is(#card, #suda-card) .suda:focus { outline: none; }
 :is(#card, #suda-card) .suda:focus-visible { outline: 1px dotted var(--muted); outline-offset: 2px; }
 .suda-dialog {

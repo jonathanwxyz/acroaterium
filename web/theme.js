@@ -1,20 +1,21 @@
-// The text menu (Aa), shared by the library (index.html) and the reader (read.html): text
-// and interface sizes, the font, the theme and the interface's language.
+// The settings (Aa), the same in the library (index.html), the reader (read.html) and the
+// references (refs.html): the interface's size, theme and language, the reader's text, the
+// words' pictures.
 
-// Recordings streamed on Wi-Fi only (off by default), remembered per browser; app.js asks
-// before playing one elsewhere. Only where the browser says what the connection is (Chrome
-// and the like on Android, and the app): null in the others (iPhones, Firefox, computers),
-// where the menu doesn't offer it.
+// Recordings streamed on Wi-Fi only, remembered per browser; app.js asks before playing one
+// elsewhere. So by default, that nobody's data is spent unasked. Only where the browser says
+// what the connection is (Chrome and the like on Android, and the app): null in the others
+// (iPhones, Firefox, computers), where the menu doesn't offer it.
 window.wifiOnly = (() => {
   const link = navigator.connection;
   if (!link || !("type" in link)) return null;
-  let on = false;
-  try { on = localStorage.getItem("wifiOnly") === "1"; } catch {}
+  let on = true;
+  try { on = localStorage.getItem("wifiOnly") !== "0"; } catch {}
   return {
     get on() { return on; },
     set on(v) {
       on = v;
-      try { on ? localStorage.setItem("wifiOnly", "1") : localStorage.removeItem("wifiOnly"); } catch {}
+      try { localStorage.setItem("wifiOnly", on ? "1" : "0"); } catch {}
       document.dispatchEvent(new Event("wifionlychange"));
     },
     // ("none": offline, nothing to stream; a cable is as good as Wi-Fi)
@@ -23,19 +24,48 @@ window.wifiOnly = (() => {
   };
 })();
 
+// The headers a word's card is asked for with: where the Suda is hidden (the settings: so unless chosen), its
+// entries aren't sent.
+window.cardHeaders = () => (document.documentElement.dataset.suda !== "show" ? { "X-Suda": "off" } : {});
+
+// Where the words' pictures are shown (the settings' Pictures; app.js shows them): with a
+// pointer that hovers, two toggles, Hover and Card (in the word's card), neither on by default, kept as
+// "hover", "card", "both" or "off"; on a touch screen Show (in the card) or None, kept as
+// "show" or "off". (Each the other's, on the other kind of screen: show as hover; hover, card
+// or both as show.) A change fires "pictureschange".
+window.wordPictures = (() => {
+  const noHover = window.matchMedia?.("(hover: none)");
+  let mode = "off";
+  try {
+    const m = localStorage.getItem("pictures");
+    if (["show", "hover", "card", "both", "off"].includes(m)) mode = m;
+  } catch {}
+  return {
+    get touch() { return !!noHover?.matches; },
+    get hoverChosen() { return ["show", "hover", "both"].includes(mode); },
+    get cardChosen() { return mode === "card" || mode === "both"; },
+    get onHover() { return !this.touch && this.hoverChosen; },
+    get inCard() { return this.touch ? mode !== "off" : this.cardChosen; },
+    choose(m) {  // "show" or "off"; "hover" or "card", a toggle, the other as it is
+      if (m === "hover" || m === "card") {
+        const hover = this.hoverChosen !== (m === "hover"), card = this.cardChosen !== (m === "card");
+        m = hover && card ? "both" : hover ? "hover" : card ? "card" : "off";
+      }
+      mode = m;
+      try { localStorage.setItem("pictures", mode); localStorage.removeItem("showPictures"); } catch {}
+      document.dispatchEvent(new Event("pictureschange"));
+    },
+    onScreen(fn) { noHover?.addEventListener?.("change", fn); },
+  };
+})();
+
 {
   const sizeMenu = document.getElementById("size-menu");
   if (sizeMenu && !sizeMenu.childElementCount) {
-    const withPictures = sizeMenu.hasAttribute("data-pictures");
+    // In sections, the same on every page: the interface's, the Greek's, and what's told of
+    // its words (on their cards, or over them).
     sizeMenu.innerHTML = `
-      <div class="size-row" data-key="textScale" data-prop="--text-scale">
-        <span class="size-name">Text</span>
-        <span class="size-steps">
-          <button class="size-step" data-step="-1" aria-label="Smaller text">−</button>
-          <output class="size-value">100%</output>
-          <button class="size-step" data-step="1" aria-label="Larger text">+</button>
-        </span>
-      </div>
+      <h2 class="size-section">General</h2>
       <div class="size-row" data-key="uiScale" data-prop="--ui-scale">
         <span class="size-name">Interface</span>
         <span class="size-steps">
@@ -44,54 +74,6 @@ window.wifiOnly = (() => {
           <button class="size-step" data-step="1" aria-label="Larger interface">+</button>
         </span>
       </div>
-      <div class="font-row" role="group" aria-label="Font">
-        <span class="size-name">Font</span>
-        <select class="font-select" aria-label="Font">
-          <option value="alegreya">Alegreya</option>
-          <option value="complutum">Complutum</option>
-          <option value="decker">Decker</option>
-          <option value="didot">Didot</option>
-          <option value="garamond">Garamond</option>
-          <option value="gentium" selected>Gentium</option>
-          <option value="neohellenic">Neohellenic</option>
-          <option value="porson">Porson</option>
-          <option value="system">System</option>
-        </select>
-      </div>
-      <div class="font-row letters-row" role="group" aria-label="Script">
-        <span class="size-name">Script</span>
-        <span class="font-choices">
-          <button class="letters-choice" data-letters="book" aria-pressed="false" title="Minuscule: small letters, accents and spaces, as printed" aria-label="Minuscule" lang="grc">Μικρά</button>
-          <button class="letters-choice" data-letters="capitals" aria-pressed="false" title="Majuscule, in scriptio continua: capitals only, without accents, spaces or punctuation" aria-label="Majuscule" lang="grc">ΚΕΦΑΛΑΙΑ</button>
-        </span>
-      </div>
-      ${withPictures ? `
-      <div class="font-row pictures-row" role="group" aria-label="Pictures" title="A picture of the word under the pointer, where a vocabulary deck has one (on a touch screen: in the word's card)">
-        <span class="size-name">Pictures</span>
-        <span class="font-choices">
-          <button class="pictures-choice" data-pictures="show" aria-pressed="false" title="In the word's card" hidden>Show</button>
-          <button class="pictures-choice" data-pictures="hover" aria-pressed="false" title="On hover: on or off">Hover</button>
-          <button class="pictures-choice" data-pictures="card" aria-pressed="true" title="In the word's card: on or off">Card</button>
-          <button class="pictures-choice" data-pictures="off" aria-pressed="false" hidden>None</button>
-          <button class="pictures-clear" title="No pictures" aria-label="No pictures">×</button>
-        </span>
-      </div>
-      <div class="size-row" data-key="pictureScale" data-prop="--picture-scale">
-        <span class="size-name">Picture size</span>
-        <span class="size-steps">
-          <button class="size-step" data-step="-1" aria-label="Smaller pictures">−</button>
-          <output class="size-value">100%</output>
-          <button class="size-step" data-step="1" aria-label="Larger pictures">+</button>
-        </span>
-      </div>` : ""}
-      ${window.wifiOnly ? `
-      <div class="font-row stream-row" role="group" aria-label="Stream audio">
-        <span class="size-name">Stream audio</span>
-        <span class="font-choices">
-          <button class="stream-choice" data-stream="always" aria-pressed="true">Always</button>
-          <button class="stream-choice" data-stream="wifi" aria-pressed="false" title="Ask before streaming a recording when not on Wi-Fi">Wi-Fi only</button>
-        </span>
-      </div>` : ""}
       <div class="font-row theme-row" role="group" aria-label="Theme">
         <span class="size-name">Theme</span>
         <span class="font-choices">
@@ -115,6 +97,70 @@ window.wifiOnly = (() => {
           <button class="lang-choice" data-lang="en" aria-pressed="false" lang="en">English</button>
           <button class="lang-choice" data-lang="el" aria-pressed="false" lang="el">Ελληνικά</button>
           <button class="lang-choice" data-lang="grc" aria-pressed="false" lang="grc" title="Ἀρχαία ἑλληνική">Ἀρχαῖα</button>
+        </span>
+      </div>
+      ${window.wifiOnly ? `
+      <div class="font-row stream-row" role="group" aria-label="Stream audio">
+        <span class="size-name">Stream audio</span>
+        <span class="font-choices">
+          <button class="stream-choice" data-stream="always" aria-pressed="true">Always</button>
+          <button class="stream-choice" data-stream="wifi" aria-pressed="false" title="Ask before streaming a recording when not on Wi-Fi">Wi-Fi only</button>
+        </span>
+      </div>` : ""}
+      <h2 class="size-section">Text</h2>
+      <div class="size-row" data-key="textScale" data-prop="--text-scale">
+        <span class="size-name">Size</span>
+        <span class="size-steps">
+          <button class="size-step" data-step="-1" aria-label="Smaller text">−</button>
+          <output class="size-value">100%</output>
+          <button class="size-step" data-step="1" aria-label="Larger text">+</button>
+        </span>
+      </div>
+      <div class="font-row" role="group" aria-label="Font">
+        <span class="size-name">Font</span>
+        <select class="font-select" aria-label="Font">
+          <option value="alegreya">Alegreya</option>
+          <option value="complutum">Complutum</option>
+          <option value="decker">Decker</option>
+          <option value="didot">Didot</option>
+          <option value="garamond">Garamond</option>
+          <option value="gentium" selected>Gentium</option>
+          <option value="neohellenic">Neohellenic</option>
+          <option value="porson">Porson</option>
+          <option value="system">System</option>
+        </select>
+      </div>
+      <div class="font-row letters-row" role="group" aria-label="Script">
+        <span class="size-name">Script</span>
+        <span class="font-choices">
+          <button class="letters-choice" data-letters="book" aria-pressed="false" title="Minuscule: small letters, accents and spaces, as printed" aria-label="Minuscule" lang="grc">Μικρά</button>
+          <button class="letters-choice" data-letters="capitals" aria-pressed="false" title="Majuscule, in scriptio continua: capitals only, without accents, spaces or punctuation" aria-label="Majuscule" lang="grc">ΚΕΦΑΛΑΙΑ</button>
+        </span>
+      </div>
+      <h2 class="size-section">Lexical information</h2>
+      <div class="font-row suda-row" role="group" aria-label="Suda" title="The Suda's entries on a word, in its card">
+        <span class="size-name">Suda</span>
+        <span class="font-choices">
+          <button class="suda-choice" data-suda="show" aria-pressed="true">Show</button>
+          <button class="suda-choice" data-suda="off" aria-pressed="false">Hide</button>
+        </span>
+      </div>
+      <div class="font-row pictures-row" role="group" aria-label="Pictures" title="A picture of the word under the pointer, where a vocabulary deck has one (on a touch screen: in the word's card)">
+        <span class="size-name">Pictures</span>
+        <span class="font-choices">
+          <button class="pictures-choice" data-pictures="show" aria-pressed="false" title="In the word's card" hidden>Show</button>
+          <button class="pictures-choice" data-pictures="hover" aria-pressed="false" title="On hover: on or off">Hover</button>
+          <button class="pictures-choice" data-pictures="card" aria-pressed="true" title="In the word's card: on or off">Card</button>
+          <button class="pictures-choice" data-pictures="off" aria-pressed="false" hidden>None</button>
+          <button class="pictures-clear" title="No pictures" aria-label="No pictures">×</button>
+        </span>
+      </div>
+      <div class="size-row" data-key="pictureScale" data-prop="--picture-scale">
+        <span class="size-name">Picture size</span>
+        <span class="size-steps">
+          <button class="size-step" data-step="-1" aria-label="Smaller pictures">−</button>
+          <output class="size-value">100%</output>
+          <button class="size-step" data-step="1" aria-label="Larger pictures">+</button>
         </span>
       </div>`;
     if (typeof translatePage === "function") translatePage(sizeMenu);
@@ -193,6 +239,34 @@ window.wifiOnly = (() => {
   function showStream() {
     for (const b of sizeMenu.querySelectorAll(".stream-choice")) b.setAttribute("aria-pressed", String((b.dataset.stream === "wifi") === window.wifiOnly.on));
   }
+  // The Suda's line on the word cards: shown, or hidden (style.css).
+  function showSuda() {
+    const suda = document.documentElement.dataset.suda ?? "off";
+    for (const b of sizeMenu.querySelectorAll(".suda-choice")) b.setAttribute("aria-pressed", String(b.dataset.suda === suda));
+  }
+  showSuda();
+  window.setSuda = (on) => {
+    if (on) document.documentElement.dataset.suda = "show";
+    else delete document.documentElement.dataset.suda;
+    try { localStorage.setItem("suda", on ? "show" : "off"); } catch {}
+    showSuda();
+    document.dispatchEvent(new Event("sudachange"));
+  };
+  function showPictures() {
+    const pictures = window.wordPictures, { touch } = pictures;
+    for (const b of sizeMenu.querySelectorAll(".pictures-choice")) {
+      const m = b.dataset.pictures;
+      b.hidden = touch !== (m === "show" || m === "off");
+      const on = { show: pictures.inCard, off: !pictures.inCard, hover: pictures.hoverChosen, card: pictures.cardChosen }[m];
+      b.setAttribute("aria-pressed", String(on));
+    }
+    // (with the toggles, an × to turn both off: plainly, pictures needn't be shown)
+    const clear = sizeMenu.querySelector(".pictures-clear");
+    clear.hidden = touch;
+    clear.disabled = !pictures.hoverChosen && !pictures.cardChosen;
+  }
+  showPictures();
+  window.wordPictures.onScreen(showPictures);
   // The interface's language (i18n.js): English, Modern Greek or Ancient Greek, remembered
   // per browser; the page is loaded again in it.
   for (const b of sizeMenu.querySelectorAll(".lang-choice")) {
@@ -246,6 +320,17 @@ window.wifiOnly = (() => {
     if (streamBtn) {
       window.wifiOnly.on = streamBtn.dataset.stream === "wifi";
       showStream();
+      return;
+    }
+    const sudaBtn = e.target.closest(".suda-choice");
+    if (sudaBtn) {
+      window.setSuda(sudaBtn.dataset.suda === "show");
+      return;
+    }
+    const picturesBtn = e.target.closest(".pictures-choice, .pictures-clear");
+    if (picturesBtn) {
+      window.wordPictures.choose(picturesBtn.dataset.pictures ?? "off");
+      showPictures();
       return;
     }
     const langBtn = e.target.closest(".lang-choice");

@@ -17,7 +17,8 @@
 //
 // Loaded by the library page only where it's in use (home.js).
 window.localLibrary = (() => {
-  const CACHE = "local-library", PIECE = 8 << 20, FLAG = "localLibrary", CHOICE = "localLibraryParts";
+  const CACHE = "local-library", PIECE = 8 << 20, FLAG = "localLibrary", CHOICE = "localLibraryChoice";
+  const OLD_CHOICE = "localLibraryParts";  // (from before the Suda was a part of its own)
   const META = "/__local/meta", PENDING = "/__local/pending", SIZES = "/__local/sizes";
   const pieceKey = (version, k) => `/__local/${version}/${k}`;
   const BATCH_BYTES = 4 << 20;  // max bytes requested per /api/compact/items batch
@@ -33,11 +34,13 @@ window.localLibrary = (() => {
   const tell = (s) => { status = { ...s, held }; listeners.forEach((f) => f(status)); };
 
   // The parts the library can be kept in. The texts always (the rest are read with them).
-  const PARTS = ["texts", "translations", "words", "scholia", "grammar"];
+  const PARTS = ["texts", "translations", "words", "suda", "scholia", "grammar"];
+  // A choice of parts made good: the texts always, the definitions with the Suda (read on their cards).
+  const madeGood = (parts) => PARTS.filter((p) => p === "texts" || parts.includes(p) || (p === "words" && parts.includes("suda")));
   // The parts an item is for: kept only where all of them are. (The Suda is read on the word
   // cards: no use without them. A paraphrase's words' parsing, none without the paraphrase.)
   function blobParts(key) {
-    if (key.startsWith("S:") || key === "suda_keys") return ["scholia", "words"];
+    if (key.startsWith("S:") || key === "suda_keys") return ["suda", "words"];
     if (key.startsWith("G:")) return ["grammar"];
     if (/^[LXD]:/.test(key) || key === "lemma_aliases" || key === "lemma_defs_diff") return ["words"];
     return ["texts"];
@@ -62,17 +65,34 @@ window.localLibrary = (() => {
   const chunkKey = (kind, text, divEnd) => `${kind}\u0000${text}\u0000${divEnd}`;
   const splitKey = (ck) => { const [kind, text, divEnd] = ck.split("\u0000"); return [kind, text, Number(divEnd)]; };
 
+  // The Suda came with the scholia, where the definitions were kept too, before it was a part
+  // of its own: whoever had them has it.
+  const withSuda = (parts) => PARTS.filter((p) => parts.includes(p)
+    || (p === "suda" && parts.includes("scholia") && parts.includes("words")));
+  const OLD_SIZE = "scholia+words";  // the Suda's size, as it was kept then
+  async function modernised(store, state) {
+    if (!state?.done || !state.sizes || !Object.hasOwn(state.sizes, OLD_SIZE)) return state;
+    const { [OLD_SIZE]: suda, ...sizes } = state.sizes, { key, ...rest } = state;
+    const next = { ...rest, parts: withSuda(state.parts ?? PARTS), sizes: { ...sizes, [blobParts("suda_keys").join("+")]: suda } };
+    await store.commitUpdate({ state: next });
+    await writeCache(META, next);
+    notify();
+    return next;
+  }
+
   // The parts asked for (all, where none were chosen; the app comes with them all).
   function chosen() {
     if (inApp) return PARTS;
     try {
       const parts = JSON.parse(localStorage.getItem(CHOICE));
-      if (Array.isArray(parts)) return PARTS.filter((p) => p === "texts" || parts.includes(p));
+      if (Array.isArray(parts)) return madeGood(parts);
+      const old = JSON.parse(localStorage.getItem(OLD_CHOICE));
+      if (Array.isArray(old)) return madeGood(withSuda(old));
     } catch {}
     return PARTS;
   }
   function choose(parts) {
-    try { localStorage.setItem(CHOICE, JSON.stringify(PARTS.filter((p) => parts.includes(p)))); } catch {}
+    try { localStorage.setItem(CHOICE, JSON.stringify(madeGood(parts))); } catch {}
   }
   // (a library kept before there was a choice has them all)
   const setHeld = (state) => { held = state?.done ? { parts: state.parts ?? PARTS, size: state.size } : null; };
@@ -435,7 +455,7 @@ window.localLibrary = (() => {
       let store = null;
       const work = async () => {
         store = await openStore();
-        let state = await store.getMeta("state");
+        let state = await modernised(store, await store.getMeta("state"));
         const install = async (what, source) => {
           await fullInstall(store, what, source);
           state = await store.getMeta("state");
@@ -537,7 +557,7 @@ window.localLibrary = (() => {
   async function remove() {
     if (inApp) return;
     setEnabled(false);
-    try { localStorage.removeItem(CHOICE); } catch {}
+    try { localStorage.removeItem(CHOICE); localStorage.removeItem(OLD_CHOICE); } catch {}
     adding?.controller.abort();
     await running;
     try {

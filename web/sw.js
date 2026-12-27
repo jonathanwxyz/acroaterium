@@ -19,7 +19,7 @@
 // before the network is asked; anything not made here, or failing, goes to the server. Where
 // only some parts of it are kept, what would be made without the others is asked of the
 // server first, and made here only when it's out of reach.
-const VERSION = "v268";
+const VERSION = "v275";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -191,7 +191,7 @@ async function api(request) {
   };
   if (!LocalApi.handles(path)) return networkFirst(request, DATA);
   const lib = await localLibrary();
-  if (lib && !(lib.sizesKnown && lib.api.whole(path))) {
+  if (lib && !(lib.sizesKnown && lib.api.whole(path, request.headers.get("X-Suda") === "off" ? "suda" : null))) {
     let response = null;
     try { response = await networkFirst(request, DATA); } catch {}
     if (response && response.status < 500) return response;
