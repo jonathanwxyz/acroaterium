@@ -1,7 +1,7 @@
 """An Anki deck package (.apkg) of the library's lemmas, one note per lemma, for
 serve.py's /api/anki (standard library only). The front shows a noun's or an adjective's
 dictionary form where there is one (its Form: ὁ λόγος, -ου; headwords.py), else the lemma;
-where asked (its Reverse field filled), a second card goes from the meaning to the Greek.
+a second card goes from the meaning to the Greek; or either of the two alone, where asked.
 
 The package is Anki's older format (collection.anki2, schema 11), which every Anki imports,
 the desktop's, AnkiDroid and AnkiMobile alike. What makes decks made from different texts
@@ -31,10 +31,20 @@ from plans import shortLabel
 # would take a package's notes for a new kind, and add them all again).
 MODEL_ID = 1730000000001
 DECK_ID = 1730000000002
+MODELS = {"both": (MODEL_ID, "Acroaterium lemma"),
+          "greek": (1730000000003, "Acroaterium lemma (Greek → English)"),
+          "english": (1730000000004, "Acroaterium lemma (English → Greek)")}
 DECK_NAME = "Acroaterium"
 FIXED_MOD = 1730000000  # (seconds: 2024-10-27; notes and the note type, so none is "newer")
 MAX_POSITION = 1_000_000
 FIELDS = ["Lemma", "Definition", "Picture", "Sentence", "Reference", "Form", "Reverse", "Synonyms", "Periods"]
+
+
+
+def fields_of(cards):
+    """A note type's fields: Reverse is only for the one with both cards."""
+    return FIELDS if cards == "both" else [f for f in FIELDS if f != "Reverse"]
+
 
 # The front: the dictionary form where there is one (ὁ λόγος, -ου), else the lemma.
 FRONT = '<div class="lemma">{{#Form}}{{Form}}{{/Form}}{{^Form}}{{Lemma}}{{/Form}}</div>'
@@ -117,15 +127,25 @@ def checksum(text):
     return int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)
 
 
-def model():
+def model(cards="both"):
+    """The note type for the cards wanted: "both" ways, or "greek" (from the Greek) or "english"
+    (to it) alone. One way alone is a type of its own, with that card only: of the type with
+    both, Anki would make the other too (as a note is edited, or its database checked)."""
+    mid, name = MODELS[cards]
+    fields = fields_of(cards)
+    greek = {"name": "Greek → meaning", "qfmt": FRONT, "afmt": BACK}
+    english = {"name": "Meaning → Greek", "qfmt": REVERSE_FRONT, "afmt": REVERSE_BACK}
+    if cards == "english":
+        english["qfmt"] = REVERSE_FRONT.replace("{{#Reverse}}", "{{#Definition}}").replace("{{/Reverse}}", "{{/Definition}}")
+    templates = {"both": [greek, english], "greek": [greek], "english": [english]}[cards]
+    req = {"both": [[0, "any", [0]], [1, "all", [FIELDS.index("Reverse")]]], "greek": [[0, "any", [0]]],
+           "english": [[0, "all", [FIELDS.index("Definition")]]]}[cards]
     return {
-        "id": MODEL_ID, "name": "Acroaterium lemma", "type": 0, "mod": FIXED_MOD, "usn": -1, "sortf": 0,
-        "did": DECK_ID, "tags": [], "vers": [], "latexPre": "", "latexPost": "", "latexsvg": False, "req": [[0, "any", [0]], [1, "all", [FIELDS.index("Reverse")]]],
+        "id": mid, "name": name, "type": 0, "mod": FIXED_MOD, "usn": -1, "sortf": 0,
+        "did": DECK_ID, "tags": [], "vers": [], "latexPre": "", "latexPost": "", "latexsvg": False, "req": req,
         "flds": [{"name": name, "ord": i, "sticky": False, "rtl": False, "font": "Gentium Book Plus", "size": 20,
-                  "media": [], "description": ""} for i, name in enumerate(FIELDS)],
-        "tmpls": [{"name": "Greek → meaning", "ord": 0, "qfmt": FRONT, "afmt": BACK, "did": None, "bqfmt": "", "bafmt": ""},
-                  {"name": "Meaning → Greek", "ord": 1, "qfmt": REVERSE_FRONT, "afmt": REVERSE_BACK, "did": None,
-                   "bqfmt": "", "bafmt": ""}],
+                  "media": [], "description": ""} for i, name in enumerate(fields)],
+        "tmpls": [{**t, "ord": i, "did": None, "bqfmt": "", "bafmt": ""} for i, t in enumerate(templates)],
         "css": CSS,
     }
 
@@ -145,13 +165,18 @@ DECK_CONF = {"1": {"id": 1, "name": "Default", "mod": 0, "usn": 0, "maxTaken": 6
                    "lapse": {"delays": [10], "mult": 0, "minInt": 1, "leechFails": 8, "leechAction": 1}}}
 
 
-def package(notes, media, start=0):
+def package(notes, media, start=0, cards="both"):
     """The .apkg's bytes. notes: [{"lemma", "fields": {name: html}, "tags": [..]}], in the
     order to learn them; media: {name in Anki: path}, the pictures the notes' fields name.
     Each card's place among the new ones is start + its place here: Anki keeps a package's
     places as they are, so decks made one after another (start: the cards made before, as
     the device counts them) come in that order, not mixed. (Under MAX_POSITION: Anki's
-    Check Database renumbers the new cards beyond.)"""
+    Check Database renumbers the new cards beyond.) cards: "both" ways, or "greek" or
+    "english" alone (model). A lemma's note is the same one whichever they are: where Anki has
+    it with other cards, it's left as it is, as any it has."""
+    mid = MODELS[cards][0]
+    if cards == "english":  # (nothing to ask of a lemma without a definition)
+        notes = [n for n in notes if n["fields"].get("Definition")]
     start = max(0, min(start, MAX_POSITION - len(notes)))
     now = int(time.time())
     buf = io.BytesIO()
@@ -159,24 +184,29 @@ def package(notes, media, start=0):
     con.executescript(SCHEMA)
     con.execute("INSERT INTO col VALUES (1, ?, ?, ?, 11, 0, 0, 0, ?, ?, ?, ?, '{}')", (
         now - now % 86400, now * 1000, now * 1000,
-        json.dumps({"nextPos": start + len(notes) + 1, "curDeck": DECK_ID, "curModel": MODEL_ID, "activeDecks": [DECK_ID]}),
-        json.dumps({str(MODEL_ID): model()}, ensure_ascii=False),
+        json.dumps({"nextPos": start + len(notes) + 1, "curDeck": DECK_ID, "curModel": mid, "activeDecks": [DECK_ID]}),
+        json.dumps({str(mid): model(cards)}, ensure_ascii=False),
         json.dumps({"1": {**deck(), "id": 1, "name": "Default", "desc": ""}, str(DECK_ID): deck()}, ensure_ascii=False),
         json.dumps(DECK_CONF)))
     used_nids = set()
     for pos, note in enumerate(notes, 1):
-        values = [note["fields"].get(name, "").replace("\x1f", " ") for name in FIELDS]
+        fields = {**note["fields"], "Reverse": "y"}
+        values = [fields.get(name, "").replace("\x1f", " ") for name in fields_of(cards)]
         nid = note_id(note["lemma"])
         while nid in used_nids:
             nid += 2
         used_nids.add(nid)
         tags = " ".join(note.get("tags", []))
         con.execute("INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, ?, 0, '')",
-                    (nid, guid_of(note["lemma"]), MODEL_ID, FIXED_MOD, f" {tags} " if tags else "",
+                    (nid, guid_of(note["lemma"]), mid, FIXED_MOD, f" {tags} " if tags else "",
                      "\x1f".join(values), values[0], checksum(values[0])))
+        if cards != "both":
+            con.execute("INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '')",
+                        (nid + 1 if cards == "greek" else nid, nid, DECK_ID, FIXED_MOD, start + pos))
+            continue
         con.execute("INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '')",
                     (nid + 1, nid, DECK_ID, FIXED_MOD, start + pos))
-        if note["fields"].get("Reverse") and note["fields"].get("Definition"):  # (its sibling, at the same place)
+        if note["fields"].get("Definition"):  # (its sibling, at the same place)
             con.execute("INSERT INTO cards VALUES (?, ?, ?, 1, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '')",
                         (nid, nid, DECK_ID, FIXED_MOD, start + pos))  # (even: no other card's id, all odd)
     con.commit()
@@ -552,8 +582,11 @@ def anki_query(query):
     q = urllib.parse.parse_qs(query)
     yes = lambda k: q.get(k, ["0"])[0] == "1"  # noqa: E731
     number = lambda k: min(1_000_000, int(v)) if (v := q.get(k, ["0"])[0]).isdigit() and len(v) <= 9 else (1_000_000 if (q.get(k, ["0"])[0]).isdigit() else 0)  # noqa: E731
+    # (reverse: as a page from before there were the two asked, the Greek's always there)
+    greek, english = yes("greek") or "greek" not in q, yes("english") or yes("reverse")
+    cards = "both" if greek and english else "greek" if greek else "english" if english else None
     return {"target": q.get("target", [""])[0], "verses": q.get("v", [""])[0].strip(), "pictures": yes("pictures"),
-            "sentences": yes("sentences"), "reverse": yes("reverse"), "start": number("start"), "skip": number("skip")}
+            "sentences": yes("sentences"), "cards": cards, "start": number("start"), "skip": number("skip")}
 
 
 def make_preview(query, *, library_path, lemma_images_dir, open_db_fn, plan_target_fn, images_fn):
@@ -604,7 +637,7 @@ def anki_preview(query, *, library_path, lemma_images_dir, open_db_fn, plan_targ
 def anki_package(query, *, library_path, lemma_images_dir, open_db_fn, plan_target_fn, images_fn):
     with ANKI_LOCK:
         ask = anki_query(query)
-        if not library_path.exists() or not ask["target"]:
+        if not library_path.exists() or not ask["target"] or not ask["cards"]:
             return None
         with open_db_fn(library_path) as con:
             selection = anki_selection(con, ask["target"], ask["verses"], plan_target_fn)
@@ -616,7 +649,4 @@ def anki_package(query, *, library_path, lemma_images_dir, open_db_fn, plan_targ
                 skip=commonest(con, ask["skip"], library_path))
         if not notes:
             return None
-        if ask["reverse"]:
-            for note in notes:
-                note["fields"]["Reverse"] = "y"
-        return f"Acroaterium - {selection[0]}.apkg", package(notes, media, ask["start"])
+        return f"Acroaterium - {selection[0]}.apkg", package(notes, media, ask["start"], ask["cards"])

@@ -70,11 +70,12 @@ Routes:
                        so many days, a reading a day (target: a slug, "<slug>:<from book>-<to
                        book>", "collection:<name>" or "category:<name>"). The plans, and the
                        bookmarks, are kept by each device, in its browser (web/shared.js)
-  /api/anki?target=…&v=…&pictures=1&sentences=1&reverse=1&skip=&start=
+  /api/anki?target=…&v=…&pictures=1&sentences=1&greek=1&english=1&skip=&start=
                        an Anki deck (.apkg, scripts/anki.py) of the lemmas of part of the
                        library (target: as a plan's; v: some of a text's verses, "1-50, 60" or
                        "3:5-4:12"), a note per lemma, with its picture and the sentence it's
-                       first met in where asked (reverse: a meaning → Greek card too; skip: the
+                       first met in where asked (greek: a Greek → meaning card; english: a
+                       meaning → Greek one; one of them at least; skip: the
                        library's commonest so many lemmas left out); a
                        lemma's note is the same in every deck, so Anki adds only the lemmas it
                        hasn't yet (start: the cards the device made before, where its new ones begin)

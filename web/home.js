@@ -958,11 +958,13 @@ function buildAnkiDialog() {
     l.append(box, el("span", null, label));
     return [l, box];
   };
-  const [reverseRow, reverse] = check("reverse", tr("Include reversed cards: from the meaning to the Greek"), true);
+  // (one of the two ways at least: with neither there's nothing to download)
+  const [greekRow, greek] = check("greek", tr("Greek to English"), true);
+  const [englishRow, english] = check("english", tr("English to Greek"), true);
   const [picturesRow, pictures] = check("pictures", tr("With pictures (where available)"), false);
   const [sentencesRow, sentences] = check("sentences", tr("With the sentence each is found in, on the back"), false);
   const options = el("div", "anki-options");
-  options.append(reverseRow, picturesRow, sentencesRow);
+  options.append(greekRow, englishRow, picturesRow, sentencesRow);
   // The library's commonest so many words left out, for someone who knows them (remembered
   // on the device: what's known doesn't change from deck to deck).
   const skip = el("input");
@@ -1031,6 +1033,9 @@ function buildAnkiDialog() {
       : tr("From {first} to {last}; a-b for a range, commas between; empty for all", { first, last: parts.last });
   };
   let asked = 0, shown = null, asking = null;
+  const ready = () => { make.disabled = !shown?.lemmas || !(greek.checked || english.checked); };
+  greek.addEventListener("change", ready);
+  english.addEventListener("change", ready);
   d.update = async () => {
     const ask = ++asked;
     make.disabled = true;
@@ -1066,7 +1071,7 @@ function buildAnkiDialog() {
       // (Homer's nouns and adjectives: their genitives and endings are Attic's, Morpheus's, for now)
       if (p.poetry) preview.append(el("p", "plan-note anki-warning", tr("⚠ Genitives and endings are given in Attic, not as Homer has them: ἡ μῆνις, -εως, where Homer has μήνιος.")));
       preview.append(ol, el("p", "plan-note", tr("Lemmas already in your Acroaterium deck are left as they are: Anki adds only the new ones.")));
-      make.disabled = !p.lemmas;
+      ready();
     } catch (e) {
       if (ask !== asked) return;
       preview.classList.remove("stale");
@@ -1092,7 +1097,7 @@ function buildAnkiDialog() {
     make.disabled = true;
     make.textContent = tr("Making the deck…");
     try {
-      const r = await fetch(`/api/anki?${query({ sentences: sentences.checked ? 1 : 0, reverse: reverse.checked ? 1 : 0, start: made() })}`);
+      const r = await fetch(`/api/anki?${query({ sentences: sentences.checked ? 1 : 0, greek: greek.checked ? 1 : 0, english: english.checked ? 1 : 0, start: made() })}`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const blob = await r.blob();
       const a = el("a");
@@ -1108,7 +1113,7 @@ function buildAnkiDialog() {
       preview.append(el("p", "plan-note", tr("Couldn't make the deck (offline?)")));
     } finally {
       make.textContent = label;
-      make.disabled = false;
+      ready();
     }
   });
   d.append(head, help, form, skipTip);
