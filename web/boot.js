@@ -109,7 +109,7 @@
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
       menologion: "byzmin-0830-400",
-      menologion2: "menologion-0902-400",
+      menologion2: "menologion-0910-400",
     };
     try {
       const f = localStorage.getItem("font");

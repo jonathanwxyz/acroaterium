@@ -47,6 +47,14 @@
   --greek: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
 }
 :where(:root[data-font^="menologion"] :is([lang="en"], [lang="la"])) { font-family: var(--greek); }
+/* A word's card is in Gentium all the same, the default font. (Not the Suda's dialog or the
+   grammar's: they're for reading.) */
+:root[data-font^="menologion"] :is(#card, #suda-card) {
+  --greek: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
+  font-family: var(--greek);
+  font-variant-alternates: normal;
+  font-variant-ligatures: normal;
+}
 :root[data-font="porson"] { --greek: "GFS Porson", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 1.06; }
 :root.dark {
   color-scheme: dark;
