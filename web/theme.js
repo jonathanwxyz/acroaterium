@@ -130,6 +130,7 @@ window.wordPictures = (() => {
           <option value="gentium" selected>Gentium</option>
           <option value="menologion4">Kalamos</option>
           <option value="menologion6">Kalamos Close</option>
+          <option value="menologion7">Kalamos Fine</option>
           <option value="menologion5">Kalamos Upright</option>
           <option value="menologion2">Menologion</option>
           <option value="neohellenic">Neohellenic</option>

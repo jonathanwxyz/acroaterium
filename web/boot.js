@@ -111,9 +111,10 @@
       menologion: "byzmin-0841-400",
       menologion2: "menologion-0921-400",
       menologion3: "basil-0100-400",
-      menologion4: "kalamos-0140-400",
-      menologion5: "kalamos-upright-0140-400",
-      menologion6: "kalamos-close-0140-400",
+      menologion4: "kalamos-0150-400",
+      menologion5: "kalamos-upright-0150-400",
+      menologion6: "kalamos-close-0150-400",
+      menologion7: "kalamos-fine-0150-400",
     };
     try {
       const f = localStorage.getItem("font");
