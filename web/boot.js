@@ -111,13 +111,14 @@
       menologion: "byzmin-0841-400",
       menologion2: "menologion-0921-400",
       menologion3: "basil-0100-400",
+      menologion4: "kalamos-0100-400",
     };
     try {
       const f = localStorage.getItem("font");
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
     const file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    // (ByzMin, Menologion and Basil are one file each: fonts.css.)
+    // (ByzMin, Menologion, Basil and Kalamos are one file each: fonts.css.)
     for (const part of !file ? [] : font.startsWith("menologion") ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
