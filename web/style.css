@@ -43,6 +43,13 @@
   :root[data-font="menologion7"][data-hand-ink="shaded"] { --greek: "Kalamos Fine Ink", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
   :root.dark[data-font="menologion7"][data-hand-ink="shaded"] { font-palette: --ink-dark; }
 }
+/* Kalamos Fine's bars are a pixel thick at the text's size: they're clean only where their upper edge (0.3598 em above
+   the baseline) falls between two rows of pixels, and else are two grey rows. So the text goes up to the next size at which it does,
+   6% at most on an ordinary screen (boot.js: how large a pixel of the screen is); the 0.035px keep the Aa menu's steps apart. */
+@supports (font-size: round(up, 1em, 1px)) {
+  :root[data-font="menologion7"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
+  :root[data-font="menologion7"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
+}
 :root[data-font^="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font^="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
 :root[data-font^="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }

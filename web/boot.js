@@ -90,6 +90,12 @@
     if (localStorage.getItem("letters") === "capitals") document.documentElement.dataset.letters = "capitals";
     if (localStorage.getItem("suda") === "show") document.documentElement.dataset.suda = "show";
   } catch {}
+  // How large one pixel of the screen is, for letters that should sit on whole ones (style.css); again when the zoom or the screen changes.
+  {
+    const measure = () => document.documentElement.style.setProperty("--device-px", `${1 / (window.devicePixelRatio || 1)}px`);
+    measure();
+    addEventListener("resize", measure);
+  }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
     for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handInk", ["shaded"]]]) {
@@ -114,7 +120,7 @@
       menologion4: "kalamos-0150-400",
       menologion5: "kalamos-upright-0150-400",
       menologion6: "kalamos-close-0150-400",
-      menologion7: "kalamos-fine-0170-400",
+      menologion7: "kalamos-fine-0180-400",
     };
     try {
       const f = localStorage.getItem("font");
@@ -122,7 +128,7 @@
     } catch {}
     let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
     // (Kalamos Fine in shaded ink, where the browser can draw it: style.css.)
-    if (font === "menologion7" && document.documentElement.dataset.handInk && window.CSS?.supports?.("font-tech(color-COLRv1)")) file = "kalamos-fine-ink-0171-400";
+    if (font === "menologion7" && document.documentElement.dataset.handInk && window.CSS?.supports?.("font-tech(color-COLRv1)")) file = "kalamos-fine-ink-0180-400";
     // (ByzMin, Menologion, Basil and Kalamos are one file each: fonts.css.)
     for (const part of !file ? [] : font.startsWith("menologion") ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
