@@ -24,7 +24,7 @@
 :root[data-font="decker"] { --greek: "GFS Decker", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.98; }  /* (uncial: its small letters are small capitals; Greek only) */
 :root[data-font="system"] { --greek: system-ui, "Metrical", "Noto Sans", Roboto, sans-serif; --font-scale: 0.82; }  /* (the device's own sans-serif, the interface's: nothing to download) */
 /* (A Byzantine minuscule in four drawings, ByzMin (its value still "menologion", from when it was
-   Menologion 1), Menologion ("menologion2"), Basil ("menologion3") and Kalamos ("menologion4"), whose optional features the Aa menu's rows for it turn on, by the
+   Menologion 1), Menologion ("menologion2"), Basil ("menologion3") and Kalamos ("menologion4"; upright, "menologion5"), whose optional features the Aa menu's rows for it turn on, by the
    names fonts.css gives them: "usual" and "apart" name none.) */
 :root[data-font^="menologion"] {
   --greek: "ByzMin", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
@@ -35,6 +35,7 @@
 :root[data-font="menologion2"] { --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root[data-font="menologion3"] { --greek: "Basil", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root[data-font="menologion4"] { --greek: "Kalamos", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+:root[data-font="menologion5"] { --greek: "Kalamos Upright", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root[data-font^="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font^="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
 :root[data-font^="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
@@ -392,6 +393,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .font-select[data-font="menologion2"], .font-select option[value="menologion2"] { font-family: "Menologion", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="menologion3"], .font-select option[value="menologion3"] { font-family: "Basil", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="menologion4"], .font-select option[value="menologion4"] { font-family: "Kalamos", "Gentium Book Plus", serif; font-size: 17px; }
+.font-select[data-font="menologion5"], .font-select option[value="menologion5"] { font-family: "Kalamos Upright", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="porson"], .font-select option[value="porson"] { font-family: "GFS Porson", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="alegreya"], .font-select option[value="alegreya"] { font-family: "Alegreya", serif; font-size: 16.5px; }
 .font-select[data-font="complutum"], .font-select option[value="complutum"] { font-family: "GFS Complutum", "Gentium Book Plus", serif; font-size: 16px; }
