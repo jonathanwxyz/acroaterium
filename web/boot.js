@@ -122,7 +122,7 @@
     } catch {}
     let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
     // (Kalamos Fine in shaded ink, where the browser can draw it: style.css.)
-    if (font === "menologion7" && document.documentElement.dataset.handInk && window.CSS?.supports?.("font-tech(color-COLRv1)")) file = "kalamos-fine-ink-0170-400";
+    if (font === "menologion7" && document.documentElement.dataset.handInk && window.CSS?.supports?.("font-tech(color-COLRv1)")) file = "kalamos-fine-ink-0171-400";
     // (ByzMin, Menologion, Basil and Kalamos are one file each: fonts.css.)
     for (const part of !file ? [] : font.startsWith("menologion") ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
