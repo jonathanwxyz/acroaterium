@@ -11,7 +11,9 @@ let libraryData = null;
 // stays as it is); not the interface's own words.
 const NAMES = ".library h1, .work-title, .work-author, .member-row, .book-list a, .book-list-name, .chapters a, "
   + ".mark-label, .mark-snippet, .plan-reading";
-keepCarved(document.querySelector("main"), (n) => n.parentElement.closest(NAMES), carveGreek);
+// In a Byzantine minuscule the titles are in capitals: the page's, the texts' and their books'.
+const TITLES = ".library h1, .work-title, .member-row, .book-list a, .book-list-name, .chapters a, .mark-label";
+keepCarved(document.querySelector("main"), (n) => n.parentElement.closest(NAMES), carveGreek, TITLES);
 
 // The page's name, Ἀκροατήριον: its meaning in its tooltip, and in a passing message when
 // it's tapped (a phone has nothing to hover with).

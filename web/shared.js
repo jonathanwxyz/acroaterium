@@ -12,14 +12,27 @@ const carve = (s) => s.normalize("NFD").replace(/\u0345/g, "ι").replace(/[^\p{L
 // is: "Ῥαψῳδία Α (1)" -> "ΡΑΨΩΙΔΙΑΑ (1)" (the library's names).
 const carveGreek = (s) => s.replace(/[\p{Script=Greek}][\p{Script=Greek}\p{M}\s’'᾽·.,;:!]*[\p{Script=Greek}\p{M}]|\p{Script=Greek}/gu, carve);
 const carving = () => document.documentElement.dataset.letters === "capitals";
-function carveIn(root, accept, how) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (accept(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
-  });
+// In a Byzantine minuscule a title is in capitals, as its scribes wrote one: without accents
+// or breathings, an iota subscript written beside (ΡΑΨΩΙΔΙΑ), its spaces and stops kept. A letter at a
+// time, whatever's next to it (printedAt counts on it).
+const byHand = () => !!document.documentElement.dataset.font?.startsWith("menologion");
+const inCapitals = (s) => s.replace(/[\p{Script=Greek}\u0300\u0301\u0313\u0314\u0342\u0345]/gu,
+  (c) => c.normalize("NFD").replace(/\u0345/g, "ι").replace(/[\u0300\u0301\u0313\u0314\u0342]/g, "").normalize("NFC").toUpperCase());
+const titled = (s) => (byHand() ? inCapitals(s) : s);
+// Where in a title's text as printed a place in what's shown is.
+function printedAt(node, i) {
+  const was = printed.get(node);
+  let at = 0;
+  for (let shown = 0; at < was.length && shown < i; at++) shown += inCapitals(was[at]).length;
+  return at;
+}
+function carveIn(root, how) {  // (how: a text node -> what turns it, or null)
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (printed.has(n)) continue;
+    const turn = printed.has(n) ? null : how(n);
+    if (!turn) continue;
     printed.set(n, whole(n.nodeValue));
-    n.nodeValue = how(n.nodeValue);
+    n.nodeValue = turn(n.nodeValue);
   }
 }
 function uncarveIn(root) {
@@ -31,19 +44,28 @@ function uncarveIn(root) {
   }
 }
 // The text nodes under root that accept() takes, turned (how: carve or carveGreek) while
-// the Script is majuscule: now, as it's chosen, and as more is drawn.
-function keepCarved(root, accept, how) {
+// the Script is majuscule, and those in `titles` (a selector) in capitals while the font is a
+// Byzantine minuscule: now, as either is chosen, and as more is drawn.
+function keepCarved(root, accept, how, titles = null) {
+  const turn = (n) => (carving() && accept(n) ? how : titles && byHand() && n.parentElement.closest(titles) ? inCapitals : null);
+  const turning = () => carving() || (titles && byHand());
   new MutationObserver((changes) => {
-    if (!carving()) return;
+    if (!turning()) return;
     for (const c of changes) {
       for (const n of c.addedNodes) {
-        if (n.nodeType === 1) carveIn(n, accept, how);
-        else if (n.nodeType === 3 && n.parentNode) carveIn(n.parentNode, accept, how);
+        if (n.nodeType === 1) carveIn(n, turn);
+        else if (n.nodeType === 3 && n.parentNode) carveIn(n.parentNode, turn);
       }
     }
   }).observe(root, { childList: true, subtree: true });
-  document.addEventListener("letterschange", () => (carving() ? carveIn(root, accept, how) : uncarveIn(root)));
-  if (carving()) carveIn(root, accept, how);
+  let was = "false false";
+  const again = () => {
+    if (was === (was = `${carving()} ${byHand()}`)) return;
+    uncarveIn(root);
+    if (turning()) carveIn(root, turn);
+  };
+  for (const setting of ["letterschange", "sizechange"]) document.addEventListener(setting, again);  // (sizechange: the font, too)
+  again();
 }
 // In Menologion's scriptio continua the lines are filled, as a scribe's are: a word goes on
 // in the next line from any syllable, without a hyphen. A soft hyphen (style.css: drawn as

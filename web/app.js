@@ -84,8 +84,11 @@ const audio = window.nativeApp?.audio() ?? document.getElementById("audio");  //
 const list = document.getElementById("verses");
 
 // Majuscule in scriptio continua (the Aa menu's Script: shared.js): the verses' text, the
-// verse numbers, section marks and speakers aside.
-keepCarved(list, (n) => n.parentElement.closest(".text") && !n.parentElement.closest(".num, .ref-mark, .speaker"), carve);
+// verse numbers, section marks and speakers aside. In a Byzantine minuscule the titles are in
+// capitals: those read before the text, a part's name, and the menus' (the top bar's: fitTopbar).
+keepCarved(list, (n) => n.parentElement.closest(".text") && !n.parentElement.closest(".num, .ref-mark, .speaker"), carve,
+           ".verse.title .text, .para-heading, .part-name");
+for (const id of ["title-menu", "book-menu"]) keepCarved(document.getElementById(id), () => false, carve, "a");
 // In Menologion's (shared.js), prose fills its lines, and Doukas's paraphrase; so do the
 // Greek σχόλια (below).
 keepFilled(list, (e) => !!e.closest(".para-body") || (!carving() && list.classList.contains("prose") && !!e.closest(".text")));
@@ -3214,7 +3217,15 @@ function lookupAt(x, y, zone) {
   span.dataset.lookup = word;
   const place = paraPlace(node, a, b);
   if (place) span.dataset.paraword = place;
+  const was = printed.get(node);  // (a part's name, shown in capitals: looked up as printed)
+  const [from, to] = was == null ? [] : [printedAt(node, a), printedAt(node, b)];
   range.surroundContents(span);
+  if (was != null) {
+    span.dataset.lookup = was.slice(from, to);
+    printed.set(node, was.slice(0, from));
+    printed.set(span.firstChild, was.slice(from, to));
+    if (span.nextSibling) printed.set(span.nextSibling, was.slice(to));
+  }
   return span;
 }
 // The place of a paraphrase's word (its text node's a to b), "book/paraphrase/line/word" (word:
@@ -3255,8 +3266,10 @@ document.addEventListener("pointermove", (e) => {
 function unwrapLookup(w) {
   if (!w?.classList.contains("lw") || !w.parentNode) return;
   const parent = w.parentNode;
+  const was = printed.has(w.firstChild) ? shownText(parent) : null;  // (a part's name, one text again)
   w.replaceWith(...w.childNodes);
   parent.normalize();
+  if (was != null) printed.set(parent.firstChild, was);
 }
 document.addEventListener("click", (e) => {
   const lw = e.target.closest?.(".lw");
@@ -3580,8 +3593,8 @@ function fitTopbar() {
   const title = document.getElementById("eyebrow"), book = document.getElementById("book-label");
   const tf = topbarForms.eyebrow, bf = topbarForms["book-label"];
   const show = (t, b) => {
-    title.querySelector(".long").textContent = tf[t];
-    book.querySelector(".long").textContent = bf[b];
+    title.querySelector(".long").textContent = titled(tf[t]);
+    book.querySelector(".long").textContent = titled(bf[b]);
   };
   const over = (el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth + 0.5;
   const pairs = [];
