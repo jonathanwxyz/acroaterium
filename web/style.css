@@ -23,47 +23,40 @@
 :root[data-font="complutum"] { --greek: "GFS Complutum", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.89; }  /* (Greek only) */
 :root[data-font="decker"] { --greek: "GFS Decker", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --font-scale: 0.98; }  /* (uncial: its small letters are small capitals; Greek only) */
 :root[data-font="system"] { --greek: system-ui, "Metrical", "Noto Sans", Roboto, sans-serif; --font-scale: 0.82; }  /* (the device's own sans-serif, the interface's: nothing to download) */
-/* (A Byzantine minuscule in four drawings, ByzMin (its value still "menologion", from when it was
-   Menologion 1), Menologion ("menologion2"), Basil ("menologion3") and Kalamos ("menologion4"; upright, "menologion5"; close, "menologion6"; fine, "menologion7"), whose optional features the Aa menu's rows for it turn on, by the
+/* (A Byzantine minuscule, whose optional features the Aa menu's rows for it turn on, by the
    names fonts.css gives them: "usual" and "apart" name none.) */
-:root[data-font^="menologion"] {
-  --greek: "ByzMin", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
+:root[data-font="menologion"] {
+  --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
   --font-scale: 0.91;
   --hand-forms: usual;
   --hand-spaces: apart;
 }
-:root[data-font="menologion2"] { --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
-:root[data-font="menologion3"] { --greek: "Basil", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
-:root[data-font="menologion4"] { --greek: "Kalamos", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
-:root[data-font="menologion5"] { --greek: "Kalamos Upright", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
-:root[data-font="menologion6"] { --greek: "Kalamos Close", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
-:root[data-font="menologion7"] { --greek: "Kalamos Fine", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 /* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
-:root[data-font="menologion7"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
-/* Kalamos Fine's bars are a pixel thick at the text's size: they're clean only where their upper edge (0.3598 em above
+:root[data-font="menologion"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
+/* Its bars are a pixel thick at the text's size: they're clean only where their upper edge (0.3598 em above
    the baseline) falls between two rows of pixels, and else are two grey rows. So the text goes up to the next size at which it does,
    6% at most on an ordinary screen (boot.js: how large a pixel of the screen is); the 0.035px keep the Aa menu's steps apart. */
 @supports (font-size: round(up, 1em, 1px)) {
-  :root[data-font="menologion7"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
-  :root[data-font="menologion7"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
+  :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
+  :root[data-font="menologion"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
 }
-:root[data-font^="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
-:root[data-font^="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
-:root[data-font^="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
+:root[data-font="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
+:root[data-font="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
+:root[data-font="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
 /* (Scriptio continua, unless turned off, as in the manuscript: the text's, Doukas's paraphrase's
    and the Greek σχόλια's.) */
-:root[data-font^="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #scholia-verse, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { --hand-spaces: continua; }
-:root[data-font^="menologion"], :root[data-font^="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) {
+:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #scholia-verse, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { --hand-spaces: continua; }
+:root[data-font="menologion"], :root[data-font="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) {
   font-variant-alternates: styleset(var(--hand-forms), var(--hand-spaces));
 }
 /* The English and Latin are Gentium's whole, stops and spaces too. */
-:where(:root[data-font^="menologion"]) :where(:lang(en), :lang(la)) {
+:where(:root[data-font="menologion"]) :where(:lang(en), :lang(la)) {
   --greek: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
 }
-:where(:root[data-font^="menologion"] :is([lang="en"], [lang="la"])) { font-family: var(--greek); }
+:where(:root[data-font="menologion"] :is([lang="en"], [lang="la"])) { font-family: var(--greek); }
 /* A word's card is in Gentium all the same, the default font. (Not the Suda's dialog or the
    grammar's: they're for reading.) */
-:root[data-font^="menologion"] :is(#card, #suda-card) {
+:root[data-font="menologion"] :is(#card, #suda-card) {
   --greek: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
   font-family: var(--greek);
   font-variant-alternates: normal;
@@ -400,13 +393,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .font-select[data-font="garamond"], .font-select option[value="garamond"] { font-family: "EB Garamond", serif; font-size: 17px; }
 .font-select[data-font="didot"], .font-select option[value="didot"] { font-family: "GFS Didot", serif; font-size: 15.5px; }
 .font-select[data-font="neohellenic"], .font-select option[value="neohellenic"] { font-family: "GFS Neohellenic", serif; font-size: 17px; }
-.font-select[data-font="menologion"], .font-select option[value="menologion"] { font-family: "ByzMin", "Gentium Book Plus", serif; font-size: 17px; }
-.font-select[data-font="menologion2"], .font-select option[value="menologion2"] { font-family: "Menologion", "Gentium Book Plus", serif; font-size: 17px; }
-.font-select[data-font="menologion3"], .font-select option[value="menologion3"] { font-family: "Basil", "Gentium Book Plus", serif; font-size: 17px; }
-.font-select[data-font="menologion4"], .font-select option[value="menologion4"] { font-family: "Kalamos", "Gentium Book Plus", serif; font-size: 17px; }
-.font-select[data-font="menologion5"], .font-select option[value="menologion5"] { font-family: "Kalamos Upright", "Gentium Book Plus", serif; font-size: 17px; }
-.font-select[data-font="menologion6"], .font-select option[value="menologion6"] { font-family: "Kalamos Close", "Gentium Book Plus", serif; font-size: 17px; }
-.font-select[data-font="menologion7"], .font-select option[value="menologion7"] { font-family: "Kalamos Fine", "Gentium Book Plus", serif; font-size: 17px; }
+.font-select[data-font="menologion"], .font-select option[value="menologion"] { font-family: "Menologion", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="porson"], .font-select option[value="porson"] { font-family: "GFS Porson", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="alegreya"], .font-select option[value="alegreya"] { font-family: "Alegreya", serif; font-size: 16.5px; }
 .font-select[data-font="complutum"], .font-select option[value="complutum"] { font-family: "GFS Complutum", "Gentium Book Plus", serif; font-size: 16px; }
@@ -419,15 +406,15 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .letters-choice[data-letters="capitals"] { letter-spacing: 0.04em; }
 /* Majuscule in scriptio continua (the Aa menu's Script): the text one unbroken run, so a
    line may break anywhere in it, as in an inscription. */
-:root[data-letters="capitals"]:not([data-font^="menologion"]) #verses .text { word-break: break-all; }
+:root[data-letters="capitals"]:not([data-font="menologion"]) #verses .text { word-break: break-all; }
 .lang-choice:not([data-lang="en"]) { font-family: var(--greek); font-size: 15.5px; }
 .lang-choice[data-lang="en"] { font-size: 14px; }  /* (each language's name in its own script) */
 .pictures-choice, .stream-choice, .suda-choice, .hand-choice { font-size: 14px; }
-/* The Byzantine minuscules' own rows: only while one is the font; and then no Script (shared.js:
+/* The Byzantine minuscule's own rows: only while it is the font; and then no Script (shared.js:
    it's in small letters). */
-:root[data-font^="menologion"] #size-menu .letters-row { display: none; }
-:root:not([data-font^="menologion"]) #size-menu .hand-row { display: none; }
-:root:not([data-font="menologion7"]) #size-menu .colour-row, :root.dark #size-menu .colour-row { display: none; }
+:root[data-font="menologion"] #size-menu .letters-row { display: none; }
+:root:not([data-font="menologion"]) #size-menu .hand-row { display: none; }
+:root.dark #size-menu .colour-row { display: none; }
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
@@ -511,7 +498,7 @@ body.hide-paraphrase #paraphrase-credit { display: none; }
 /* (In italics, as he prints it; upright in the fonts that have none, rather than slanted
    by the browser.) */
 .para-argument .para-body { font-style: italic; }
-:root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"], [data-font^="menologion"]) .para-argument .para-body { font-style: normal; }
+:root:is([data-font="porson"], [data-font="complutum"], [data-font="decker"], [data-font="menologion"]) .para-argument .para-body { font-style: normal; }
 body.hide-passages .para-argument { display: none; }
 /* (Always drawn: one item at the top. Left to content-visibility: auto, Safari loses it as
    the iPad turns and the paragraphs go beside the lines, until it's scrolled off and back.) */
@@ -1440,9 +1427,9 @@ body.no-audio .verse { cursor: auto; }
 /* In Menologion's scriptio continua the lines are filled, as in the manuscript: words go on in
    the next line without a hyphen (shared.js: breakable), and what's left over goes between them.
    (Not verse's: a line each, as its manuscripts have it.) */
-:root[data-font^="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { text-align: justify; -webkit-hyphenate-character: ""; hyphenate-character: ""; }
+:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { text-align: justify; -webkit-hyphenate-character: ""; hyphenate-character: ""; }
 /* (A gap after the words a note is on.) */
-:root[data-font^="menologion"]:not([data-hand-continua="off"]) #scholia-body .sch-src[lang="grc"] .sch > .lemma:first-child { margin-right: 0.3em; }
+:root[data-font="menologion"]:not([data-hand-continua="off"]) #scholia-body .sch-src[lang="grc"] .sch > .lemma:first-child { margin-right: 0.3em; }
 /* (Its margin goes to the sentence on that line: app.js, proseMarginClick.) */
 #verses.prose .prose-para:has(.sent) { cursor: pointer; }
 #verses.prose .prose-para:has(.sent) .text { cursor: auto; }

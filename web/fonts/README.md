@@ -15,10 +15,7 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| ByzMin (version 0.841) | `byzmin-0841-400` | [OFL-byzmin.txt](OFL-byzmin.txt) |
-| Menologion (version 0.921) | `menologion-0921-400` | [OFL-menologion.txt](OFL-menologion.txt) |
-| Basil (version 0.100) | `basil-0100-400` | [OFL-basil.txt](OFL-basil.txt) |
-| Kalamos, Kalamos Close, Kalamos Fine and Kalamos Upright (version 0.150; Fine, 0.180) | `kalamos-0150-400`, `kalamos-close-0150-400`, `kalamos-fine-0180-400`, `kalamos-upright-0150-400` | [OFL-kalamos.txt](OFL-kalamos.txt) |
+| Menologion (version 0.180) | `menologion-0180-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -32,15 +29,12 @@ service worker and the app keep them for good): a corrected one gets a new name.
 GFS Complutum draws ) ] > to the left of their place: its files leave out the brackets and
 < >, for Gentium's.
 
-ByzMin, Menologion, Basil and Kalamos are four drawings of a Byzantine minuscule after the hand of Vat. gr. 1613,
-from one project (`byz_min`, `fonts/*.woff2`, unchanged): ByzMin (that project's branch `main`) is
-plainer, Menologion (branch `hand`) closer to the manuscript, Basil (branch `basil`, a working name)
-has ByzMin's smooth strokes in Menologion's forms and widths, Kalamos (branch `kalamos`, a working
-name too) is Basil as a blunt reed writes it, Kalamos Close the same set closer, Kalamos Fine that with a thinner pen, and Kalamos Upright closer set and without the slant. At first the first two were Menologion 1
-and 2, and their values in the settings are still `menologion` and `menologion2`; Basil's is
-`menologion3` and Kalamos's `menologion4` (upright, `menologion5`; close, `menologion6`; fine, `menologion7`), so that what the site does for the others it does for these. Each is one file, not
-split by script: its letters join, and wouldn't across two files. The version is in the file's name:
-a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
+Menologion is a Byzantine minuscule after the hand of Vat. gr. 1613, from a project of its own
+(`byz_min`, branch `kalamos`), where its name is Kalamos Fine: `src/release.py` there writes the file
+with this name in it. Up to December 2026 there were other drawings of the hand here, ByzMin and an
+earlier Menologion, whose values in the settings (`menologion`, `menologion2`) now both mean this one
+(`../boot.js`). It is one file, not split by script: its letters join, and wouldn't across two files.
+The version is in the file's name: a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
 
 `metrical-400.woff2` is this site's own: one sign, ⏑ (U+23D1, a short syllable), which none of
 the fonts has, drawn as wide as Gentium's en dash (the long one) and level with it.

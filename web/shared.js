@@ -13,7 +13,7 @@ const carve = (s) => s.normalize("NFD").replace(/\u0345/g, "ι").replace(/[^\p{L
 const carveGreek = (s) => s.replace(/[\p{Script=Greek}][\p{Script=Greek}\p{M}\s’'᾽·.,;:!]*[\p{Script=Greek}\p{M}]|\p{Script=Greek}/gu, carve);
 // (Not in a Byzantine minuscule, which is for its small letters: the menu leaves the Script out
 // then, and what was chosen for the other fonts waits.)
-const byHand = () => !!document.documentElement.dataset.font?.startsWith("menologion");
+const byHand = () => document.documentElement.dataset.font === "menologion";
 const carving = () => document.documentElement.dataset.letters === "capitals" && !byHand();
 // In a Byzantine minuscule a title is in capitals, as its scribes wrote one: without accents
 // or breathings, an iota subscript written beside (ΡΑΨΩΙΔΙΑ), its spaces and stops kept. A letter at a
@@ -97,7 +97,7 @@ const whole = (s) => s.replaceAll(SOFT, "");
 const breakable = (s) => whole(s).replace(/(?:(?=\p{L})\p{Script=Greek}\p{M}*){4,}/gu, syllables);
 const filling = () => {
   const { font, handContinua } = document.documentElement.dataset;
-  return !!font?.startsWith("menologion") && handContinua !== "off";
+  return font === "menologion" && handContinua !== "off";
 };
 // The text under root, of the elements fills() takes, so marked while that's the setting:
 // now, as it changes, and as more is drawn (a word cut out of its text, to be looked up, too).

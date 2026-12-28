@@ -2963,10 +2963,10 @@ list.addEventListener("pointerdown", (e) => {
   if (w) fetchWord(w).catch(() => {});
 });
 
-// (With ByzMin or Menologion the card is in Gentium, style.css: fetched once the page is up, so
+// (With Menologion the card is in Gentium, style.css: fetched once the page is up, so
 // the first card doesn't change font as it opens, and has it offline.)
 addEventListener("load", () => {
-  if (document.documentElement.dataset.font?.startsWith("menologion")) document.fonts.load('1em "Gentium Book Plus"', "αἀ").catch(() => {});
+  if (document.documentElement.dataset.font === "menologion") document.fonts.load('1em "Gentium Book Plus"', "αἀ").catch(() => {});
 });
 
 async function openCard(w) {

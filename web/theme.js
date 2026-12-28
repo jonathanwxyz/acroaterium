@@ -121,18 +121,12 @@ window.wordPictures = (() => {
         <span class="size-name">Font</span>
         <select class="font-select" aria-label="Font">
           <option value="alegreya">Alegreya</option>
-          <option value="menologion3">Basil</option>
-          <option value="menologion">ByzMin</option>
           <option value="complutum">Complutum</option>
           <option value="decker">Decker</option>
           <option value="didot">Didot</option>
           <option value="garamond">Garamond</option>
           <option value="gentium" selected>Gentium</option>
-          <option value="menologion4">Kalamos</option>
-          <option value="menologion6">Kalamos Close</option>
-          <option value="menologion7">Kalamos Fine</option>
-          <option value="menologion5">Kalamos Upright</option>
-          <option value="menologion2">Menologion</option>
+          <option value="menologion">Menologion</option>
           <option value="neohellenic">Neohellenic</option>
           <option value="porson">Porson</option>
           <option value="system">System</option>
@@ -248,7 +242,7 @@ window.wordPictures = (() => {
     }
   }
   // The font for the Greek: Gentium Book Plus (the default), EB Garamond, GFS Didot,
-  // GFS Neohellenic, GFS Porson, GFS Decker, GFS Complutum, Alegreya, ByzMin, Menologion, Basil, Kalamos or the
+  // GFS Neohellenic, GFS Porson, GFS Decker, GFS Complutum, Alegreya, Menologion or the
   // device's own (sans-serif), from a list.
   const fontSelect = sizeMenu.querySelector(".font-select");
   function showFont() {
@@ -272,8 +266,8 @@ window.wordPictures = (() => {
     const letters = document.documentElement.dataset.letters ?? "book";
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
-  // ByzMin's, Menologion's, Basil's and Kalamos's own rows (a Byzantine minuscule): its ligatures, majuscule forms, word
-  // spaces and (Kalamos Fine) ink's colour. The usual is "", and not kept (boot.js, style.css).
+  // Menologion's own rows (a Byzantine minuscule): its ligatures, majuscule forms, word
+  // spaces and ink's colour. The usual is "", and not kept (boot.js, style.css).
   function showHand() {
     for (const b of sizeMenu.querySelectorAll(".hand-choice")) {
       b.setAttribute("aria-pressed", String((document.documentElement.dataset[b.dataset.key] ?? "") === b.dataset.value));
