@@ -15,7 +15,7 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| ByzMin (version 0.820) | `byzmin-0820-400` | [OFL-byzmin.txt](OFL-byzmin.txt) |
+| ByzMin (version 0.830) | `byzmin-0830-400` | [OFL-byzmin.txt](OFL-byzmin.txt) |
 | Menologion (version 0.902) | `menologion-0902-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google

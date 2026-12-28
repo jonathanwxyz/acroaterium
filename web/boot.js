@@ -108,7 +108,7 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "byzmin-0820-400",
+      menologion: "byzmin-0830-400",
       menologion2: "menologion-0902-400",
     };
     try {
