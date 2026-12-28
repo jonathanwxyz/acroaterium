@@ -410,12 +410,13 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .letters-choice[data-letters="capitals"] { letter-spacing: 0.04em; }
 /* Majuscule in scriptio continua (the Aa menu's Script): the text one unbroken run, so a
    line may break anywhere in it, as in an inscription. */
-:root[data-letters="capitals"] #verses .text { word-break: break-all; }
+:root[data-letters="capitals"]:not([data-font^="menologion"]) #verses .text { word-break: break-all; }
 .lang-choice:not([data-lang="en"]) { font-family: var(--greek); font-size: 15.5px; }
 .lang-choice[data-lang="en"] { font-size: 14px; }  /* (each language's name in its own script) */
 .pictures-choice, .stream-choice, .suda-choice, .hand-choice { font-size: 14px; }
-/* Menologion's own rows: only while it's the font. (With the majuscule too, in scriptio continua
-   already: the paraphrases and σχόλια stay minuscule, so they still count.) */
+/* The Byzantine minuscules' own rows: only while one is the font; and then no Script (shared.js:
+   it's in small letters). */
+:root[data-font^="menologion"] #size-menu .letters-row { display: none; }
 :root:not([data-font^="menologion"]) #size-menu .hand-row { display: none; }
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }

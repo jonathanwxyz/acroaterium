@@ -11,11 +11,13 @@ const carve = (s) => s.normalize("NFD").replace(/\u0345/g, "ι").replace(/[^\p{L
 // Its Greek only, a run of Greek words at a time, leaving the rest (a book's number) as it
 // is: "Ῥαψῳδία Α (1)" -> "ΡΑΨΩΙΔΙΑΑ (1)" (the library's names).
 const carveGreek = (s) => s.replace(/[\p{Script=Greek}][\p{Script=Greek}\p{M}\s’'᾽·.,;:!]*[\p{Script=Greek}\p{M}]|\p{Script=Greek}/gu, carve);
-const carving = () => document.documentElement.dataset.letters === "capitals";
+// (Not in a Byzantine minuscule, which is for its small letters: the menu leaves the Script out
+// then, and what was chosen for the other fonts waits.)
+const byHand = () => !!document.documentElement.dataset.font?.startsWith("menologion");
+const carving = () => document.documentElement.dataset.letters === "capitals" && !byHand();
 // In a Byzantine minuscule a title is in capitals, as its scribes wrote one: without accents
 // or breathings, an iota subscript written beside (ΡΑΨΩΙΔΙΑ), its spaces and stops kept. A letter at a
 // time, whatever's next to it (printedAt counts on it).
-const byHand = () => !!document.documentElement.dataset.font?.startsWith("menologion");
 const inCapitals = (s) => s.replace(/[\p{Script=Greek}\u0300\u0301\u0313\u0314\u0342\u0345]/gu,
   (c) => c.normalize("NFD").replace(/\u0345/g, "ι").replace(/[\u0300\u0301\u0313\u0314\u0342]/g, "").normalize("NFC").toUpperCase());
 const titled = (s) => (byHand() ? inCapitals(s) : s);
