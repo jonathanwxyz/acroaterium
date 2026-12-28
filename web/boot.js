@@ -108,7 +108,7 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "menologion-0818-400",
+      menologion: "byzmin-0820-400",
       menologion2: "menologion-0902-400",
     };
     try {
@@ -116,7 +116,7 @@
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
     const file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    // (Menologion is one file, either of them: fonts.css.)
+    // (ByzMin and Menologion are one file each: fonts.css.)
     for (const part of !file ? [] : font.startsWith("menologion") ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",

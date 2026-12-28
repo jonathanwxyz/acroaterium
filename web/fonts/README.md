@@ -15,8 +15,8 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| Menologion 1 (version 0.818) | `menologion-0818-400` | [OFL-menologion.txt](OFL-menologion.txt) |
-| Menologion 2 (version 0.902) | `menologion-0902-400` | [OFL-menologion.txt](OFL-menologion.txt) |
+| ByzMin (version 0.820) | `byzmin-0820-400` | [OFL-byzmin.txt](OFL-byzmin.txt) |
+| Menologion (version 0.902) | `menologion-0902-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -30,11 +30,12 @@ service worker and the app keep them for good): a corrected one gets a new name.
 GFS Complutum draws ) ] > to the left of their place: its files leave out the brackets and
 < >, for Gentium's.
 
-Menologion is a Byzantine minuscule after the hand of Vat. gr. 1613, from its own project
-(`byz_min`, `fonts/Menologion-Regular.woff2`, unchanged), in two drawings: 1 (that project's
-branch `main`) is plainer, 2 (branch `hand`) closer to the manuscript. Each is one
-file, not split by script: its letters join, and wouldn't across two files. The version is in
-the file's name: a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
+ByzMin and Menologion are two drawings of a Byzantine minuscule after the hand of Vat. gr. 1613,
+from one project (`byz_min`, `fonts/*.woff2`, unchanged): ByzMin (that project's branch `main`) is
+plainer, Menologion (branch `hand`) closer to the manuscript. At first they were Menologion 1 and 2,
+and their values in the settings are still `menologion` and `menologion2`. Each is one file, not
+split by script: its letters join, and wouldn't across two files. The version is in the file's name:
+a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
 
 `metrical-400.woff2` is this site's own: one sign, ⏑ (U+23D1, a short syllable), which none of
 the fonts has, drawn as wide as Gentium's en dash (the long one) and level with it.
