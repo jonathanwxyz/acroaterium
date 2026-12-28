@@ -113,6 +113,7 @@
       menologion3: "basil-0100-400",
       menologion4: "kalamos-0130-400",
       menologion5: "kalamos-upright-0130-400",
+      menologion6: "kalamos-close-0130-400",
     };
     try {
       const f = localStorage.getItem("font");
