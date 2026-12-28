@@ -167,13 +167,6 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">On</button>
         </span>
       </div>
-      <div class="font-row hand-row ink-row" role="group" aria-label="Ink" title="Shaded: darker where the pen dwells, paler where it skims">
-        <span class="size-name">Ink</span>
-        <span class="font-choices">
-          <button class="hand-choice" data-key="handInk" data-value="" aria-pressed="false">Even</button>
-          <button class="hand-choice" data-key="handInk" data-value="shaded" aria-pressed="false">Shaded</button>
-        </span>
-      </div>
       <div class="font-row hand-row colour-row" role="group" aria-label="Ink colour" title="Brown, as in the manuscript (in the light theme)">
         <span class="size-name">Ink colour</span>
         <span class="font-choices">
@@ -280,8 +273,7 @@ window.wordPictures = (() => {
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
   // ByzMin's, Menologion's, Basil's and Kalamos's own rows (a Byzantine minuscule): its ligatures, majuscule forms, word
-  // spaces and (Kalamos Fine) ink and its colour. The usual is "", and not kept (boot.js, style.css).
-  sizeMenu.querySelector(".ink-row").classList.toggle("can-ink", !!window.CSS?.supports?.("font-tech(color-COLRv1)"));
+  // spaces and (Kalamos Fine) ink's colour. The usual is "", and not kept (boot.js, style.css).
   function showHand() {
     for (const b of sizeMenu.querySelectorAll(".hand-choice")) {
       b.setAttribute("aria-pressed", String((document.documentElement.dataset[b.dataset.key] ?? "") === b.dataset.value));
@@ -368,16 +360,11 @@ window.wordPictures = (() => {
     const handBtn = e.target.closest(".hand-choice");
     if (handBtn) {
       const { key, value } = handBtn.dataset;
-      const choose = () => {
-        if (value) document.documentElement.dataset[key] = value;
-        else delete document.documentElement.dataset[key];
-        try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
-        showHand();
-        document.dispatchEvent(new Event("sizechange"));
-      };
-      // (Shaded ink is a font of its own: chosen once it's here, so that Gentium isn't seen meanwhile.)
-      if (value === "shaded" && document.fonts) document.fonts.load('1em "Kalamos Fine Ink"', "α").then(choose, choose);
-      else choose();
+      if (value) document.documentElement.dataset[key] = value;
+      else delete document.documentElement.dataset[key];
+      try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
+      showHand();
+      document.dispatchEvent(new Event("sizechange"));
       return;
     }
     const streamBtn = e.target.closest(".stream-choice");

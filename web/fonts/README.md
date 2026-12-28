@@ -18,7 +18,7 @@ declares them, and a browser downloads only the parts a page uses.
 | ByzMin (version 0.841) | `byzmin-0841-400` | [OFL-byzmin.txt](OFL-byzmin.txt) |
 | Menologion (version 0.921) | `menologion-0921-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 | Basil (version 0.100) | `basil-0100-400` | [OFL-basil.txt](OFL-basil.txt) |
-| Kalamos, Kalamos Close, Kalamos Fine and Kalamos Upright (version 0.150; Fine, 0.180) | `kalamos-0150-400`, `kalamos-close-0150-400`, `kalamos-fine-0180-400`, `kalamos-fine-ink-0181-400`, `kalamos-upright-0150-400` | [OFL-kalamos.txt](OFL-kalamos.txt) |
+| Kalamos, Kalamos Close, Kalamos Fine and Kalamos Upright (version 0.150; Fine, 0.180) | `kalamos-0150-400`, `kalamos-close-0150-400`, `kalamos-fine-0180-400`, `kalamos-upright-0150-400` | [OFL-kalamos.txt](OFL-kalamos.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -36,9 +36,7 @@ ByzMin, Menologion, Basil and Kalamos are four drawings of a Byzantine minuscule
 from one project (`byz_min`, `fonts/*.woff2`, unchanged): ByzMin (that project's branch `main`) is
 plainer, Menologion (branch `hand`) closer to the manuscript, Basil (branch `basil`, a working name)
 has ByzMin's smooth strokes in Menologion's forms and widths, Kalamos (branch `kalamos`, a working
-name too) is Basil as a blunt reed writes it, Kalamos Close the same set closer, Kalamos Fine that with a thinner pen, and Kalamos Upright closer set and without the slant.
-Kalamos Fine Ink is Kalamos Fine with tones in its ink (a colour font, COLR version 1, in the colour of the text; `src/colour.py`), for the
-Aa menu's Ink: Shaded, where the browser can draw it. At first the first two were Menologion 1
+name too) is Basil as a blunt reed writes it, Kalamos Close the same set closer, Kalamos Fine that with a thinner pen, and Kalamos Upright closer set and without the slant. At first the first two were Menologion 1
 and 2, and their values in the settings are still `menologion` and `menologion2`; Basil's is
 `menologion3` and Kalamos's `menologion4` (upright, `menologion5`; close, `menologion6`; fine, `menologion7`), so that what the site does for the others it does for these. Each is one file, not
 split by script: its letters join, and wouldn't across two files. The version is in the file's name:
