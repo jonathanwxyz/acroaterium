@@ -114,7 +114,7 @@
       menologion4: "kalamos-0150-400",
       menologion5: "kalamos-upright-0150-400",
       menologion6: "kalamos-close-0150-400",
-      menologion7: "kalamos-fine-0150-400",
+      menologion7: "kalamos-fine-0160-400",
     };
     try {
       const f = localStorage.getItem("font");
