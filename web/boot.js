@@ -108,8 +108,8 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "byzmin-0840-400",
-      menologion2: "menologion-0920-400",
+      menologion: "byzmin-0841-400",
+      menologion2: "menologion-0921-400",
     };
     try {
       const f = localStorage.getItem("font");
