@@ -18,7 +18,7 @@ declares them, and a browser downloads only the parts a page uses.
 | ByzMin (version 0.841) | `byzmin-0841-400` | [OFL-byzmin.txt](OFL-byzmin.txt) |
 | Menologion (version 0.921) | `menologion-0921-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 | Basil (version 0.100) | `basil-0100-400` | [OFL-basil.txt](OFL-basil.txt) |
-| Kalamos, Kalamos Close, Kalamos Fine and Kalamos Upright (version 0.150; Fine, 0.180) | `kalamos-0150-400`, `kalamos-close-0150-400`, `kalamos-fine-0180-400`, `kalamos-fine-ink-0180-400`, `kalamos-upright-0150-400` | [OFL-kalamos.txt](OFL-kalamos.txt) |
+| Kalamos, Kalamos Close, Kalamos Fine and Kalamos Upright (version 0.150; Fine, 0.180) | `kalamos-0150-400`, `kalamos-close-0150-400`, `kalamos-fine-0180-400`, `kalamos-fine-ink-0181-400`, `kalamos-upright-0150-400` | [OFL-kalamos.txt](OFL-kalamos.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,

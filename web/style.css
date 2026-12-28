@@ -43,6 +43,8 @@
   :root[data-font="menologion7"][data-hand-ink="shaded"] { --greek: "Kalamos Fine Ink", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
   :root.dark[data-font="menologion7"][data-hand-ink="shaded"] { font-palette: --ink-dark; }
 }
+/* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
+:root[data-font="menologion7"][data-hand-colour="brown"]:not(.dark) :is(main, #title-select, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
 /* Kalamos Fine's bars are a pixel thick at the text's size: they're clean only where their upper edge (0.3598 em above
    the baseline) falls between two rows of pixels, and else are two grey rows. So the text goes up to the next size at which it does,
    6% at most on an ordinary screen (boot.js: how large a pixel of the screen is); the 0.035px keep the Aa menu's steps apart. */
@@ -431,6 +433,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 :root[data-font^="menologion"] #size-menu .letters-row { display: none; }
 :root:not([data-font^="menologion"]) #size-menu .hand-row { display: none; }
 :root:not([data-font="menologion7"]) #size-menu .ink-row { display: none; }
+:root:not([data-font="menologion7"]) #size-menu .colour-row, :root.dark #size-menu .colour-row { display: none; }
 #size-menu .ink-row:not(.can-ink) { display: none; }  /* (theme.js: whether the browser can draw it) */
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }

@@ -174,6 +174,13 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handInk" data-value="shaded" aria-pressed="false">Shaded</button>
         </span>
       </div>
+      <div class="font-row hand-row colour-row" role="group" aria-label="Ink colour" title="Brown, as in the manuscript (in the light theme)">
+        <span class="size-name">Ink colour</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handColour" data-value="" aria-pressed="false">Black</button>
+          <button class="hand-choice" data-key="handColour" data-value="brown" aria-pressed="false">Brown</button>
+        </span>
+      </div>
       <h2 class="size-section">Lexical information</h2>
       <div class="font-row suda-row" role="group" aria-label="Suda" title="The Suda's entries on a word, in its card">
         <span class="size-name">Suda</span>
@@ -273,7 +280,7 @@ window.wordPictures = (() => {
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
   // ByzMin's, Menologion's, Basil's and Kalamos's own rows (a Byzantine minuscule): its ligatures, majuscule forms, word
-  // spaces and (Kalamos Fine) ink. The usual is "", and not kept (boot.js, style.css).
+  // spaces and (Kalamos Fine) ink and its colour. The usual is "", and not kept (boot.js, style.css).
   sizeMenu.querySelector(".ink-row").classList.toggle("can-ink", !!window.CSS?.supports?.("font-tech(color-COLRv1)"));
   function showHand() {
     for (const b of sizeMenu.querySelectorAll(".hand-choice")) {

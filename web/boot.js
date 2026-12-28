@@ -98,7 +98,7 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handInk", ["shaded"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handInk", ["shaded"]], ["handColour", ["brown"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }
@@ -128,7 +128,7 @@
     } catch {}
     let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
     // (Kalamos Fine in shaded ink, where the browser can draw it: style.css.)
-    if (font === "menologion7" && document.documentElement.dataset.handInk && window.CSS?.supports?.("font-tech(color-COLRv1)")) file = "kalamos-fine-ink-0180-400";
+    if (font === "menologion7" && document.documentElement.dataset.handInk && window.CSS?.supports?.("font-tech(color-COLRv1)")) file = "kalamos-fine-ink-0181-400";
     // (ByzMin, Menologion, Basil and Kalamos are one file each: fonts.css.)
     for (const part of !file ? [] : font.startsWith("menologion") ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
