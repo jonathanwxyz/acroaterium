@@ -38,6 +38,11 @@
 :root[data-font="menologion5"] { --greek: "Kalamos Upright", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root[data-font="menologion6"] { --greek: "Kalamos Close", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root[data-font="menologion7"] { --greek: "Kalamos Fine", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+/* (Kalamos Fine in shaded ink, a colour font; browsers that can't draw one keep the even ink, and the menu doesn't offer it.) */
+@supports font-tech(color-COLRv1) {
+  :root[data-font="menologion7"][data-hand-ink="shaded"] { --greek: "Kalamos Fine Ink", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+  :root.dark[data-font="menologion7"][data-hand-ink="shaded"] { font-palette: --ink-dark; }
+}
 :root[data-font^="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font^="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
 :root[data-font^="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
@@ -418,6 +423,8 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
    it's in small letters). */
 :root[data-font^="menologion"] #size-menu .letters-row { display: none; }
 :root:not([data-font^="menologion"]) #size-menu .hand-row { display: none; }
+:root:not([data-font="menologion7"]) #size-menu .ink-row { display: none; }
+#size-menu .ink-row:not(.can-ink) { display: none; }  /* (theme.js: whether the browser can draw it) */
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
