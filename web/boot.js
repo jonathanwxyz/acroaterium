@@ -99,7 +99,7 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handColour", ["brown"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handColour", ["brown"]], ["handLight", ["bright"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }

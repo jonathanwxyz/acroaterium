@@ -183,6 +183,13 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handColour" data-value="brown" aria-pressed="false">Brown</button>
         </span>
       </div>
+      <div class="font-row hand-row light-row" role="group" aria-label="Text brightness" title="How bright the text is on a dark page: soft stands out about as much as brown ink on a light one">
+        <span class="size-name">Text brightness</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handLight" data-value="" aria-pressed="false">Soft</button>
+          <button class="hand-choice" data-key="handLight" data-value="bright" aria-pressed="false">Bright</button>
+        </span>
+      </div>
       <h2 class="size-section">Lexical information</h2>
       <div class="font-row suda-row" role="group" aria-label="Suda" title="The Suda's entries on a word, in its card">
         <span class="size-name">Suda</span>

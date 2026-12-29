@@ -35,9 +35,9 @@
 :root[data-font="menologion"][data-hand-letters="narrow"] { --greek: "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 /* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
 :root[data-font="menologion"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
-/* On a dark page it's a little darker than other fonts' text, so that it stands out about as much as the brown does on a light one. */
-:root.dark[data-font="menologion"] :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #d4cab9; color: var(--text); }
-:root.dark[data-font="menologion"]:is([data-accent="purple"], [data-accent="blue"]) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #cbcbcd; }
+/* On a dark page it's a little darker than other fonts' text, so that it stands out about as much as the brown does on a light one (unless Bright is chosen in the Aa menu). */
+:root.dark[data-font="menologion"]:not([data-hand-light="bright"]) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #d4cab9; color: var(--text); }
+:root.dark[data-font="menologion"]:not([data-hand-light="bright"]):is([data-accent="purple"], [data-accent="blue"]) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #cbcbcd; }
 /* Its bars are a pixel thick at the text's size: they're clean only where their upper edge (0.3598 em above
    the baseline) falls between two rows of pixels, and else are two grey rows. So the text goes up to the next size at which it does,
    6% at most on an ordinary screen (boot.js: how large a pixel of the screen is); the 0.035px keep the Aa menu's steps apart. */
@@ -429,7 +429,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
    it's in small letters). */
 :root[data-font="menologion"] #size-menu .letters-row { display: none; }
 :root:not([data-font="menologion"]) #size-menu .hand-row { display: none; }
-:root.dark #size-menu .colour-row { display: none; }
+:root.dark #size-menu .colour-row, :root:not(.dark) #size-menu .light-row { display: none; }
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],
