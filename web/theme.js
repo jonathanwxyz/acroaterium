@@ -162,18 +162,12 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">On</button>
         </span>
       </div>
-      <div class="font-row hand-row" role="group" aria-label="Letters" title="Wide: the letters as wide as in the Menologion of Basil II. Narrow: an eighth narrower, about the average of nineteen manuscripts">
-        <span class="size-name">Letters</span>
-        <span class="font-choices">
-          <button class="hand-choice" data-key="handLetters" data-value="" aria-pressed="false">Narrow</button>
-          <button class="hand-choice" data-key="handLetters" data-value="wide" aria-pressed="false">Wide</button>
-        </span>
-      </div>
-      <div class="font-row hand-row width-row" title="How far apart the letters stand">
+      <div class="font-row hand-row" role="group" aria-label="Width" title="How wide the letters are. Wide: as in the Menologion of Basil II. Normal: about the average of nineteen manuscripts. Narrow: about as in the narrowest of them">
         <span class="size-name">Width</span>
         <span class="font-choices">
-          <input class="hand-slider" type="range" min="94" max="107" step="1" value="105" aria-label="Width">
-          <output class="size-value">105%</output>
+          <button class="hand-choice" data-key="letterWidth" data-value="narrow" aria-pressed="false">Narrow</button>
+          <button class="hand-choice" data-key="letterWidth" data-value="" aria-pressed="false">Normal</button>
+          <button class="hand-choice" data-key="letterWidth" data-value="wide" aria-pressed="false">Wide</button>
         </span>
       </div>
       <div class="font-row hand-row colour-row" role="group" aria-label="Ink colour" title="Brown, as in the manuscript (in the light theme)">
@@ -297,29 +291,6 @@ window.wordPictures = (() => {
     }
   }
   showHand();
-  // How wide it runs: a slider, on trial. The text follows as it's drawn along, a frame at a time.
-  const widthSlider = sizeMenu.querySelector(".hand-slider"), widthShown = sizeMenu.querySelector(".width-row .size-value");
-  // (Untouched, it stands at the letters' own: 105% for the narrow, 101% for the wide, as in style.css.)
-  const usualWidth = () => (document.documentElement.dataset.handLetters === "wide" ? 101 : 105);
-  function showWidth() {
-    const width = parseFloat(document.documentElement.style.getPropertyValue("--hand-width")) || usualWidth();
-    widthSlider.value = width;
-    widthSlider.style.setProperty("--pct", `${(width - 94) / 13 * 100}%`);
-    widthShown.textContent = `${width}%`;
-  }
-  showWidth();
-  let widening = 0;
-  widthSlider.addEventListener("pointerdown", () => sizeMenu.classList.add("sliding"));
-  for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => sizeMenu.classList.remove("sliding"));
-  widthSlider.addEventListener("input", () => {
-    const width = Number(widthSlider.value), usual = width === usualWidth();
-    if (usual) document.documentElement.style.removeProperty("--hand-width");
-    else document.documentElement.style.setProperty("--hand-width", `${width}%`);
-    try { usual ? localStorage.removeItem("handSpacing") : localStorage.setItem("handSpacing", String(width)); } catch {}
-    showWidth();
-    cancelAnimationFrame(widening);
-    widening = requestAnimationFrame(() => document.dispatchEvent(new Event("sizechange")));
-  });
   function showStream() {
     for (const b of sizeMenu.querySelectorAll(".stream-choice")) b.setAttribute("aria-pressed", String((b.dataset.stream === "wifi") === window.wifiOnly.on));
   }
@@ -409,7 +380,6 @@ window.wordPictures = (() => {
       else delete document.documentElement.dataset[key];
       try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
       showHand();
-      showWidth();
       document.dispatchEvent(new Event("sizechange"));
       return;
     }
