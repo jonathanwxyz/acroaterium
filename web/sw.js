@@ -19,7 +19,7 @@
 // before the network is asked; anything not made here, or failing, goes to the server. Where
 // only some parts of it are kept, what would be made without the others is asked of the
 // server first, and made here only when it's out of reach.
-const VERSION = "v383";
+const VERSION = "v384";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -93,7 +93,18 @@ async function cacheFirst(request) {
   if (cached) return cached;
   const response = await fetch(request);
   if (response.ok && response.type === "basic") cache.put(request, response.clone());
-  return response;
+  return response.status === 404 ? (await successor(request.url).catch(() => null)) ?? response : response;
+}
+
+// A font's file that's gone from the server: the page's styles, from the cache, are of a
+// version since replaced (menologion-slim-0203-400), and it was never fetched while it was
+// there. The same font as today's styles name it (menologion-slim-0204-400) does instead.
+async function successor(url) {
+  const unversioned = (name) => name.replace(/-\d{4}[a-z]?(?=-\d+)/, "");
+  const wanted = url.split("/").pop();
+  const css = await (await fetch(new URL("fonts.css", self.registration.scope), { cache: "no-cache" })).text();
+  const name = [...css.matchAll(/url\(fonts\/([^)]+)\)/g)].map((m) => m[1]).find((n) => n !== wanted && unversioned(n) === unversioned(wanted));
+  return name ? cacheFirst(new Request(new URL(`fonts/${name}`, self.registration.scope))) : null;
 }
 
 // A downloaded recording: its record ({size, type, piece, pieces, done}) at <url>?offline
