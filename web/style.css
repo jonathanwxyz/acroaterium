@@ -26,15 +26,15 @@
 /* (A Byzantine minuscule, whose optional features the Aa menu's rows for it turn on, by the
    names fonts.css gives them: "usual" and "apart" name none.) */
 :root[data-font="menologion"] {
-  --greek: "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
+  --greek: "Menologion Slim", "Menologion Slim Dark", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
   --font-scale: 0.91;
   --hand-forms: usual;
   --hand-spaces: apart;
   --hand-width: 105%;
 }
-:root[data-font="menologion"][data-letter-width="narrow"] { --greek: "Menologion Narrow", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 109%; }
-:root[data-font="menologion"][data-letter-width="wide"] { --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 101%; }
-/* (On a dark page each has a thinner pen, and every letter in the same place; the usual one stands in until it has loaded.) */
+:root[data-font="menologion"][data-letter-width="narrow"] { --greek: "Menologion Narrow", "Menologion Narrow Dark", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 109%; }
+:root[data-font="menologion"][data-letter-width="wide"] { --greek: "Menologion", "Menologion Dark", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 101%; }
+/* (On a dark page each has a thinner pen, and every letter in the same place. Each stands in for the other until that has loaded.) */
 :root.dark[data-font="menologion"]:not([data-letter-width]) { --greek: "Menologion Slim Dark", "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root.dark[data-font="menologion"][data-letter-width="narrow"] { --greek: "Menologion Narrow Dark", "Menologion Narrow", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root.dark[data-font="menologion"][data-letter-width="wide"] { --greek: "Menologion Dark", "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
