@@ -127,7 +127,7 @@
   --current-bar: #6f98cf;
   --pause-bg: #252a32;
 }
-/* The dark theme's page all black, if chosen (the Aa menu's filled moon): on an OLED screen black is unlit. (Six digits: the Android app reads the colour.) */
+/* The dark theme's page all black, if chosen (the Aa menu's crossed-out bulb): on an OLED screen black is unlit. (Six digits: the Android app reads the colour.) */
 :root.dark[data-dark-page="black"] { --bg: #000000; --player-bg: #000000; }
 /* (The accent buttons: a swatch of each, as it is in the theme in use.) */
 .accent-choice { display: grid; place-items: center; width: 2.2rem; height: 2rem; padding: 0; }
