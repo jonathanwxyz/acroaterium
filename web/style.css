@@ -127,8 +127,8 @@
   --current-bar: #6f98cf;
   --pause-bg: #252a32;
 }
-/* The dark theme's page all black, if chosen (the Aa menu: Dark page): on an OLED screen black is unlit. */
-:root.dark[data-dark-page="black"] { --bg: #000; --player-bg: #000; }
+/* The dark theme's page all black, if chosen (the Aa menu's filled moon): on an OLED screen black is unlit. (Six digits: the Android app reads the colour.) */
+:root.dark[data-dark-page="black"] { --bg: #000000; --player-bg: #000000; }
 /* (The accent buttons: a swatch of each, as it is in the theme in use.) */
 .accent-choice { display: grid; place-items: center; width: 2.2rem; height: 2rem; padding: 0; }
 .accent-choice .swatch { width: 1rem; height: 1rem; border-radius: 50%; background: var(--swatch); }
@@ -430,7 +430,6 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 :root[data-font="menologion"] #size-menu .letters-row { display: none; }
 :root:not([data-font="menologion"]) #size-menu .hand-row { display: none; }
 :root.dark #size-menu .colour-row { display: none; }
-:root:not(.dark) #size-menu .dark-row { display: none; }
 .pictures-choice[hidden] { display: none; }  /* (Hover and Card: not on a touch screen; Show only there) */
 @media (hover: hover) { .theme-choice:hover, .lang-choice:hover, .accent-choice:hover, .letters-choice:hover, .pictures-choice:hover, .stream-choice:hover, .suda-choice:hover, .hand-choice:hover { color: var(--text); border-color: var(--current-bar); } }
 .theme-choice[aria-pressed="true"], .lang-choice[aria-pressed="true"],

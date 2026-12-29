@@ -81,13 +81,7 @@ window.wordPictures = (() => {
           <button class="theme-choice" data-theme="auto" aria-pressed="false" title="Automatic (as the system)" aria-label="Automatic"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16z"/></svg></button>
           <button class="theme-choice" data-theme="light" aria-pressed="false" title="Light" aria-label="Light"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg></button>
           <button class="theme-choice" data-theme="dark" aria-pressed="false" title="Dark" aria-label="Dark"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
-        </span>
-      </div>
-      <div class="font-row dark-row" role="group" aria-label="Dark page" title="Black: for OLED screens, where black is unlit">
-        <span class="size-name">Dark page</span>
-        <span class="font-choices">
-          <button class="hand-choice" data-key="darkPage" data-value="" aria-pressed="false">Usual</button>
-          <button class="hand-choice" data-key="darkPage" data-value="black" aria-pressed="false">Black</button>
+          <button class="theme-choice" data-theme="black" aria-pressed="false" title="Black (for OLED screens)" aria-label="Black"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
         </span>
       </div>
       <div class="font-row accent-row" role="group" aria-label="Accent">
@@ -217,12 +211,13 @@ window.wordPictures = (() => {
     if (typeof translatePage === "function") translatePage(sizeMenu);
   }
 
-  // Theme: automatic (the system's choice), light or dark, remembered per browser. Each
-  // page applies the stored theme before it draws (a script in its <head>).
+  // Theme: automatic (the system's choice), light, dark, or dark with an all black page (for
+  // OLED screens, where black is unlit), remembered per browser. Automatic keeps to whichever
+  // dark was chosen last. Each page applies the stored theme before it draws (a script in its <head>).
   const systemDark = window.matchMedia?.("(prefers-color-scheme: dark)");
   function showTheme() {
     const mode = document.documentElement.dataset.theme ?? "auto";
-    for (const b of sizeMenu.querySelectorAll(".theme-choice")) b.setAttribute("aria-pressed", String(b.dataset.theme === mode));
+    for (const b of sizeMenu.querySelectorAll(".theme-choice")) b.setAttribute("aria-pressed", String(b.dataset.theme === (mode === "dark" ? document.documentElement.dataset.darkPage ?? mode : mode)));
     // The phone's status bar (installed app) takes the page's background colour: the theme's,
     // which in the dark theme depends on the accent too.
     const dark = mode === "dark" || (mode === "auto" && !!systemDark?.matches);
@@ -364,10 +359,15 @@ window.wordPictures = (() => {
     }
     const themeBtn = e.target.closest(".theme-choice");
     if (themeBtn) {
-      const mode = themeBtn.dataset.theme;
+      const chosen = themeBtn.dataset.theme, mode = chosen === "black" ? "dark" : chosen;
+      if (chosen === "black") document.documentElement.dataset.darkPage = "black";
+      else if (chosen === "dark") delete document.documentElement.dataset.darkPage;
       if (mode === "auto") delete document.documentElement.dataset.theme;
       else document.documentElement.dataset.theme = mode;
-      try { localStorage.setItem("theme", mode); } catch {}
+      try {
+        localStorage.setItem("theme", mode);
+        if (mode === "dark") chosen === "black" ? localStorage.setItem("darkPage", "black") : localStorage.removeItem("darkPage");
+      } catch {}
       showTheme();
       return;
     }
