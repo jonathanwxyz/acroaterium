@@ -114,7 +114,7 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "menologion-0180-400",
+      menologion: "menologion-0180c-400",
     };
     try {
       let f = localStorage.getItem("font");

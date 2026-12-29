@@ -15,7 +15,7 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| Menologion (version 0.180) | `menologion-0180-400` | [OFL-menologion.txt](OFL-menologion.txt) |
+| Menologion (version 0.180) | `menologion-0180c-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -31,7 +31,8 @@ GFS Complutum draws ) ] > to the left of their place: its files leave out the br
 
 Menologion is a Byzantine minuscule after the hand of Vat. gr. 1613, from a project of its own
 (`byz_min`, branch `kalamos`), where its name is Kalamos Fine: `src/release.py` there writes the file
-with this name in it. Up to December 2026 there were other drawings of the hand here, ByzMin and an
+with this name in it, and `scripts/fit_menologion.py` here gives it the thin space the filled lines need, and three features that open the letters that don't join
+(so the `c` in the file's name). Up to December 2026 there were other drawings of the hand here, ByzMin and an
 earlier Menologion, whose values in the settings (`menologion`, `menologion2`) now both mean this one
 (`../boot.js`). It is one file, not split by script: its letters join, and wouldn't across two files.
 The version is in the file's name: a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.

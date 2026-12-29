@@ -3237,7 +3237,7 @@ function paraPlace(node, a, b) {
   const before = document.createRange(), label = holder.querySelector(":scope > .lines");
   label ? before.setStartAfter(label) : before.setStart(holder, 0);
   before.setEnd(node, a);
-  const head = before.toString(), lead = /\S*$/.exec(head)[0], tail = /^\S*/.exec(node.data.slice(b))[0];
+  const head = whole(before.toString()), lead = /\S*$/.exec(head)[0], tail = /^\S*/.exec(whole(node.data.slice(b)))[0];
   if (/\p{L}/u.test(lead + tail)) return null;
   const n = head.slice(0, head.length - lead.length).split(/\s+/).filter(Boolean).length;
   return `${holder.dataset.words}/${Number(holder.dataset.at ?? 0) + n}`;

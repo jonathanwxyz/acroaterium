@@ -1425,10 +1425,25 @@ body.no-audio .verse { cursor: auto; }
 #verses.prose .verse { margin-bottom: 0.9rem; line-height: 1.6; }
 #verses.prose .num { visibility: visible; padding-top: 0.45em; }
 /* In Menologion's scriptio continua the lines are filled, as in the manuscript: words go on in
-   the next line without a hyphen (shared.js: breakable), and what's left over goes between them.
+   the next line without a hyphen, and what's left over goes after the stops, up to a point (shared.js: breakable, fitStops).
+   A paragraph's first line sticks out to the left, as a scribe begins one.
    (Not verse's: a line each, as its manuscripts have it.) */
-:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { text-align: justify; -webkit-hyphenate-character: ""; hyphenate-character: ""; }
-/* (A gap after the words a note is on.) */
+:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { -webkit-hyphenate-character: ""; hyphenate-character: ""; padding-left: 1.1em; text-indent: -1.1em; }
+:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #verses .para-body, #scholia-body .sch) > * { text-indent: 0; }
+/* (Such a space stays open by itself: set apart by its width, it no longer has the stop before it to keep it so. Its own width, 0.3277em, is taken off: it's as wide as its line gives it, --gap.) */
+:root[data-font="menologion"] .stop { font-variant-alternates: normal; word-spacing: calc(var(--gap, 0px) - 0.3277em); }
+:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .gap, .word, .w) { word-spacing: normal !important; padding-left: 0 !important; font-feature-settings: normal !important; }
+/* (On a phone the lines keep their whole width: the first sticks out into the margin, the section's
+   number moved over for it, and a paraphrase's or a note's into its own.) */
+@media (max-width: 520px) {
+  :root[data-font="menologion"]:not([data-hand-continua="off"]) {
+    #verses.prose .verse:not(.title) .num { position: relative; right: 0.7rem; }
+    #verses > :is(.para-paragraph, .para-argument) { margin-left: calc(2.2rem + 3px + 0.5rem - 1.1em); }
+    :is(#verses.prose .text, #scholia-body .sch-src[lang="grc"] .sch) { padding-left: 0; text-indent: -0.65em; }
+  }
+}
+/* (A gap after the speaker, always the same, and after the words a note is on.) */
+:root[data-font="menologion"]:not([data-hand-continua="off"]) #verses.prose .text .speaker { margin-right: 0.45em; }
 :root[data-font="menologion"]:not([data-hand-continua="off"]) #scholia-body .sch-src[lang="grc"] .sch > .lemma:first-child { margin-right: 0.3em; }
 /* (Its margin goes to the sentence on that line: app.js, proseMarginClick.) */
 #verses.prose .prose-para:has(.sent) { cursor: pointer; }

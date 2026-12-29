@@ -93,23 +93,193 @@ function syllables(word) {
   }
   return letters.map((l, i) => (cuts.has(i) ? SOFT + l : l)).join("");
 }
-const whole = (s) => s.replaceAll(SOFT, "");
-const breakable = (s) => whole(s).replace(/(?:(?=\p{L})\p{Script=Greek}\p{M}*){4,}/gu, syllables);
+// What a line lacks goes after its stops, as a scribe leaves it, up to a point (fitStops): the
+// ordinary spaces are those after stops, and the ones between words, closed up, are thin (THIN).
+// Beyond that, and a hair between the words, a line ends where its last syllable does, a letter or two short. A high stop moves
+// off the word before it, too. (The thin space is in the font for this: scripts/fit_menologion.py.)
+const THIN = "\u2009";
+const whole = (s) => s.replaceAll(SOFT, "").replaceAll(THIN, " ");
+const breakable = (s, before = "") => whole(s)
+  .replace(/(?:(?=\p{L})\p{Script=Greek}\p{M}*){4,}/gu, syllables)
+  .replace(/ /g, (_, i, all) => (/[.,:;·\u0387\u037e)»]/.test(i ? all[i - 1] : before) ? " " : THIN));
+// The character before a text node, in what it's a part of (a word is often in a span of its own);
+// none after a speaker's name, whose stop isn't the text's.
+function charBefore(n, root) {
+  while (n !== root && !n.previousSibling) n = n.parentNode;
+  const last = n === root ? null : n.previousSibling;
+  return !last || last.classList?.contains("speaker") ? "" : last.textContent.slice(-1);
+}
+// Each space after a stop is in a span of its own (.stop), each high stop after a word (.high), and
+// each closed space between words (.gap; not an elision's, which the font sets), to be moved. (Not
+// those in the middle of a title's text, whose node is kept whole for what it was: printed.)
+// (before: the character before the node.) A word that has no span of its own (.w) gets one (.word).
+const KINDS = { " ": "stop", [THIN]: "gap" };
+function markWord(n) {
+  if (!/\p{L}/u.test(n.nodeValue) || n.parentElement.closest(".w, .word")) return;
+  const span = document.createElement("span");
+  span.className = "word";
+  n.replaceWith(span);
+  span.append(n);
+}
+function markStops(n, before) {
+  if (n.parentElement.matches(".stop, .high, .gap")) return;
+  if (printed.has(n) && n.length > 1) return;
+  if (n.nodeValue === THIN && /[’'᾽ʼ]/.test(before)) return;
+  for (let m; (m = / |(?<![’'᾽ʼ])\u2009|(?<=\S)[·\u0387]/.exec(n.nodeValue));) {
+    const mark = m.index ? n.splitText(m.index) : n;
+    const rest = mark.length > 1 ? mark.splitText(1) : null;
+    const span = document.createElement("span");
+    span.className = KINDS[m[0]] ?? "high";
+    mark.replaceWith(span);
+    span.append(mark);
+    if (mark !== n) markWord(n);
+    if (!rest) return;
+    n = rest;
+  }
+  markWord(n);
+}
+// How much wider a word is with its letters opened as far as they go (OPEN: the font does it, between
+// those that don't join: scripts/fit_menologion.py), in ems: measured once, off the page.
+const OPEN = 7;  // (0: letters are left as they are)
+const opened = (steps) => `"ss11" ${steps & 1}, "ss12" ${steps >> 1 & 1}, "ss13" ${steps >> 2}`;
+const gains = new Map();
+let gauge = null;
+function measureGains(words, block) {
+  const { fontFamily, fontVariantAlternates, fontVariantLigatures } = getComputedStyle(block);
+  const key = (w) => `${fontVariantAlternates} ${fontVariantLigatures} ${w.textContent}`;
+  const fresh = new Map(words.map((w) => [key(w), w.textContent]).filter(([k]) => !gains.has(k)));
+  if (fresh.size) {
+    if (!gauge) {
+      gauge = document.createElement("div");
+      gauge.setAttribute("aria-hidden", "true");
+      gauge.style.cssText = "position: fixed; top: 0; left: 0; visibility: hidden; white-space: nowrap; font-size: 100px; contain: strict;";
+      document.body.append(gauge);
+    }
+    Object.assign(gauge.style, { fontFamily, fontVariantAlternates, fontVariantLigatures });
+    const pairs = [...fresh].map(([k, text]) => [k, ...[0, OPEN].map((steps) => {
+      const span = document.createElement("span");
+      span.style.cssText = "position: absolute;";
+      span.style.fontFeatureSettings = opened(steps);
+      span.textContent = text;
+      return span;
+    })]);
+    gauge.append(...pairs.flatMap(([, a, b]) => [a, b]));
+    for (const [k, a, b] of pairs) gains.set(k, (b.getBoundingClientRect().width - a.getBoundingClientRect().width) / 100);
+    gauge.replaceChildren();
+  }
+  return (w) => gains.get(key(w));
+}
+// The lines of these blocks filled. A stop has no space after it but what its line lacks (style.css),
+// which is shared among them, no more than so much (MOST, em) after each, and before a high one, which
+// else is close to its word; what's lacking still opens the words a hair, too little to see as spaces,
+// and then the letters that don't join (of the words whole on the line).
+// The lines are to break where they did. But a syllable may be counted wider, as a line is broken,
+// than it's then drawn (its last letter would run into the next): where that moves one, the block is
+// done again with more room left at the edge (ROOM, em), or in the end not at all.
+// The last line, which isn't filled, has room for its stops as they'd usually be (LAST, of the most).
+const MOST = { stop: 0.73, high: 0.3, gap: 0.08 }, ROOM = [0.02, 0.15, 0.4], LAST = 0.45;
+function fitStops(blocks, tries = 0) {
+  const all = blocks.map((block) => ({ block, marks: [...block.querySelectorAll(".stop, .high, .gap, .word, .w:not(.lw)")] })).filter((b) => b.marks.length);
+  for (const { marks } of all) for (const m of marks) if (m.style.length) for (const p of ["--gap", "padding-left", "font-feature-settings"]) m.style.removeProperty(p);
+  if (tries === ROOM.length) return;
+  const range = document.createRange(), widen = [], short = [], was = new Map();
+  const places = ({ block, marks }) => {
+    const top = block.getBoundingClientRect().top;
+    return [block, ...marks].map((e) => Math.round(e.getBoundingClientRect().bottom - top)).join();
+  };
+  for (const b of all) {  // (all measured, then all set: one layout)
+    const { block, marks } = b;
+    const box = block.getBoundingClientRect(), style = getComputedStyle(block);
+    if (!box.width) continue;
+    was.set(b, places(b));
+    const edge = box.right - parseFloat(style.paddingRight), em = parseFloat(style.fontSize);
+    const lines = [], lacking = [];
+    for (const m of marks) {
+      const kind = /^(stop|high|gap)$/.test(m.className) ? m.className : "word";
+      const rects = m.getClientRects(), r = rects[0];
+      if (!r || (kind === "word" && rects.length > 1)) continue;
+      const y = (r.top + r.bottom) / 2;
+      let line = lines.at(-1);
+      if (!line || Math.abs(line.y - y) >= r.height / 2) lines.push(line = { y, marks: [], right: 0 });
+      line.marks.push([m, kind, r.left]);
+    }
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    let at = 0;
+    for (let n = walker.nextNode(); n && at < lines.length; n = walker.nextNode()) {
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) {
+        while (at < lines.length && lines[at].y < r.top) at++;
+        if (at < lines.length && lines[at].y <= r.bottom) lines[at].right = Math.max(lines[at].right, r.right);
+      }
+    }
+    range.selectNodeContents(block);
+    const last = [...range.getClientRects()].at(-1);
+    for (const { y, marks: on, right } of lines) {
+      const ends = last && y >= last.top && y <= last.bottom;
+      let room = (edge - right) / em - ROOM[tries];
+      for (const gaps of ends ? [false] : [false, true]) {
+        // (not a space its line ends with)
+        const these = on.filter(([, kind, left]) => kind !== "word" && (kind === "gap") === gaps && (kind === "high" || left < right - 0.5));
+        const most = these.reduce((sum, [, kind]) => sum + MOST[kind], 0);
+        const share = most ? Math.min(ends ? LAST : 1, room / most) : 0;
+        if (share <= 0.02) continue;
+        room -= share * most;
+        for (const [m, kind] of these) widen.push([m, kind, `${(MOST[kind] * share * em).toFixed(2)}px`]);
+      }
+      if (!ends && room > 0.02) lacking.push([on.filter(([, kind]) => kind === "word").map(([m]) => m), room]);
+    }
+    if (lacking.length) short.push([block, lacking]);
+  }
+  for (const [block, lacking] of short) {
+    const gain = measureGains(lacking.flatMap(([words]) => words), block);
+    for (let [words, room] of lacking) {
+      words = words.filter((w) => gain(w) > 0.001);
+      const most = words.reduce((sum, w) => sum + gain(w), 0);
+      const steps = Math.min(OPEN, Math.floor(room / most * OPEN));
+      room -= most * steps / OPEN;
+      for (const w of words) {  // (what's left of a step, to the first words)
+        const more = steps < OPEN && gain(w) / OPEN <= room ? 1 : 0;
+        room -= more * gain(w) / OPEN;
+        if (steps + more) widen.push([w, "word", opened(steps + more)]);
+      }
+    }
+  }
+  const HOW = { stop: "--gap", word: "font-feature-settings" };
+  for (const [m, kind, by] of widen) m.style.setProperty(HOW[kind] ?? "padding-left", by);
+  const moved = [...was].filter(([b, at]) => places(b) !== at).map(([b]) => b.block);
+  if (moved.length) fitStops(moved, tries + 1);
+}
 const filling = () => {
   const { font, handContinua } = document.documentElement.dataset;
   return font === "menologion" && handContinua !== "off";
 };
 // The text under root, of the elements fills() takes, so marked while that's the setting:
 // now, as it changes, and as more is drawn (a word cut out of its text, to be looked up, too).
+// A block's lines are fitted as it's first laid out (which is as it's scrolled near) and as its size changes.
 function keepFilled(root, fills) {
-  const fillIn = (node) => {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const s = filling() && fills(n.parentElement) ? breakable(n.nodeValue) : whole(n.nodeValue);
-      if (s !== n.nodeValue) n.nodeValue = s;
-    }
+  const sizes = new ResizeObserver((changes) => { if (filling()) fitStops(changes.map((c) => c.target)); });
+  const refit = (blocks) => {
+    for (const b of blocks) { sizes.unobserve(b); sizes.observe(b); }
   };
-  new MutationObserver((changes) => {
+  const BLOCK = ".text, .para-body, .sch";
+  const fillIn = (node) => {
+    const nodes = [], blocks = new Set();
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+    for (const n of nodes) {
+      const fill = filling() && fills(n.parentElement);
+      const before = fill && /^[ \u2009]/.test(n.nodeValue) ? charBefore(n, root) : "";
+      const s = fill ? breakable(n.nodeValue, before) : whole(n.nodeValue);
+      if (s !== n.nodeValue) n.nodeValue = s;
+      if (!fill) continue;
+      const block = n.parentElement.closest(BLOCK);
+      markStops(n, before);
+      if (block) blocks.add(block);
+    }
+    refit(blocks);
+    drawn.takeRecords();  // (its own changes)
+  };
+  const drawn = new MutationObserver((changes) => {
     if (!filling()) return;
     for (const c of changes) {
       for (const n of c.addedNodes) {
@@ -117,19 +287,21 @@ function keepFilled(root, fills) {
         else if (n.nodeType === 3 && n.parentNode) fillIn(n.parentNode);
       }
     }
-  }).observe(root, { childList: true, subtree: true });
+  });
+  drawn.observe(root, { childList: true, subtree: true });
   let was = null;
   const again = () => {
-    if (was === (was = `${filling()} ${carving()}`)) return;
-    fillIn(root);
+    if (was !== (was = `${filling()} ${carving()}`)) fillIn(root);
+    else if (filling()) refit(root.querySelectorAll(BLOCK));  // (other letterforms, another size)
   };
+  document.fonts.addEventListener("loadingdone", () => { if (filling()) refit(root.querySelectorAll(BLOCK)); });
   for (const setting of ["letterschange", "sizechange"]) document.addEventListener(setting, again);
   again();
 }
 // Copied, the words are whole again.
 document.addEventListener("copy", (e) => {
   const text = String(window.getSelection?.() ?? "");
-  if (e.defaultPrevented || !text.includes(SOFT)) return;
+  if (e.defaultPrevented || whole(text) === text) return;
   e.clipboardData.setData("text/plain", whole(text));
   e.preventDefault();
 });
