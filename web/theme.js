@@ -161,6 +161,14 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">On</button>
         </span>
       </div>
+      <div class="font-row hand-row" role="group" aria-label="Width" title="How far apart the letters stand: wide is about as in the manuscript">
+        <span class="size-name">Width</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handWidth" data-value="" aria-pressed="false">Narrow</button>
+          <button class="hand-choice" data-key="handWidth" data-value="medium" aria-pressed="false">Medium</button>
+          <button class="hand-choice" data-key="handWidth" data-value="wide" aria-pressed="false">Wide</button>
+        </span>
+      </div>
       <div class="font-row hand-row colour-row" role="group" aria-label="Ink colour" title="Brown, as in the manuscript (in the light theme)">
         <span class="size-name">Ink colour</span>
         <span class="font-choices">
@@ -267,7 +275,7 @@ window.wordPictures = (() => {
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
   // Menologion's own rows (a Byzantine minuscule): its ligatures, majuscule forms, word
-  // spaces and ink's colour. The usual is "", and not kept (boot.js, style.css).
+  // spaces, width and ink's colour. The usual is "", and not kept (boot.js, style.css).
   function showHand() {
     for (const b of sizeMenu.querySelectorAll(".hand-choice")) {
       b.setAttribute("aria-pressed", String((document.documentElement.dataset[b.dataset.key] ?? "") === b.dataset.value));

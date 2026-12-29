@@ -98,7 +98,7 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handColour", ["brown"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handWidth", ["medium", "wide"]], ["handColour", ["brown"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }
@@ -114,7 +114,7 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "menologion-0180c-400",
+      menologion: "menologion-0190-400",
     };
     try {
       let f = localStorage.getItem("font");

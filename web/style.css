@@ -30,6 +30,7 @@
   --font-scale: 0.91;
   --hand-forms: usual;
   --hand-spaces: apart;
+  --hand-width: 94%;
 }
 /* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
 :root[data-font="menologion"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
@@ -40,6 +41,10 @@
   :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
   :root[data-font="menologion"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
 }
+/* (How wide the text runs, of the width the font had before it had several: 107% is the scribe's own.) */
+:root[data-font="menologion"][data-hand-width="medium"] { --hand-width: 100%; }
+:root[data-font="menologion"][data-hand-width="wide"] { --hand-width: 107%; }
+:root[data-font="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #verses .verse :is(.para, .ps), #scholia-body .sch-src[lang="grc"] .sch) { font-stretch: var(--hand-width); text-rendering: geometricPrecision; }  /* (each letter where it's to stand, not at the next whole pixel) */
 :root[data-font="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
 :root[data-font="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
@@ -1425,14 +1430,14 @@ body.no-audio .verse { cursor: auto; }
 #verses.prose .verse { margin-bottom: 0.9rem; line-height: 1.6; }
 #verses.prose .num { visibility: visible; padding-top: 0.45em; }
 /* In Menologion's scriptio continua the lines are filled, as in the manuscript: words go on in
-   the next line without a hyphen, and what's left over goes after the stops, up to a point (shared.js: breakable, fitStops).
+   the next line without a hyphen, and the letters stand a little further apart where the line wants it, from 2 hundredths under the width of other text to 7 over (shared.js: breakable, fitLines).
    A paragraph's first line sticks out to the left, as a scribe begins one.
    (Not verse's: a line each, as its manuscripts have it.) */
-:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { -webkit-hyphenate-character: ""; hyphenate-character: ""; padding-left: 1.1em; text-indent: -1.1em; }
+:root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { -webkit-hyphenate-character: ""; hyphenate-character: ""; font-stretch: calc(var(--hand-width) - 2%); padding-left: 1.1em; text-indent: -1.1em; }
 :root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #verses .para-body, #scholia-body .sch) > * { text-indent: 0; }
 /* (Such a space stays open by itself: set apart by its width, it no longer has the stop before it to keep it so. Its own width, 0.3277em, is taken off: it's as wide as its line gives it, --gap.) */
 :root[data-font="menologion"] .stop { font-variant-alternates: normal; word-spacing: calc(var(--gap, 0px) - 0.3277em); }
-:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .gap, .word, .w) { word-spacing: normal !important; padding-left: 0 !important; font-feature-settings: normal !important; }
+:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .low, .gap, .word, .w) { word-spacing: normal !important; letter-spacing: normal !important; padding-left: 0 !important; font-stretch: inherit !important; }
 /* (On a phone the lines keep their whole width: the first sticks out into the margin, the section's
    number moved over for it, and a paraphrase's or a note's into its own.) */
 @media (max-width: 520px) {

@@ -93,10 +93,9 @@ function syllables(word) {
   }
   return letters.map((l, i) => (cuts.has(i) ? SOFT + l : l)).join("");
 }
-// What a line lacks goes after its stops, as a scribe leaves it, up to a point (fitStops): the
-// ordinary spaces are those after stops, and the ones between words, closed up, are thin (THIN).
-// Beyond that, and a hair between the words, a line ends where its last syllable does, a letter or two short. A high stop moves
-// off the word before it, too. (The thin space is in the font for this: scripts/fit_menologion.py.)
+// A line is filled as the scribe fills his (fitLines): its letters stand a little further apart, joined
+// and unjoined ones alike, and its stops have a little more room after them. The ordinary spaces are those
+// after stops; the ones between words, closed up, are thin (THIN, which the font has for this).
 const THIN = "\u2009";
 const whole = (s) => s.replaceAll(SOFT, "").replaceAll(THIN, " ");
 const breakable = (s, before = "") => whole(s)
@@ -110,26 +109,27 @@ function charBefore(n, root) {
   return !last || last.classList?.contains("speaker") ? "" : last.textContent.slice(-1);
 }
 // Each space after a stop is in a span of its own (.stop), each high stop after a word (.high), and
-// each closed space between words (.gap; not an elision's, which the font sets), to be moved. (Not
+// each closed space between words (.gap; not an elision's, which the font sets), which parts them; each
+// low stop that a line may end with too (.low), to stand outside. (Not
 // those in the middle of a title's text, whose node is kept whole for what it was: printed.)
 // (before: the character before the node.) A word that has no span of its own (.w) gets one (.word).
 const KINDS = { " ": "stop", [THIN]: "gap" };
 function markWord(n) {
-  if (!/\p{L}/u.test(n.nodeValue) || n.parentElement.closest(".w, .word")) return;
+  if (!/\p{Script=Greek}/u.test(n.nodeValue) || n.parentElement.closest(".w, .word")) return;
   const span = document.createElement("span");
   span.className = "word";
   n.replaceWith(span);
   span.append(n);
 }
 function markStops(n, before) {
-  if (n.parentElement.matches(".stop, .high, .gap")) return;
+  if (n.parentElement.matches(".stop, .high, .low, .gap")) return;
   if (printed.has(n) && n.length > 1) return;
   if (n.nodeValue === THIN && /[’'᾽ʼ]/.test(before)) return;
-  for (let m; (m = / |(?<![’'᾽ʼ])\u2009|(?<=\S)[·\u0387]/.exec(n.nodeValue));) {
+  for (let m; (m = / |(?<![’'᾽ʼ])\u2009|(?<=\S)[·\u0387]|(?<=\S)[.,;\u037e](?=[ \u2009]|$)/.exec(n.nodeValue));) {
     const mark = m.index ? n.splitText(m.index) : n;
     const rest = mark.length > 1 ? mark.splitText(1) : null;
     const span = document.createElement("span");
-    span.className = KINDS[m[0]] ?? "high";
+    span.className = KINDS[m[0]] ?? (/[·\u0387]/.test(m[0]) ? "high" : "low");
     mark.replaceWith(span);
     span.append(mark);
     if (mark !== n) markWord(n);
@@ -138,28 +138,26 @@ function markStops(n, before) {
   }
   markWord(n);
 }
-// How much wider a word is with its letters opened as far as they go (OPEN: the font does it, between
-// those that don't join: scripts/fit_menologion.py), in ems: measured once, off the page.
-const OPEN = 7;  // (0: letters are left as they are)
-const opened = (steps) => `"ss11" ${steps & 1}, "ss12" ${steps >> 1 & 1}, "ss13" ${steps >> 2}`;
+// How much wider a word is where its line is filled the most, in ems: measured once, off the page. (The font
+// has an axis of width, along which joins and the spaces between letters grow, and the letters stay as they are.)
 const gains = new Map();
 let gauge = null;
-function measureGains(words, block) {
-  const { fontFamily, fontVariantAlternates, fontVariantLigatures } = getComputedStyle(block);
-  const key = (w) => `${fontVariantAlternates} ${fontVariantLigatures} ${w.textContent}`;
-  const fresh = new Map(words.map((w) => [key(w), w.textContent]).filter(([k]) => !gains.has(k)));
+function measureGains(texts, block) {
+  const { fontFamily, fontVariantAlternates, fontVariantLigatures, fontStretch } = getComputedStyle(block);
+  const key = (text) => `${fontVariantAlternates} ${fontVariantLigatures} ${fontStretch} ${text}`;
+  const fresh = new Map(texts.map((text) => [key(text), text]).filter(([k]) => !gains.has(k)));
   if (fresh.size) {
     if (!gauge) {
       gauge = document.createElement("div");
       gauge.setAttribute("aria-hidden", "true");
-      gauge.style.cssText = "position: fixed; top: 0; left: 0; visibility: hidden; white-space: nowrap; font-size: 100px; contain: strict;";
+      gauge.style.cssText = "position: fixed; top: 0; left: 0; visibility: hidden; white-space: nowrap; font-size: 100px; text-rendering: geometricPrecision; contain: strict;";
       document.body.append(gauge);
     }
     Object.assign(gauge.style, { fontFamily, fontVariantAlternates, fontVariantLigatures });
-    const pairs = [...fresh].map(([k, text]) => [k, ...[0, OPEN].map((steps) => {
+    const pairs = [...fresh].map(([k, text]) => [k, ...[0, STEPS].map((steps) => {
       const span = document.createElement("span");
       span.style.cssText = "position: absolute;";
-      span.style.fontFeatureSettings = opened(steps);
+      span.style.fontStretch = stretched(fontStretch, steps);
       span.textContent = text;
       return span;
     })]);
@@ -167,25 +165,56 @@ function measureGains(words, block) {
     for (const [k, a, b] of pairs) gains.set(k, (b.getBoundingClientRect().width - a.getBoundingClientRect().width) / 100);
     gauge.replaceChildren();
   }
-  return (w) => gains.get(key(w));
+  return (text) => gains.get(key(text));
 }
-// The lines of these blocks filled. A stop has no space after it but what its line lacks (style.css),
-// which is shared among them, no more than so much (MOST, em) after each, and before a high one, which
-// else is close to its word; what's lacking still opens the words a hair, too little to see as spaces,
-// and then the letters that don't join (of the words whole on the line).
+// What of a word's text is on its first line, and what on the next; null if that can't be told.
+function halves(word) {
+  const range = document.createRange(), chars = [];
+  const walker = document.createTreeWalker(word, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) for (let i = 0; i < n.length; i++) chars.push([n, i]);
+  const top = (i) => {
+    range.setStart(...chars[i]);
+    range.setEnd(chars[i][0], chars[i][1] + 1);
+    const r = [...range.getClientRects()].at(-1);  // (the first of a line has one at the end of the line before, too)
+    return r?.width ? r.top + r.height / 2 : null;
+  };
+  const text = chars.map(([n, i]) => n.data[i]).join("");
+  let first = null;
+  for (let i = 0; i < chars.length; i++) {
+    if (/[\p{M}\u00ad]/u.test(text[i])) continue;
+    const y = top(i);
+    if (y === null) continue;
+    if (first === null) first = y;
+    else if (y > first + 4) return [text.slice(0, i), text.slice(i)];
+  }
+  return null;
+}
+// The lines of these blocks filled. What a line lacks is shared in one proportion among all that gives on it: its
+// letters, which stand up to MOST.letters wider (hundredths of a line's usual width), and its stops, with up to so
+// much (em) after each, and before a high one. That's how the scribe of Vat. gr. 1613 does it: of what his lines give, nine
+// tenths are in the letters, a join giving .6 of what a gap does, and the breaks between words are nothing
+// special. A word on two lines goes between the two; a paragraph's last line is as the others are on the whole.
+// A stop that ends a line stands outside, as his mostly do.
 // The lines are to break where they did. But a syllable may be counted wider, as a line is broken,
-// than it's then drawn (its last letter would run into the next): where that moves one, the block is
-// done again with more room left at the edge (ROOM, em), or in the end not at all.
-// The last line, which isn't filled, has room for its stops as they'd usually be (LAST, of the most).
-const MOST = { stop: 0.73, high: 0.3, gap: 0.08 }, ROOM = [0.02, 0.15, 0.4], LAST = 0.45;
-function fitStops(blocks, tries = 0) {
-  const all = blocks.map((block) => ({ block, marks: [...block.querySelectorAll(".stop, .high, .gap, .word, .w:not(.lw)")] })).filter((b) => b.marks.length);
-  for (const { marks } of all) for (const m of marks) if (m.style.length) for (const p of ["--gap", "padding-left", "font-feature-settings"]) m.style.removeProperty(p);
-  if (tries === ROOM.length) return;
-  const range = document.createRange(), widen = [], short = [], was = new Map();
+// than it's then drawn (its last letter would run into the next; so in Firefox): where that moves one, the
+// block is done again, made wider for its lines to be broken in, by less than any syllable needs (WIDER, em);
+// and then with less asked of the first line that still breaks elsewhere (less), or in the end not at all.
+const MOST = { letters: 9, stop: 0.45, high: 0.2 }, ROOM = 0.02, WIDER = 0.22, TRIES = 14;
+const STEPS = MOST.letters * 4;  // (a quarter of a hundredth: the browsers keep no finer widths)
+const stretched = (base, steps) => `${parseFloat(base) + steps / 4}%`;
+const USUAL = 2 / MOST.letters;  // (a line by itself: as wide as text whose lines aren't filled, style.css)
+function fitLines(blocks, tries = 0, less = new Map()) {
+  const all = blocks.map((block) => ({ block, marks: [...block.querySelectorAll(".stop, .high, .low, .word, .w:not(.lw)")] })).filter((b) => b.marks.length);
+  for (const { marks } of all) for (const m of marks) if (m.style.length) for (const p of ["--gap", "padding-left", "letter-spacing", "font-stretch"]) m.style.removeProperty(p);
+  for (const { block } of all) if (block.style.marginRight) block.style.marginRight = "";
+  if (tries === TRIES) return;
+  const range = document.createRange(), was = new Map(), found = [], widen = [];
   const places = ({ block, marks }) => {
     const top = block.getBoundingClientRect().top;
-    return [block, ...marks].map((e) => Math.round(e.getBoundingClientRect().bottom - top)).join();
+    return marks.map((m) => {
+      const r = m.getBoundingClientRect();
+      return `${Math.round(r.top - top)} ${Math.round(r.bottom - top)}`;
+    });
   };
   for (const b of all) {  // (all measured, then all set: one layout)
     const { block, marks } = b;
@@ -193,15 +222,28 @@ function fitStops(blocks, tries = 0) {
     if (!box.width) continue;
     was.set(b, places(b));
     const edge = box.right - parseFloat(style.paddingRight), em = parseFloat(style.fontSize);
-    const lines = [], lacking = [];
-    for (const m of marks) {
-      const kind = /^(stop|high|gap)$/.test(m.className) ? m.className : "word";
-      const rects = m.getClientRects(), r = rects[0];
-      if (!r || (kind === "word" && rects.length > 1)) continue;
+    const lines = [], split = [];
+    b.lineOf = new Map();
+    const lineAt = (r) => {
       const y = (r.top + r.bottom) / 2;
       let line = lines.at(-1);
-      if (!line || Math.abs(line.y - y) >= r.height / 2) lines.push(line = { y, marks: [], right: 0 });
-      line.marks.push([m, kind, r.left]);
+      if (!line || Math.abs(line.y - y) >= r.height / 2) lines.push(line = { y, stops: [], words: [], right: 0, hang: 0 });
+      return line;
+    };
+    for (const m of marks) {
+      const kind = /^(stop|high|low)$/.test(m.className) ? m.className : "word";
+      const rects = m.getClientRects(), r = rects[0], z = rects[rects.length - 1];  // (a break within it, too, has one: no wider than nothing)
+      if (!r) continue;
+      const line = lineAt(r);
+      b.lineOf.set(m, lines.length - 1);
+      if (kind === "high" || kind === "low") line.final = [m, r];
+      if (kind === "high" || kind === "stop") line.stops.push([m, kind, r.left]);
+      else if (kind === "low") continue;
+      else if (z.top < r.bottom - r.height / 2) line.words.push([m, m.textContent]);
+      else {
+        const parts = halves(m);
+        if (parts) split.push([m, parts, line, lineAt(z)]);
+      }
     }
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     let at = 0;
@@ -214,40 +256,70 @@ function fitStops(blocks, tries = 0) {
     }
     range.selectNodeContents(block);
     const last = [...range.getClientRects()].at(-1);
-    for (const { y, marks: on, right } of lines) {
-      const ends = last && y >= last.top && y <= last.bottom;
-      let room = (edge - right) / em - ROOM[tries];
-      for (const gaps of ends ? [false] : [false, true]) {
-        // (not a space its line ends with)
-        const these = on.filter(([, kind, left]) => kind !== "word" && (kind === "gap") === gaps && (kind === "high" || left < right - 0.5));
-        const most = these.reduce((sum, [, kind]) => sum + MOST[kind], 0);
-        const share = most ? Math.min(ends ? LAST : 1, room / most) : 0;
-        if (share <= 0.02) continue;
-        room -= share * most;
-        for (const [m, kind] of these) widen.push([m, kind, `${(MOST[kind] * share * em).toFixed(2)}px`]);
-      }
-      if (!ends && room > 0.02) lacking.push([on.filter(([, kind]) => kind === "word").map(([m]) => m), room]);
+    for (const [i, line] of lines.entries()) {
+      line.ends = !last || (line.y >= last.top && line.y <= last.bottom);
+      line.stops = line.stops.filter(([, kind, left]) => kind === "high" || left < line.right - 0.5);  // (not a space it ends with)
+      const [final, r] = line.final ?? [];
+      line.final = final && !line.ends && line.right - r.right < 1 ? final : null;
+      if (line.final) line.hang = r.width;
+      line.room = (edge + line.hang - line.right) / em - ROOM - (less.get(block)?.get(i) ?? 0);
     }
-    if (lacking.length) short.push([block, lacking]);
+    found.push({ block, em, lines, split });
   }
-  for (const [block, lacking] of short) {
-    const gain = measureGains(lacking.flatMap(([words]) => words), block);
-    for (let [words, room] of lacking) {
-      words = words.filter((w) => gain(w) > 0.001);
-      const most = words.reduce((sum, w) => sum + gain(w), 0);
-      const steps = Math.min(OPEN, Math.floor(room / most * OPEN));
-      room -= most * steps / OPEN;
-      for (const w of words) {  // (what's left of a step, to the first words)
-        const more = steps < OPEN && gain(w) / OPEN <= room ? 1 : 0;
-        room -= more * gain(w) / OPEN;
-        if (steps + more) widen.push([w, "word", opened(steps + more)]);
+  for (const { block, em, lines, split } of found) {
+    const gain = measureGains([...lines.flatMap(({ words }) => words.map(([, text]) => text)), ...split.flatMap(([, parts]) => parts)], block);
+    const base = getComputedStyle(block).fontStretch;
+    for (const line of lines) {
+      line.gives = line.words.reduce((sum, [, text]) => sum + gain(text), 0) + line.stops.reduce((sum, [, kind]) => sum + MOST[kind], 0);
+      line.parts = 0;
+    }
+    for (const [, parts, a, b] of split) { a.parts += gain(parts[0]); b.parts += gain(parts[1]); }
+    const share = (room, gives) => gives > 0.001 ? Math.max(0, Math.min(1, room / gives)) : 0;
+    const full = lines.filter((line) => !line.ends);
+    for (const line of full) line.share = share(line.room, line.gives + line.parts);
+    const mean = full.length ? full.reduce((sum, line) => sum + line.share, 0) / full.length : USUAL;
+    for (const line of lines) if (line.ends) line.share = Math.min(mean, share(line.room, line.gives + line.parts));
+    // A word on two lines, first: between the two, or more where one would be left short, and no more than
+    // either has room for. What's left is for the others.
+    for (const line of lines) {
+      line.least = line.ends || !line.parts ? 0 : (line.room - line.gives) / line.parts;
+      line.most = line.parts > 0.001 ? line.room / line.parts : 1;
+    }
+    for (const [m, parts, a, b] of split) {
+      const steps = Math.max(0, Math.floor(Math.min(1, a.most, b.most, Math.max((a.share + b.share) / 2, a.least, b.least)) * STEPS));
+      a.room -= gain(parts[0]) * steps / STEPS;
+      b.room -= gain(parts[1]) * steps / STEPS;
+      if (steps) widen.push([m, "font-stretch", stretched(base, steps)]);
+    }
+    for (const line of lines) {
+      const s = line.ends ? Math.min(line.share, share(line.room, line.gives)) : share(line.room, line.gives);
+      const steps = Math.floor(s * STEPS);
+      let rest = s * line.gives;
+      for (const [m, kind] of line.stops) {
+        widen.push([m, kind === "stop" ? "--gap" : "padding-left", `${(MOST[kind] * s * em).toFixed(2)}px`]);
+        rest -= MOST[kind] * s;
       }
+      for (const [, text] of line.words) rest -= gain(text) * steps / STEPS;
+      for (const [m, text] of line.words) {  // (what's left of a step, to the first words)
+        const more = steps < STEPS && gain(text) / STEPS <= rest ? 1 : 0;
+        rest -= more * gain(text) / STEPS;
+        if (steps + more) widen.push([m, "font-stretch", stretched(base, steps + more)]);
+      }
+      if (line.final) widen.push([line.final, "letter-spacing", `${-line.hang}px`]);
     }
   }
-  const HOW = { stop: "--gap", word: "font-feature-settings" };
-  for (const [m, kind, by] of widen) m.style.setProperty(HOW[kind] ?? "padding-left", by);
-  const moved = [...was].filter(([b, at]) => places(b) !== at).map(([b]) => b.block);
-  if (moved.length) fitStops(moved, tries + 1);
+  for (const [m, property, by] of widen) m.style.setProperty(property, by);
+  if (tries) for (const { block, em } of found) block.style.marginRight = `${(parseFloat(getComputedStyle(block).marginRight) - WIDER * em).toFixed(2)}px`;
+  const moved = [];
+  for (const [b, before] of was) {
+    const now = places(b), at = now.findIndex((place, i) => place !== before[i]);
+    if (at < 0) continue;
+    moved.push(b.block);
+    if (!tries) continue;
+    const by = less.get(b.block) ?? new Map(), line = b.lineOf.get(b.marks[at]);
+    less.set(b.block, by.set(line, by.has(line) ? by.get(line) * 2 : 0.25));
+  }
+  if (moved.length) fitLines(moved, tries + 1, less);
 }
 const filling = () => {
   const { font, handContinua } = document.documentElement.dataset;
@@ -257,11 +329,12 @@ const filling = () => {
 // now, as it changes, and as more is drawn (a word cut out of its text, to be looked up, too).
 // A block's lines are fitted as it's first laid out (which is as it's scrolled near) and as its size changes.
 function keepFilled(root, fills) {
-  const sizes = new ResizeObserver((changes) => { if (filling()) fitStops(changes.map((c) => c.target)); });
+  const sizes = new ResizeObserver((changes) => { if (filling()) fitLines(changes.map((c) => c.target)); });
   const refit = (blocks) => {
     for (const b of blocks) { sizes.unobserve(b); sizes.observe(b); }
   };
   const BLOCK = ".text, .para-body, .sch";
+  const filled = () => [...root.querySelectorAll(BLOCK)].filter(fills);
   const fillIn = (node) => {
     const nodes = [], blocks = new Set();
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -292,9 +365,9 @@ function keepFilled(root, fills) {
   let was = null;
   const again = () => {
     if (was !== (was = `${filling()} ${carving()}`)) fillIn(root);
-    else if (filling()) refit(root.querySelectorAll(BLOCK));  // (other letterforms, another size)
+    else if (filling()) refit(filled());  // (other letterforms, another size)
   };
-  document.fonts.addEventListener("loadingdone", () => { if (filling()) refit(root.querySelectorAll(BLOCK)); });
+  document.fonts.addEventListener("loadingdone", () => { if (filling()) refit(filled()); });
   for (const setting of ["letterschange", "sizechange"]) document.addEventListener(setting, again);
   again();
 }
