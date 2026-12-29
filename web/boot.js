@@ -106,13 +106,9 @@
     // How wide it runs, in hundredths (for a day a choice of three, by name).
     const w = localStorage.getItem("handWidth"), width = { medium: 100, wide: 107 }[w] ?? Number(w);
     if (width >= 94 && width <= 107) document.documentElement.style.setProperty("--hand-width", `${width}%`);
-    // Automatic: as it was last worked out, until theme.js has a row to go by.
-    const last = document.documentElement.dataset.handFit && /^(usual|narrow) (\d+)$/.exec(localStorage.getItem("handFitLast"));
-    if (last) {
-      if (last[1] === "narrow") document.documentElement.dataset.handLetters = "narrow";
-      else delete document.documentElement.dataset.handLetters;
-      document.documentElement.style.setProperty("--hand-width", `${last[2]}%`);
-    }
+    // Automatic: as it was last worked out, until theme.js has a text to go by.
+    const last = Number(localStorage.getItem("handFitLast"));
+    if (document.documentElement.dataset.handFit && last >= 94 && last <= 107) document.documentElement.style.setProperty("--hand-width", `${last}%`);
   } catch {}
   {
     let font = "gentium";
