@@ -42,9 +42,7 @@
   :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
   :root[data-font="menologion"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
 }
-/* (How wide the text runs, of the width the font had before it had several: 107% is the scribe's own.) */
-:root[data-font="menologion"][data-hand-width="medium"] { --hand-width: 100%; }
-:root[data-font="menologion"][data-hand-width="wide"] { --hand-width: 107%; }
+/* (How wide the text runs, --hand-width, of the width the font had before it had several: 107% is the scribe's own. The Aa menu's slider sets it, 94 to 107: boot.js, theme.js.) */
 :root[data-font="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #verses .verse :is(.para, .ps), #scholia-body .sch-src[lang="grc"] .sch) { font-stretch: var(--hand-width); text-rendering: geometricPrecision; }  /* (each letter where it's to stand, not at the next whole pixel) */
 :root[data-font="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
@@ -370,6 +368,12 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 /* The choices wrap among themselves, beside the label rather than under it. */
 .font-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; min-width: 0; }
 .size-name { min-width: 5.2rem; }
+.width-row .font-choices { flex-wrap: nowrap; align-items: center; gap: 0.7rem; min-height: 2rem; }
+.width-row .size-value { min-width: 2.8rem; }
+/* (While its slider is held, the rest of the menu is out of the way: the text it changes is behind.) */
+#size-menu.sliding { background: none; border-color: transparent; box-shadow: none; }
+#size-menu.sliding > :not(.width-row) { visibility: hidden; }
+#size-menu.sliding .width-row { background: var(--bg); border-radius: 10px; box-shadow: 0 0 0 0.5rem var(--bg), 0 0 0 calc(0.5rem + 1px) var(--rule); }
 .theme-choice, .lang-choice, .accent-choice, .letters-choice, .pictures-choice, .stream-choice, .suda-choice, .hand-choice {
   padding: 0.2rem 0.5rem;
   font-size: 17px;
@@ -1073,7 +1077,7 @@ body.playing .play .icon-pause { display: block; }
 .time { font-variant-numeric: tabular-nums; font-size: 12.5px; min-width: 2.6rem; text-align: center; }
 
 /* Range inputs (seek and volume): thin track filled up to the thumb (--pct). */
-#seek, #volume {
+#seek, #volume, .hand-slider {
   --pct: 0%;
   -webkit-appearance: none;
   appearance: none;
@@ -1084,6 +1088,7 @@ body.playing .play .icon-pause { display: block; }
   margin: 0;
 }
 #seek { flex: 1; min-width: 0; }
+.hand-slider { flex: 1; min-width: 7rem; box-sizing: content-box; padding: 0.8rem 0; background-clip: content-box; }  /* (room for a finger, over and under its track) */
 /* The volume, upright in its pop-up: loud at the top, filled from the bottom. */
 #volume {
   writing-mode: vertical-lr;
@@ -1092,18 +1097,18 @@ body.playing .play .icon-pause { display: block; }
   height: 6rem;
   background: linear-gradient(to top, var(--current-bar) var(--pct), var(--rule) var(--pct));
 }
-#seek::-webkit-slider-thumb, #volume::-webkit-slider-thumb {
+#seek::-webkit-slider-thumb, #volume::-webkit-slider-thumb, .hand-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 13px; height: 13px; border-radius: 50%;
   background: var(--current-bar); border: 2px solid var(--bg);
   box-shadow: 0 0 0 1px var(--current-bar);
 }
-#seek::-moz-range-thumb, #volume::-moz-range-thumb {
+#seek::-moz-range-thumb, #volume::-moz-range-thumb, .hand-slider::-moz-range-thumb {
   width: 11px; height: 11px; border-radius: 50%;
   background: var(--current-bar); border: 2px solid var(--bg);
   box-shadow: 0 0 0 1px var(--current-bar);
 }
-#seek:focus-visible, #volume:focus-visible { outline: 2px solid var(--current-bar); outline-offset: 4px; }
+#seek:focus-visible, #volume:focus-visible, .hand-slider:focus-visible { outline: 2px solid var(--current-bar); outline-offset: 4px; }
 
 /* The media bar's side: the volume and the playback speed. With a mouse the volume's slider
    pops up above the speaker while it's hovered (or focused); on a touch screen there's no

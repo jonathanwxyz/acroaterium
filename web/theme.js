@@ -168,12 +168,11 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handLetters" data-value="narrow" aria-pressed="false">Narrow</button>
         </span>
       </div>
-      <div class="font-row hand-row" role="group" aria-label="Width" title="How far apart the letters stand: wide is about as in the manuscript">
+      <div class="font-row hand-row width-row" title="How far apart the letters stand: at the right end as in the manuscript">
         <span class="size-name">Width</span>
         <span class="font-choices">
-          <button class="hand-choice" data-key="handWidth" data-value="" aria-pressed="false">Narrow</button>
-          <button class="hand-choice" data-key="handWidth" data-value="medium" aria-pressed="false">Medium</button>
-          <button class="hand-choice" data-key="handWidth" data-value="wide" aria-pressed="false">Wide</button>
+          <input class="hand-slider" type="range" min="94" max="107" step="1" value="94" aria-label="Width">
+          <output class="size-value">94%</output>
         </span>
       </div>
       <div class="font-row hand-row colour-row" role="group" aria-label="Ink colour" title="Brown, as in the manuscript (in the light theme)">
@@ -289,6 +288,27 @@ window.wordPictures = (() => {
     }
   }
   showHand();
+  // How wide it runs: a slider, on trial. The text follows as it's drawn along, a frame at a time.
+  const widthSlider = sizeMenu.querySelector(".hand-slider"), widthShown = sizeMenu.querySelector(".width-row .size-value");
+  function showWidth() {
+    const width = parseFloat(document.documentElement.style.getPropertyValue("--hand-width")) || 94;
+    widthSlider.value = width;
+    widthSlider.style.setProperty("--pct", `${(width - 94) / 13 * 100}%`);
+    widthShown.textContent = `${width}%`;
+  }
+  showWidth();
+  let widening = 0;
+  widthSlider.addEventListener("pointerdown", () => sizeMenu.classList.add("sliding"));
+  for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => sizeMenu.classList.remove("sliding"));
+  widthSlider.addEventListener("input", () => {
+    const width = Number(widthSlider.value);
+    if (width === 94) document.documentElement.style.removeProperty("--hand-width");
+    else document.documentElement.style.setProperty("--hand-width", `${width}%`);
+    try { width === 94 ? localStorage.removeItem("handWidth") : localStorage.setItem("handWidth", String(width)); } catch {}
+    showWidth();
+    cancelAnimationFrame(widening);
+    widening = requestAnimationFrame(() => document.dispatchEvent(new Event("sizechange")));
+  });
   function showStream() {
     for (const b of sizeMenu.querySelectorAll(".stream-choice")) b.setAttribute("aria-pressed", String((b.dataset.stream === "wifi") === window.wifiOnly.on));
   }

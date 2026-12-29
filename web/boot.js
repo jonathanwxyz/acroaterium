@@ -98,10 +98,13 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handWidth", ["medium", "wide"]], ["handColour", ["brown"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handColour", ["brown"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }
+    // How wide it runs, in hundredths (for a day a choice of three, by name).
+    const w = localStorage.getItem("handWidth"), width = { medium: 100, wide: 107 }[w] ?? Number(w);
+    if (width >= 94 && width <= 107) document.documentElement.style.setProperty("--hand-width", `${width}%`);
   } catch {}
   {
     let font = "gentium";
