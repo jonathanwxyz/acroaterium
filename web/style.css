@@ -601,26 +601,25 @@ body.para-beside:not(.focused) #verses > .para-paragraph {
 body.para-beside:not(.focused) #verses > :is(.verse:not(.title), .trans) { margin-right: calc(var(--para-w, 44%) + 1rem); }
 body.para-beside:not(.focused) #verses > .verse:not(.title) { margin-bottom: 0.35rem; }
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
-.para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 3px; transition: color 120ms ease, background-color 120ms ease; }
-.para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bg) 80%, transparent); }
+.para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color 120ms ease, background-color 120ms ease; }
+.para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent); padding: 2px; margin: 0 -2px; }  /* (as .sent, below) */
 body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
-.w { border-radius: 3px; transition: background-color 80ms ease; }
+.w { border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 80ms ease; }
 .w.linked {
   background: color-mix(in srgb, var(--current-bar) 22%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bar) 22%, transparent);
+  padding: 2px; margin: 0 -2px;
 }
 /* Only where there is real hover: on touch a tap would leave the tint stuck. */
 @media (hover: hover) {
   .w[data-gloss]:hover {
     background: color-mix(in srgb, var(--current-bar) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bar) 22%, transparent);
+    padding: 2px; margin: 0 -2px;
   }
 }
 
 .w { cursor: pointer; }
-.w.selected { background: color-mix(in srgb, var(--current-bar) 30%, transparent); border-radius: 3px;
-              box-shadow: 0 0 0 2px color-mix(in srgb, var(--current-bar) 30%, transparent); }
+.w.selected { background: color-mix(in srgb, var(--current-bar) 30%, transparent);
+              padding: 2px; margin: 0 -2px; }
 
 :is(#card, #suda-card) {
   position: fixed;
@@ -1443,7 +1442,8 @@ body.no-audio .verse { cursor: auto; }
 /* (A word that ends in ου and ends its line: the two in one sign, as other scribes have them there; shared.js: fitLines.) */
 :root[data-font="menologion"]:not([data-hand-continua="off"]) [data-ou] { font-variant-alternates: styleset(var(--hand-forms), var(--hand-spaces), last-ou); }
 :root[data-font="menologion"] .stop { font-variant-alternates: normal; word-spacing: calc(var(--gap, 0px) - 0.3277em); }
-:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .low, .gap, .word, .w) { word-spacing: normal !important; letter-spacing: normal !important; padding-left: 0 !important; font-stretch: inherit !important; }
+:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .low, .gap, .word, .w) { word-spacing: normal !important; letter-spacing: normal !important; font-stretch: inherit !important; }
+:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) .high { padding-left: 0 !important; }
 /* (On a phone the lines keep their whole width: the first sticks out into the margin, the section's
    number moved over for it, and a paraphrase's or a note's into its own.) */
 @media (max-width: 520px) {
@@ -1463,15 +1463,17 @@ body.no-audio .verse { cursor: auto; }
    next section lights up there in turn); a sentence is tapped to go to it. The paragraph
    itself isn't a target, and there is no focused mode. */
 #verses.prose .sent {
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
   transition: background-color 120ms ease;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+  padding: 2px;  /* (what's lit reaches a little past the words, without moving them: not a ring of shadow, which between two pixels leaves a hair's breadth of the page showing) */
+  margin: 0 -2px;
 }
-#verses.prose .sent.current { background: var(--current-bg); box-shadow: 0 0 0 2px var(--current-bg); }
-#verses.prose .sent.current.pausing { background: var(--pause-bg); box-shadow: 0 0 0 2px var(--pause-bg); }
-#verses.prose .sent.held { box-shadow: 0 0 0 2px var(--current-bg), inset 0 -2px 0 var(--current-bar); }
+#verses.prose .sent.current { background: var(--current-bg); }
+#verses.prose .sent.current.pausing { background: var(--pause-bg); }
+#verses.prose .sent.held { box-shadow: inset 0 -2px 0 var(--current-bar); }
 /* (Line by line, a sentence's background is drawn over the line before, and would cut its long letters' tails off:
    so where one is lit the words are drawn after all of them. The paraphrase's likewise.) */
 #verses .text:has(.sent.current) :is(.w, .word, .high, .low), #verses .para-body:has(.para-sent.active) :is(.w, .word, .high, .low) { position: relative; }

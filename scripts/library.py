@@ -1571,6 +1571,10 @@ def perseus(src, verbose, title):
                 raise
     else:
         sys.exit(f"perseus: no Greek edition of {work} found")
+    file = f"data/raw/library/perseus_{work}.{edition}.xml"
+    fixes, found = text_fixes(file), set()
+    xml = fix_misprints(unicodedata.normalize("NFC", xml), fixes, found) if fixes else xml
+    report_misprints(file, fixes, found)
     body = ElementTree.fromstring(xml.encode()).find(f".//{TEI}body")
     segments = []
     state = {"div": 1, "ref": None, "speaker": None, "para": 1, "buf": []}
