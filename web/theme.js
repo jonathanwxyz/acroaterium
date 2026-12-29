@@ -276,8 +276,9 @@ window.wordPictures = (() => {
     const letters = document.documentElement.dataset.letters ?? "book";
     for (const b of sizeMenu.querySelectorAll(".letters-choice")) b.setAttribute("aria-pressed", String(b.dataset.letters === letters));
   }
-  // Menologion's own rows (a Byzantine minuscule): its ligatures, majuscule forms, word
+  // Menologion's own rows (a Byzantine minuscule): its majuscule forms, word
   // spaces, width and ink's colour. The usual is "", and not kept (boot.js, style.css).
+  let widthAsked = null;
   function showHand() {
     for (const b of sizeMenu.querySelectorAll(".hand-choice")) {
       b.setAttribute("aria-pressed", String((document.documentElement.dataset[b.dataset.key] ?? "") === b.dataset.value));
@@ -369,11 +370,20 @@ window.wordPictures = (() => {
     const handBtn = e.target.closest(".hand-choice");
     if (handBtn) {
       const { key, value } = handBtn.dataset;
-      if (value) document.documentElement.dataset[key] = value;
-      else delete document.documentElement.dataset[key];
-      try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
-      showHand();
-      document.dispatchEvent(new Event("sizechange"));
+      const change = () => {
+        try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
+        if (value) document.documentElement.dataset[key] = value;
+        else delete document.documentElement.dataset[key];
+        showHand();
+        document.dispatchEvent(new Event("sizechange"));
+      };
+      if (key !== "letterWidth") return change();
+      // Each width is a font of its own: the text changes once it's there, or it would be in another font meanwhile.
+      // (If another width is chosen before then, that one's what it changes to. If it can't be had, it stays as it is.)
+      for (const b of sizeMenu.querySelectorAll('.hand-choice[data-key="letterWidth"]')) b.setAttribute("aria-pressed", String(b === handBtn));
+      const family = { narrow: "Menologion Narrow", wide: "Menologion" }[value] ?? "Menologion Slim";
+      const turn = widthAsked = {};
+      document.fonts.load(`1em "${family}"`, "α").then(() => { if (turn === widthAsked) change(); }, () => { if (turn === widthAsked) showHand(); });
       return;
     }
     const streamBtn = e.target.closest(".stream-choice");

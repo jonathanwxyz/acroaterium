@@ -402,7 +402,7 @@ body.library #size-menu { --topbar-h: 3.5rem; --player-h: 0px; }  /* (no player 
 .font-select[data-font="garamond"], .font-select option[value="garamond"] { font-family: "EB Garamond", serif; font-size: 17px; }
 .font-select[data-font="didot"], .font-select option[value="didot"] { font-family: "GFS Didot", serif; font-size: 15.5px; }
 .font-select[data-font="neohellenic"], .font-select option[value="neohellenic"] { font-family: "GFS Neohellenic", serif; font-size: 17px; }
-.font-select[data-font="menologion"], .font-select option[value="menologion"] { font-family: "Menologion", "Gentium Book Plus", serif; font-size: 17px; }
+.font-select[data-font="menologion"], .font-select option[value="menologion"] { font-family: "Gentium Book Plus", serif; font-size: 17px; }  /* (it has no Latin letters: naming it here would only have it downloaded) */
 .font-select[data-font="porson"], .font-select option[value="porson"] { font-family: "GFS Porson", "Gentium Book Plus", serif; font-size: 17px; }
 .font-select[data-font="alegreya"], .font-select option[value="alegreya"] { font-family: "Alegreya", serif; font-size: 16.5px; }
 .font-select[data-font="complutum"], .font-select option[value="complutum"] { font-family: "GFS Complutum", "Gentium Book Plus", serif; font-size: 16px; }
