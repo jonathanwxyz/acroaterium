@@ -146,7 +146,7 @@ document.fonts.addEventListener("loadingdone", () => gains.clear());
 let gauge = null;
 function measureGains(texts, block) {
   const { fontFamily, fontVariantAlternates, fontVariantLigatures, fontStretch } = getComputedStyle(block);
-  const key = (text) => `${fontFamily} ${fontVariantAlternates} ${fontVariantLigatures} ${fontStretch} ${text}`;
+  const key = (text) => `${fontFamily} ${fontVariantAlternates} ${fontVariantLigatures} ${text}`;  // (at any width: the axis runs straight, a step as much wherever it's taken)
   const fresh = new Map(texts.map((text) => [key(text), text]).filter(([k]) => !gains.has(k)));
   if (fresh.size) {
     if (!gauge) {

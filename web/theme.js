@@ -336,7 +336,15 @@ window.wordPictures = (() => {
   // Before the lines are filled again (shared.js), so first of all; and when the row itself changes.
   document.addEventListener("sizechange", fitWidth, true);
   const verses = document.getElementById("verses");
-  if (verses) new ResizeObserver(() => { if (fitWidth()) document.dispatchEvent(new Event("sizechange")); }).observe(verses);
+  if (verses) {
+    const refit = () => { if (fitWidth()) document.dispatchEvent(new Event("sizechange")); };
+    let resting = null;  // (as the window is dragged, once it rests: each step would set the whole text again)
+    new ResizeObserver(() => {
+      if (resting === null) refit();
+      clearTimeout(resting);
+      resting = setTimeout(refit, 150);
+    }).observe(verses);
+  }
   // Automatic no more: what it came to is kept as one's own choice.
   function ownWidth() {
     if (!root.dataset.handFit) return;
