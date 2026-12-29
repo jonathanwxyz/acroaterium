@@ -141,6 +141,8 @@ function markStops(n, before) {
 // How much wider a word is where its line is filled the most, in ems: measured once, off the page. (The font
 // has an axis of width, along which joins and the spaces between letters grow, and the letters stay as they are.)
 const gains = new Map();
+// (Measured before the letters had loaded, they were another font's.)
+document.fonts.addEventListener("loadingdone", () => gains.clear());
 let gauge = null;
 function measureGains(texts, block) {
   const { fontFamily, fontVariantAlternates, fontVariantLigatures, fontStretch } = getComputedStyle(block);

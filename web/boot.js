@@ -99,13 +99,20 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handColour", ["brown"]], ["handLight", ["bright"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handColour", ["brown"]], ["handLight", ["bright"]], ["handFit", ["auto"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }
     // How wide it runs, in hundredths (for a day a choice of three, by name).
     const w = localStorage.getItem("handWidth"), width = { medium: 100, wide: 107 }[w] ?? Number(w);
     if (width >= 94 && width <= 107) document.documentElement.style.setProperty("--hand-width", `${width}%`);
+    // Automatic: as it was last worked out, until theme.js has a row to go by.
+    const last = document.documentElement.dataset.handFit && /^(usual|narrow) (\d+)$/.exec(localStorage.getItem("handFitLast"));
+    if (last) {
+      if (last[1] === "narrow") document.documentElement.dataset.handLetters = "narrow";
+      else delete document.documentElement.dataset.handLetters;
+      document.documentElement.style.setProperty("--hand-width", `${last[2]}%`);
+    }
   } catch {}
   {
     let font = "gentium";

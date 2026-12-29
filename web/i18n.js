@@ -297,6 +297,8 @@ Object.assign(I18N.el, {
   "Narrow": "Στενά",
   "Narrow: letters an eighth narrower than the manuscript's, with strokes as thick": "Στενά: γράμματα κατά ένα όγδοο στενότερα από του χειρογράφου, με γραμμές εξίσου παχιές",
   "Width": "Πλάτος",
+  "Auto": "Αυτόματο",
+  "Automatic: the letters and the gaps by the length of the row, between two manuscripts' (a narrow column's and a wide one's)": "Αυτόματο: τα γράμματα και τα κενά κατά το μήκος της γραμμής, ανάμεσα σε δύο χειρόγραφα (ένα με στενή στήλη κι ένα με πλατιά)",
   "How far apart the letters stand: at the right end as in the manuscript": "Πόσο απέχουν τα γράμματα: στο δεξί άκρο όπως στο χειρόγραφο",
   "Black (for OLED screens)": "Μαύρο (για οθόνες OLED)",
   "Text brightness": "Φωτεινότητα κειμένου",

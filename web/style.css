@@ -1093,7 +1093,7 @@ body.playing .play .icon-pause { display: block; }
   margin: 0;
 }
 #seek { flex: 1; min-width: 0; }
-.hand-slider { flex: 1; min-width: 7rem; box-sizing: content-box; padding: 0.8rem 0; background-clip: content-box; }  /* (room for a finger, over and under its track) */
+.hand-slider { flex: 1; min-width: 5.5rem; box-sizing: content-box; padding: 0.8rem 0; background-clip: content-box; }  /* (room for a finger, over and under its track) */
 /* The volume, upright in its pop-up: loud at the top, filled from the bottom. */
 #volume {
   writing-mode: vertical-lr;

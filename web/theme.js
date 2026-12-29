@@ -172,6 +172,7 @@ window.wordPictures = (() => {
       <div class="font-row hand-row width-row" title="How far apart the letters stand: at the right end as in the manuscript">
         <span class="size-name">Width</span>
         <span class="font-choices">
+          <button class="hand-choice" data-key="handFit" data-value="auto" aria-pressed="false" title="Automatic: the letters and the gaps by the length of the row, between two manuscripts' (a narrow column's and a wide one's)">Auto</button>
           <input class="hand-slider" type="range" min="94" max="107" step="1" value="94" aria-label="Width">
           <output class="size-value">94%</output>
         </span>
@@ -306,10 +307,52 @@ window.wordPictures = (() => {
     widthShown.textContent = `${width}%`;
   }
   showWidth();
+  // Automatic (on trial): letters and gaps by the length of the row, counted in the height of an
+  // omicron. Measured in two manuscripts: in Urb. gr. 20, 36 to the row, letters .87 as wide as the
+  // Menologion's, 1.77 of room to a letter; in the Menologion, 84 and 2.06. Between them a straight
+  // line, beyond them no further. Of the letters' two widths the nearer; the gaps make up the rest.
+  const root = document.documentElement;
+  const OMICRON = 0.379;  // (its height, of the font's size)
+  function fitWidth() {
+    if (root.dataset.handFit !== "auto" || root.dataset.font !== "menologion") return false;
+    const text = [...document.querySelectorAll("#verses .verse:not(.title) .text")].find((e) => e.clientWidth > 0);
+    if (!text) return false;  // (the library: as it was last)
+    const style = getComputedStyle(text);
+    const row = (text.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / (parseFloat(style.fontSize) * OMICRON);
+    const was = `${root.dataset.handLetters ?? "usual"} ${parseFloat(root.style.getPropertyValue("--hand-width")) || 94}`;
+    const along = Math.min(Math.max((row - 36) / 48, 0), 1);
+    const narrow = row < (root.dataset.handLetters ? 62 : 58);  // (not to and fro at the middle, 60)
+    const width = Math.round(narrow ? 98.3 + 13.5 * along : 91 + 11.5 * along);
+    const now = `${narrow ? "narrow" : "usual"} ${width}`;
+    if (now === was) return false;
+    if (narrow) root.dataset.handLetters = "narrow";
+    else delete root.dataset.handLetters;
+    root.style.setProperty("--hand-width", `${width}%`);
+    try { localStorage.setItem("handFitLast", now); } catch {}
+    showHand();
+    showWidth();
+    return true;
+  }
+  // Before the lines are filled again (shared.js), so first of all; and when the row itself changes.
+  document.addEventListener("sizechange", fitWidth, true);
+  const verses = document.getElementById("verses");
+  if (verses) new ResizeObserver(() => { if (fitWidth()) document.dispatchEvent(new Event("sizechange")); }).observe(verses);
+  // Automatic no more: what it came to is kept as one's own choice.
+  function ownWidth() {
+    if (!root.dataset.handFit) return;
+    delete root.dataset.handFit;
+    try {
+      localStorage.removeItem("handFit");
+      root.dataset.handLetters ? localStorage.setItem("handLetters", "narrow") : localStorage.removeItem("handLetters");
+      localStorage.setItem("handWidth", String(parseFloat(root.style.getPropertyValue("--hand-width")) || 94));
+    } catch {}
+    showHand();
+  }
   let widening = 0;
   widthSlider.addEventListener("pointerdown", () => sizeMenu.classList.add("sliding"));
   for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => sizeMenu.classList.remove("sliding"));
   widthSlider.addEventListener("input", () => {
+    ownWidth();
     const width = Number(widthSlider.value);
     if (width === 94) document.documentElement.style.removeProperty("--hand-width");
     else document.documentElement.style.setProperty("--hand-width", `${width}%`);
@@ -403,6 +446,8 @@ window.wordPictures = (() => {
     const handBtn = e.target.closest(".hand-choice");
     if (handBtn) {
       const { key, value } = handBtn.dataset;
+      if (key === "handFit" && root.dataset.handFit) return ownWidth();
+      if (key === "handLetters") ownWidth();
       if (value) document.documentElement.dataset[key] = value;
       else delete document.documentElement.dataset[key];
       try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
