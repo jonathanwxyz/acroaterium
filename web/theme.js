@@ -83,6 +83,13 @@ window.wordPictures = (() => {
           <button class="theme-choice" data-theme="dark" aria-pressed="false" title="Dark" aria-label="Dark"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
         </span>
       </div>
+      <div class="font-row dark-row" role="group" aria-label="Dark page" title="Black: for OLED screens, where black is unlit">
+        <span class="size-name">Dark page</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="darkPage" data-value="" aria-pressed="false">Usual</button>
+          <button class="hand-choice" data-key="darkPage" data-value="black" aria-pressed="false">Black</button>
+        </span>
+      </div>
       <div class="font-row accent-row" role="group" aria-label="Accent">
         <span class="size-name">Accent</span>
         <span class="font-choices">

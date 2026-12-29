@@ -78,6 +78,7 @@
   try {
     const a = localStorage.getItem("accent");
     if (["red", "purple", "blue"].includes(a)) document.documentElement.dataset.accent = a;
+    if (localStorage.getItem("darkPage") === "black") document.documentElement.dataset.darkPage = "black";
   } catch {}
   try {
     const scales = [["textScale", "--text-scale"], ["uiScale", "--ui-scale"], ["pictureScale", "--picture-scale"]];
