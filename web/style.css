@@ -40,14 +40,17 @@
 :root.dark[data-font="menologion"][data-letter-width="wide"] { --greek: "Menologion Dark", "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 /* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
 :root[data-font="menologion"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
+/* Its titles, on a light page, in a darker grey than the interface's: strokes this thin want the contrast (5.6 to 1; the interface's has 3.5). */
+:root[data-font="menologion"]:not(.dark) :is(.eyebrow, .verse.title) { color: #6b6255; }
 /* On a dark page it's a little darker than other fonts' text (unless Bright is chosen in the Aa menu). */
 :root.dark[data-font="menologion"]:not([data-hand-light="bright"]) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #d4cab9; color: var(--text); }
 :root.dark[data-font="menologion"]:not([data-hand-light="bright"]):is([data-accent="purple"], [data-accent="blue"]) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #cbcbcd; }
-/* Its bars are a pixel thick at the text's size: they're clean only where their upper edge (0.3598 em above
-   the baseline) falls between two rows of pixels, and else are two grey rows. So the text goes up to the next size at which it does,
-   6% at most on an ordinary screen (boot.js: how large a pixel of the screen is); the 0.035px keep the Aa menu's steps apart. */
+/* Its small letters stand on the baseline, which lies between two rows of the screen's pixels, and are 0.3796 em high. Where that is
+   a whole number of pixels, both their edges are clean, and so are the bars along the top, a pixel thick; else they're grey rows. So the
+   text goes up to the next size at which it is (boot.js: how large a pixel of the screen is). Large pixels want larger letters: on an ordinary
+   screen half a pixel is added first, on one of twice as many pixels nothing. The 0.015px keep the Aa menu's steps apart. */
 @supports (font-size: round(up, 1em, 1px)) {
-  :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
+  :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3796 + max(0px, var(--device-px, 1px) - 0.5px) - 0.015px, var(--device-px, 1px)) / 0.3796); }
   :root[data-font="menologion"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
 }
 /* (How wide the text runs, --hand-width: along the font's own axis of width the joins and the gaps between letters grow, and the letters stay as they are. At 105%, or 109% with narrow letters and 101% with wide, the gap between two that don't join is a seventh of the step from line to line, as in nineteen manuscripts.) */
