@@ -742,7 +742,7 @@ def vamvas_verses():
     return _vamvas
 
 
-def translation(spec, segments):
+def translation(spec, segments, own_verses=None):
     """(div, seq, language, text) for the segments a translation has, by chapter and verse:
     a verse "12" of chapter 3 is the translation's 3:12; one numbered for another chapter
     ("30:15", Rahlfs's Proverbs), that chapter's; an addition ("1a") only where its chapter
@@ -761,12 +761,14 @@ def translation(spec, segments):
         Vulgate through Paratext's tables (septuagint_to_vulgate: the book as lxx.vrs names
         it, and as vul.vrs does), where "moved" and "refs" don't say;
       "skip": [36, 37]: chapters of ours with none (the Septuagint's order not the
-        translation's, as Exodus's last)."""
+        translation's, as Exodus's last).
+    own_verses: another edition's {(book, chapter, verse): ...} in the translation's numbering,
+    to have that for each segment instead (paragraphed)."""
     verses = {"web": web_verses, "vamvas": vamvas_verses, "brenton": brenton_verses,
               "vulgate": vulgate_verses}.get(spec["type"])
     if not verses:
         sys.exit(f"unknown translation type {spec['type']!r}")
-    verses = verses()
+    verses = own_verses or verses()
     moved = {}
     for a, b in spec.get("moved", {}).items():
         (ca, va), (cb, vb) = a.split(":"), map(int, b.split(":"))
@@ -810,6 +812,77 @@ def translation(spec, segments):
         book, c = chapters.get(c, (spec["book"], c))
         if text := verses.get((book, c, v)):  # (WEB lists the verses it omits, empty)
             out.append((div, seq, spec["lang"], text))
+    return out
+
+
+# The Bible's paragraphs, for reading it as prose: a verse that begins one has para 1, a verse that
+# only begins a new line 2, one that runs on 0 (segments.para).
+#   The New Testament: as the Patriarchal edition (Constantinople, 1904) prints it, from eBible.org's
+#     transcription of it (public domain), whose paragraph breaks were checked against the printed book.
+#   The Old: the Byzantine manuscripts' chapters differ from one to the next and no edition of the
+#     Church's sets a standard, so as the Greek of Brenton's Septuagint has it (Bagster's; eBible.org,
+#     public domain), found through the numbering of the text's Brenton translation in the catalogue.
+#   The books the manuscripts write in stichoi (STICHERA) have none: they're read verse by verse,
+#     every verse 1, as poetry is.
+# A chapter always begins one. A break the edition has within a verse is left out.
+PARAGRAPH_USFM = "https://ebible.org/Scriptures/{}_usfm.zip"
+STICHERA = {"psalms", "job", "proverbs", "ecclesiastes", "songofsongs", "wisdom", "sirach"}
+USFM_CODES = {"SNG": "SOL", "EZK": "EZE", "JOL": "JOE", "NAM": "NAH", "LJE": "EPJ", "DAG": "DNG",  # (the Old)
+              "MRK": "MAR", "JHN": "JOH", "PHP": "PHI", "JAS": "JAM", "1JN": "1JO", "2JN": "2JO", "3JN": "3JO"}
+_usfm = {}
+
+
+def usfm_paragraphs(edition):
+    """{(book, chapter, verse): "1" (a paragraph begins with it), "2" (a line of verse), "0"} of
+    an eBible.org edition in USFM, its books named as in the verse-per-line editions."""
+    if edition not in _usfm:
+        from net import fetch_cached
+        path = fetch_cached(PARAGRAPH_USFM.format(edition), CACHE / "usfm" / f"{edition}.zip", headers=UA)
+        out = {}
+        with zipfile.ZipFile(path) as z:
+            for name in z.namelist():
+                m = re.fullmatch(r"\d+-(\w{3}).*\.usfm", name)
+                if not m:
+                    continue
+                book, chapter, opens = USFM_CODES.get(m[1], m[1]), 0, "0"
+                for c, v, mark in re.findall(r"\\c (\d+)|\\v (\d+)|\\(p|m|q\d?)(?![\w*])", z.read(name).decode("utf-8-sig")):
+                    if c:
+                        chapter, opens = int(c), "0"
+                    elif mark:
+                        opens = "2" if mark[0] == "q" and opens != "1" else "1"
+                    else:
+                        out[(book, chapter, int(v))], opens = opens, "0"
+        for (book, c, v), opens in list(out.items()):  # (Ezra and Nehemiah are one book there)
+            if book == "EZR" and c > 10:
+                out[("NEH", c - 10, v)] = opens
+        _usfm[edition] = out
+    return _usfm[edition]
+
+
+def paragraphed(t, segments):
+    """A text's segments with its paragraphs marked, if it's a book of the Bible (by its source,
+    or its Brenton translation); any other's as they are."""
+    if t["slug"] in STICHERA:
+        return [(*s[:5], 1) for s in segments]
+    source, brenton = t.get("source", {}), next((x for x in t.get("translations", []) if x["type"] == "brenton"), None)
+    if source.get("type") == "byztxt":
+        spec = {"type": "web", "book": PT_CODE.get(source["book"], source["book"]), "lang": ""}
+        marks = usfm_paragraphs("grcbyz")
+    elif brenton:
+        spec, marks = brenton, usfm_paragraphs("grcbrent")
+    else:
+        return segments
+    found = {(div, seq): int(mark) for div, seq, _, mark in translation(spec, segments, marks)}
+    if not any(found.values()):
+        sys.exit(f"{t['slug']}: no paragraphs found")
+    out, chapter = [], None
+    for s in segments:
+        div, seq = s[:2]
+        para = found.get((div, seq), 0)
+        if seq <= 0 or div != chapter:
+            para = 1
+        chapter = div if seq > 0 else None
+        out.append((*s[:5], para))
     return out
 
 
@@ -2713,15 +2786,33 @@ def renew_notes(cat, slug):
     con.close()
 
 
+def renew_paragraphs(cat):
+    """Mark the Bible's paragraphs in the library again; everything else stays."""
+    con = sqlite3.connect(DB)
+    for t in cat["texts"]:
+        segments = con.execute("SELECT div, seq, ref, content, speaker, para FROM segments WHERE text = ? "
+                               "ORDER BY div, seq", (t["slug"],)).fetchall()
+        marked = paragraphed(t, segments) if segments else segments
+        if marked is not segments:
+            with con:
+                con.executemany("UPDATE segments SET para = ? WHERE text = ? AND div = ? AND seq = ?",
+                                [(s[5], t["slug"], *s[:2]) for s in marked])
+            print(f"{t['slug']}: {sum(s[5] == 1 and s[1] > 0 for s in marked)} paragraphs, {sum(s[1] > 0 for s in marked)} verses")
+    con.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--catalogue", type=Path, default=ROOT / "library" / "catalogue.json")
     ap.add_argument("-v", action="store_true", help="report each book")
     ap.add_argument("--notes", metavar="SLUG", help="only put this text's notes in again")
+    ap.add_argument("--paragraphs", action="store_true", help="only mark the Bible's paragraphs again")
     args = ap.parse_args()
     if not args.catalogue.exists():
         sys.exit(f"no catalogue at {args.catalogue}: copy library/catalogue.example.json there and edit it")
     cat = json.loads(args.catalogue.read_text(encoding="utf-8"))
+    if args.paragraphs:
+        return renew_paragraphs(cat)
     if args.notes:
         return renew_notes(cat, args.notes)
     categories = cat.get("categories", [])
@@ -2793,6 +2884,7 @@ def main():
             lines = [t["heading"]] if isinstance(t["heading"], str) else t["heading"]
             last = -1 if divs[0][0] in titled else 0  # (before its first chapter's title)
             segs = [(divs[0][0], last + k - len(lines) + 1, "", line, None, 1) for k, line in enumerate(lines)] + segs
+        segs = paragraphed(t, segs)
         if t.get("label"):
             divs = [(n, t["label"].format(n=n, N=GREEK_NUMERALS[n] if n < len(GREEK_NUMERALS) else n,
                                           numeral=greek_number(n)))
@@ -2891,7 +2983,7 @@ def main():
             ref     TEXT,                -- line number, or Stephanus section (172a)
             content TEXT NOT NULL,
             speaker TEXT,                -- speaker label where a speech begins (ΣΩ.)
-            para    INTEGER NOT NULL,    -- 1: starts a paragraph (always, for verse)
+            para    INTEGER NOT NULL,    -- 1: starts a paragraph (always, for poetry), 2: a new line in it
             PRIMARY KEY (text, div, seq));
         CREATE TABLE note_sources (
             text TEXT NOT NULL, id TEXT NOT NULL, siglum TEXT, name TEXT, lang TEXT,

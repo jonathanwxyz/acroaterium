@@ -17,6 +17,7 @@
       }
       document.body.classList.toggle("prose-text", meta.form === "prose");
       document.body.classList.toggle("has-para-view", !!meta.paraView);
+      document.body.classList.toggle("has-paragraphs", !!meta.paragraphs);
       if (Array.isArray(meta.collectionTexts) && meta.collectionTexts.length) {
         const sel = document.getElementById("title-select");
         if (sel) sel.disabled = false;

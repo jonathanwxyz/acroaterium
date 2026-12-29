@@ -1508,6 +1508,20 @@ body.no-audio .verse { cursor: auto; }
   #verses.prose .sent:hover { background: color-mix(in srgb, var(--current-bg) 45%, transparent); }
 }
 body.prose-text .toggle:has(#focused) { display: none; }
+/* The Bible in paragraphs (its own toggle): each one's translations under it, a verse's part
+   of them darker as it plays. */
+body:not(.has-paragraphs) .toggle:has(#show-paragraphs) { display: none; }
+/* (a note's verses, its label tapped: lit more faintly than the one playing, their numbers with them) */
+#verses.prose .seg[data-label] { border-radius: 6px; padding: 2px; margin: 0 -2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 240ms ease; }
+#verses.prose .seg.in-range { background-color: color-mix(in srgb, var(--current-bg) 60%, var(--bg)); }  /* (opaque: no seam where two meet) */
+/* (a paragraph's first verse has its number in the margin: coloured, as the light doesn't reach it) */
+#verses.prose .prose-para > .num { transition: color 240ms ease; }
+#verses.prose .prose-para:has(> .text > .seg.in-range:first-child, > .text > .seg[data-label]:first-child > .sent.current) > .num { color: var(--current-bar); }
+#verses .text:has(.seg.in-range) :is(.w, .word, .high, .low), #verses .text:has(.seg.in-range, .sent.current) .ref-mark { position: relative; }
+:is(.seg[data-label], .of-verse, #scholia-verse) .ref-mark { padding: 0 0.5em 0 0.1em; }
+.of-verse { transition: color 120ms ease; }
+.of-verse.active { color: var(--text); }
+#verses.prose .verse.title:has(+ .title) { margin-bottom: 0.4rem; }
 .speaker { color: var(--muted); font-size: 0.78em; letter-spacing: 0.05em; margin-right: 0.15em; }
 /* (in a text of named parts, the hymns', a paragraph's label is a line over it: "Ἀπολυτίκιον · Ἦχος πλ. αʹ") */
 .named-parts .speaker { display: block; margin: 0 0 0.15rem; line-height: 1.4; }

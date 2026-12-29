@@ -780,9 +780,10 @@ def notes_json(slug, n, a, b):
                        (slug, n, b, a)).fetchall()
     con.close()
     notes = {}
+    several = a != b  # (asked for a paragraph's: each note says which segment it's on)
     for first, last, source, body, parts in rows:
         a, b = ref.get(first, str(first)), ref.get(last, str(last))  # (a note's lines may run past the book's)
-        span = {"from": a, "to": b, "at": [first, last]} if a != b else {}  # (at: their places, seq)
+        span = {"from": a, "to": b, "at": [first, last]} if a != b else {"at": [first, last]} if several else {}  # (at: their places, seq)
         if parts:
             notes.setdefault(source, []).append({"parts": json.loads(parts), **span})
         else:

@@ -741,7 +741,8 @@
       for (const r of rows) {
         const fa = ref.has(r.pos_from) ? ref.get(r.pos_from) : String(r.pos_from);
         const fb = ref.has(r.pos_to) ? ref.get(r.pos_to) : String(r.pos_to);
-        const span = fa !== fb ? { from: fa, to: fb, at: [r.pos_from, r.pos_to] } : {};
+        const span = fa !== fb ? { from: fa, to: fb, at: [r.pos_from, r.pos_to] }
+          : a !== b ? { at: [r.pos_from, r.pos_to] } : {};  // (a paragraph's: which segment it's on)
         const list = (notes[r.source] ??= []);
         if (r.parts) {
           list.push({ parts: r.parts, ...span });

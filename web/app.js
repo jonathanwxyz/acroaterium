@@ -101,6 +101,7 @@ const showLatin = document.getElementById("show-latin");
 const showPsellos = document.getElementById("show-psellos");
 const showDoukas = document.getElementById("show-doukas");
 const showMain = document.getElementById("show-main");
+const showParagraphs = document.getElementById("show-paragraphs");
 const gloss = document.getElementById("gloss");
 const holdOnHover = document.getElementById("hold-on-hover");
 const focused = document.getElementById("focused");
@@ -131,17 +132,76 @@ let hovered = null;   // verse entry under the pointer
 let heldBy = null;    // verse we paused at because it was hovered
 let released = null;  // verse the reader resumed by hand while hovering: don't hold it again
 
-function render(data) {
-  DATA = data;
-  // (Again for the next chapter, carried on in place: nothing of the last one kept.)
+// The Bible in paragraphs (the "paragraphs" toggle), where the library has them (a verse that
+// begins none: scripts/library.py, paragraphed): laid out as prose, each verse a sentence of it,
+// numbered in the text, and timed as one.
+let LOADED = null;  // the book as it came: DATA, or what DATA lays out in paragraphs
+const canParagraph = (data) => data.cite === "verse" && data.form === "verse" && data.verses.some((v) => v.line > 0 && !v.para);
+function inParagraphs(data) {
+  let div, opens = true;  // (a selection's piece, or another chapter's verses, open one)
+  return { ...data, form: "prose", paragraphs: true, verses: data.verses.map(({ start, speechEnd, end, cut, ...v }) => {
+    const para = opens || !!v.para || v.div !== div;
+    div = v.div;
+    opens = !!v.jump || v.line <= 0;
+    return { ...v, para, ...(start != null ? { parts: [{ text: v.text, start, speechEnd, end, cut }] } : {}) };
+  }) };
+}
+const asShown = (data) => (showParagraphs.checked && canParagraph(data) ? inParagraphs(data) : data);
+
+function clearText() {
   verses = []; refs = []; passages = []; paragraphs = []; prologue = null;
   current = -1; focusIdx = -1; activePassages = [];
   hovered = heldBy = released = null;
-  scholiaCache.clear(); scholiaLoaded.clear(); wordCache.clear(); wordLoaded.clear();
   if (selected) closeCard();
-  list.replaceChildren();  // the loading skeleton
+  list.replaceChildren();
+}
+function layOut(data, has) {
+  // Focused mode shows whole rows: not for prose, where a sentence is what plays.
+  document.body.classList.toggle("prose-text", data.form === "prose");
+  if (!has.has("audio") || data.form === "prose") document.body.classList.remove("focused");
+  list.classList.toggle("prose", data.form === "prose");
+  if (data.form === "prose") renderProse(data, has);
+  else renderVerse(data, has);
+  markBare();
+  applyScholia();
+}
+// The toggle changed: the same verses laid out the other way, the recording left as it is, and
+// the verse at the middle of the screen kept there.
+function layOutAgain() {
+  if (!LOADED || !canParagraph(LOADED)) return;
+  const was = focusedMode() ? null : placeAtMiddle();
+  const playing = verses[current] ?? null, held = !!heldBy;
+  endGlide();
+  clearRange();
+  clearText();
+  tappedRow = null;
+  DATA = asShown(LOADED);
+  layOut(DATA, new Set(DATA.features ?? []));
+  try {
+    const key = `meta:${TEXT}`;
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), form: DATA.form }));
+  } catch {}
+  if (DATA.form === "verse" && focused.checked && DATA.audio) document.body.classList.add("focused");
+  lastUserScroll = Date.now();  // (the view stays: it isn't the recording's to move just now)
+  update();
+  if (held) playAudio();  // (it was only held: the pointer has left its verse for the toggle)
+  showMarks();
+  if (focusedMode()) return window.scrollTo(0, 0);
+  document.body.classList.add("steady");  // (every row drawn, at its true height)
+  const el = was ? shownFor(was.line) : playing && shownFor(playing.line);
+  if (el) window.scrollBy({ top: el.getBoundingClientRect().top - (was?.top ?? innerHeight / 2), behavior: "instant" });
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("steady")));
+}
+
+function render(data) {
+  // (Again for the next chapter, carried on in place: nothing of the last one kept.)
+  clearText();  // (or the loading skeleton)
+  scholiaCache.clear(); scholiaLoaded.clear(); wordCache.clear(); wordLoaded.clear();
   list.classList.remove("loading");
   if (V_TO && !(SELECTION && data.cite === "verse")) applyRange(data);  // (a book's lines: 3.20-3.40)
+  LOADED = data;
+  document.body.classList.toggle("has-paragraphs", canParagraph(data));
+  DATA = data = asShown(data);
   rememberVisit(TEXT, BOOK, data.collection);
   window.usage?.track("open", { text: TEXT, book: BOOK });
   playCounted = false;
@@ -152,6 +212,7 @@ function render(data) {
       title: data.title, eyebrow: data.eyebrow, short: data.short, books: data.books, text: data.text,
       features: data.features ?? [], form: data.form, downloads: { ...old.downloads, [BOOK]: data.download ?? null },
       collectionTexts: data.collectionTexts ?? null,  // (the title's menu, its chevron drawn at once)
+      paragraphs: canParagraph(LOADED),
       paraView: hasParagraphs(data),  // (the paraphrase's toggle with its menu, likewise)
     }));
   } catch {}
@@ -163,10 +224,6 @@ function render(data) {
   passagesBox().closest(".split-toggle").prepend(paraButton);
   applyPassages();
   applyMain();
-  // Focused mode shows whole rows: not for prose, where a sentence is what plays.
-  document.body.classList.toggle("prose-text", data.form === "prose");
-  if (!has.has("audio") || data.form === "prose") document.body.classList.remove("focused");
-  list.classList.toggle("prose", data.form === "prose");
   document.body.classList.toggle("named-parts", data.cite === "label");  // (the prayers: no position box)
   showTitle(data.eyebrow ?? data.title, data.title, data.short);
   fillTitles(data.collectionTexts);
@@ -190,10 +247,7 @@ function render(data) {
     audio.src = audioUrl;
   }
   showDownloadButton(data, bookLabel);
-  if (data.form === "prose") renderProse(data, has);
-  else renderVerse(data, has);
-  markBare();
-  applyScholia();
+  layOut(data, has);
   const first = refs.find((r) => r.ref && r.ref !== "0")?.ref;
   if (!data.audio) position.placeholder = data.cite === "section" ? tr("go to {ref}", { ref: first })
     : data.cite === "label" ? tr("go to a part") : tr("go to line");
@@ -628,7 +682,28 @@ function titleWords(node, str) {
 function renderProse(data, has) {
   const labelled = data.cite === "label";
   const frag = document.createDocumentFragment();
-  let li = null, text = null, num = null, lastRef = null, notes = 0, refsIn = [], breakNext = false;
+  let li = null, text = null, num = null, lastRef = null, lastDiv, notes = 0, refsIn = [], breakNext = false;
+  // The Bible in paragraphs: each one's translations under it, a span for each verse, numbered.
+  const under = [["modern", "mt", "el"], ["latin", "la", "la"], ["english", "en", "en"]];
+  let translated = [];  // the paragraph's verses
+  const translate = () => {
+    for (const [key, cls, lang] of data.paragraphs ? under : []) {
+      const own = translated.filter((v) => v[key]);
+      if (!own.length) continue;
+      const box = el("span", cls);
+      box.lang = lang;
+      for (const v of own) {
+        const part = el("span", "of-verse");
+        if (v.ref && translated.length > 1) part.append(el("span", "ref-mark", v.label ?? v.ref), "\u00a0");
+        part.append(v[key]);
+        if (box.childNodes.length) box.append(v.br && !v.para ? document.createElement("br") : " ");
+        box.append(part);
+        passages.push({ from: v.line, to: v.line, el: part });
+      }
+      li.append(box);
+    }
+    translated = [];
+  };
   // A long speech's English comes in passages: the Greek breaks where each ends (after a
   // segment, or after its word wordTo), so each passage stands under its own part.
   const breaks = new Set(), cutsIn = new Map(), cutRow = new Map();
@@ -638,7 +713,9 @@ function renderProse(data, has) {
   }
   const close = () => {  // the paragraph's notes key: its first to last segment
     if (!li) return;
-    const label = refsIn.length > 1 ? `${refsIn[0]}–${refsIn.at(-1)}` : refsIn[0] ?? lastRef ?? "";
+    let label = refsIn.length > 1 ? `${refsIn[0]}–${refsIn.at(-1)}` : refsIn[0] ?? lastRef ?? "";
+    if (data.paragraphs && label && data.books.length > 1) label = `${li.dataset.div ?? BOOK}.${label}`;
+    translate();
     setNoteKey(li, Number(li.dataset.from), Number(li.dataset.to), label);
     if (notes) li.append(scholiaButton(li, label, notes));
   };
@@ -646,6 +723,7 @@ function renderProse(data, has) {
     close();
     li = el("li", "verse prose-para untimed" + (v.line <= 0 ? " title" : ""));  // (lines 0, -1…: a heading read first)
     li.dataset.from = li.dataset.to = v.line;
+    if (v.div) li.dataset.div = v.div;  // a selection's verses from another chapter
     li.addEventListener("click", proseMarginClick);
     num = el("span", "num");
     text = el("span", "text");
@@ -661,11 +739,14 @@ function renderProse(data, has) {
       li = text = null;
       frag.append(partHeading(v.ref, data.refLabels?.[v.ref]));
     }
+    if (v.div !== lastDiv) lastRef = null;  // (another chapter's verse 1)
+    lastDiv = v.div;
     const opens = v.para || !text || breakNext;
     if (!opens && v.br) text.append(document.createElement("br"));
     if (opens) open(v, v.ref);
     li.dataset.to = v.line;
     notes += v.scholia ?? 0;
+    if (data.paragraphs) translated.push(v);
     if (v.ref && v.ref !== lastRef) refsIn.push(v.ref);
     if (v.speaker) text.append(el("span", "speaker", v.speaker), " ");
     let seg = el("span", "seg");
@@ -673,16 +754,22 @@ function renderProse(data, has) {
     let sectionRef = null;
     if (v.ref && v.ref !== lastRef) {
       if (labelled) {}  // (its heading names it)
-      else if (opens) num.textContent = v.ref;
-      else seg.append(el("span", "ref-mark", v.ref), " ");
-      sectionRef = { ref: v.ref, el: opens ? text.parentNode : seg, entry: null };
+      else if (opens) num.textContent = v.label ?? v.ref;
+      else seg.append(el("span", "ref-mark", v.label ?? v.ref), data.paragraphs ? "\u00a0" : " ");  // (a verse's number: not left at a line's end)
+      sectionRef = { ref: v.ref, div: v.div ?? BOOK, el: opens && !data.paragraphs ? text.parentNode : seg, entry: null };
       refs.push(sectionRef);
       lastRef = v.ref;
-    } else if (!v.ref && !lastRef && v.line > 0 && !prologue && !labelled) {
+    } else if (!v.ref && !lastRef && v.line > 0 && !prologue && !labelled && !data.paragraphs) {
       sectionRef = prologue = { el: li, entry: null };
     }
     // (for a bookmark: the segment's line, and its section, "0" before the first: the prologue)
-    const tagSeg = (s) => Object.assign(s.dataset, { line: v.line, ref: lastRef ?? "0" });
+    const tagSeg = (s) => {
+      Object.assign(s.dataset, { line: v.line, ref: data.paragraphs ? v.ref ?? "" : lastRef ?? "0" });
+      if (!data.paragraphs) return;
+      // (a verse's notes are its own, for the panel to follow the recording)
+      setNoteKey(s, v.line, v.line, !v.ref ? "" : data.books.length > 1 ? `${v.div ?? BOOK}.${v.ref}` : v.ref);
+      if (v.scholia) s.dataset.scholia = v.scholia;
+    };
     tagSeg(seg);
     // A passage ending within the segment: the rest of it goes on in a paragraph of its own.
     const cuts = [...(cutsIn.get(v.line) ?? [])];
@@ -707,6 +794,7 @@ function renderProse(data, has) {
         const w = el("span", "w", chunk);
         w.dataset.line = v.line;
         w.dataset.index = wordIndex++;
+        if (v.div) w.dataset.div = v.div;
         node.append(w);
       });
     };
@@ -718,9 +806,11 @@ function renderProse(data, has) {
         if (k && seg.childNodes.length) seg.append(" ");
         const sent = el("span", "sent");
         sent.dataset.part = k;
+        if (data.paragraphs) sent.append(...seg.childNodes);  // (the verse's number: lit and tapped with it)
         fill(sent, part.text);
-        const entry = { line: v.line, ref: lastRef, start: part.start, speechEnd: part.speechEnd, end: part.end,
-                        cut: part.cut, el: sent, row: li };
+        const entry = { line: v.line, ref: data.paragraphs ? v.ref : lastRef, start: part.start, speechEnd: part.speechEnd, end: part.end,
+                        cut: part.cut, el: sent, row: li, ...(v.div ? { div: v.div } : {}), ...(v.jump ? { jump: true } : {}),
+                        ...(data.paragraphs ? { scholia: v.scholia, notes: seg } : {}) };
         entryOf.set(sent, entry);
         sent.addEventListener("click", (e) => {
           if (e.target.closest(".w")) return;
@@ -748,7 +838,8 @@ function renderProse(data, has) {
       for (const c of cuts) cutRow.set(`${v.line}:${c}`, li);
       breakNext = true;
     }
-    text.append(seg, " ");
+    if (data.paragraphs) seg.append(" ");  // (in the verse: no gap where it and the next are lit together)
+    text.append(seg, data.paragraphs ? "" : " ");
   }
   close();
   list.append(frag);
@@ -783,6 +874,8 @@ function proseMarginClick(e) {
 // Each row knows which segments its notes are on (for the scholia panel and popup).
 // A timed entry's row: the verse itself, or for prose the paragraph its sentence is in.
 const rowOf = (entry) => entry.row ?? entry.el;
+// What its notes are on: its row, or in the Bible's paragraphs the verse itself.
+const notesOf = (entry) => entry.notes ?? rowOf(entry);
 
 function setNoteKey(li, from, to, label) {
   Object.assign(li.dataset, { from, to, label });
@@ -897,7 +990,7 @@ function setFocus(i) {
 let cancelSettle = null;  // the last centerRow's pending correction
 function centerRow(el, smooth = false) {
   // (a line gone with the original: its paraphrase or translation instead, as shown)
-  if (!el.getClientRects().length && entryOf.has(el)) {
+  if ((!el.getClientRects().length || (DATA?.paragraphs && document.body.classList.contains("hide-main"))) && entryOf.has(el)) {
     const line = entryOf.get(el).line;
     el = passages.find((q) => line >= q.from && line <= q.to && q.el.getClientRects().length)?.el ?? el;
   }
@@ -925,7 +1018,7 @@ function update() {
   const i = verseAt(t);
   if (verses.length) {
     setFocus(Math.max(i, 0));
-    showScholiaFor(noteKey(rowOf(verses[focusIdx])));
+    showScholiaFor(noteKey(notesOf(verses[focusIdx])));
   }
   if (i !== current) {
     if (current >= 0) verses[current].el.classList.remove("current", "pausing");
@@ -1231,6 +1324,7 @@ bindToggle(showTranslation, "showTranslation", "show-translation");
 bindToggle(showModern, "showModern", "show-modern");
 bindToggle(showLatin, "showLatin", "show-latin");
 bindToggle(showPsellos, "showPsellos", "show-psellos");
+bindToggle(showParagraphs, "bibleParagraphs", null, { onApply: (changed) => { if (changed) layOutAgain(); } });
 bindToggle(showDoukas, "showDoukas", null, { onApply: (changed) => { if (changed) applyPassages(); } });
 
 // The text itself can be hidden, but only while something else shows in its place: a
@@ -1425,19 +1519,27 @@ function placeAtMiddle() {
     if (!r.height || r.bottom < mid) continue;
     // (a paragraph beside its lines: the line there)
     if (li.classList.contains("para-paragraph") && document.body.classList.contains("para-beside")) continue;
+    // (the Bible's: the verse there, or its translation)
+    if (DATA?.paragraphs) {
+      const own = [...li.querySelectorAll(document.body.classList.contains("hide-main") ? ".of-verse, .sent, .seg" : ".sent, .seg")]
+        .find((x) => x.getClientRects().length && x.getBoundingClientRect().bottom >= mid);
+      const at = own && (entryOf.get(own)?.line ?? passages.find((p) => p.el === own)?.from ?? Number(own.dataset.line));
+      if (Number.isFinite(at)) return { line: at, top: own.getBoundingClientRect().top };
+    }
     // (a paraphrase's paragraph: the sentence there)
     const sent = li.classList.contains("para-paragraph")
       && [...li.querySelectorAll(".para-sent")].find((x) => x.getBoundingClientRect().bottom >= mid);
     const el = sent || li;
-    const line = entryOf.get(el)?.line ?? passages.find((p) => p.el === el)?.from;
+    const line = entryOf.get(el)?.line ?? passages.find((p) => p.el === el)?.from ?? (el.dataset.ref ? Number(el.dataset.from) : null);
     if (line != null) return { line, top: el.getBoundingClientRect().top };
   }
   return null;
 }
 // What shows a line: its row, or (gone with the text) the passage covering it.
 function shownFor(line) {
-  const row = [...list.children].find((li) => entryOf.get(li)?.line === line);
-  if (row?.getClientRects().length) return row;
+  const row = DATA?.paragraphs ? !document.body.classList.contains("hide-main") && list.querySelector(`.seg[data-line="${line}"]`)
+    : [...list.children].find((li) => entryOf.get(li)?.line === line || (li.dataset.ref && Number(li.dataset.from) === line));
+  if (row && row.getClientRects().length) return row;
   return passages.find((q) => line >= q.from && line <= q.to && q.el.getClientRects().length)?.el ?? null;
 }
 applyMain();
@@ -1489,13 +1591,16 @@ function fetchScholia(key) {
 // The verses a note on several is about: tapped, they're shown, marked in the text beside the
 // column, or together at the top of the popup; tapped again, no longer.
 let rangeShown = null;  // the label tapped
-const rowsAt = ([from, to]) => [...list.querySelectorAll("li.verse")]
+// (In the Bible's paragraphs the verses themselves, not the paragraphs they're in: marked there,
+// or alone at the top of the popup. There a note on one verse has a label too.)
+const rowsAt = ([from, to]) => [...list.querySelectorAll(DATA?.paragraphs ? "li.verse:not([data-div]) .seg" : "li.verse")]
   .filter((li) => Number(li.dataset.from) > 0 && Number(li.dataset.from) <= to && Number(li.dataset.to) >= from);
 function noteRange(n) {
-  const label = `${n.from}–${n.to}`;
-  if (!n.at || rowsAt(n.at).length < 2) return el("span", "range", label);  // (within one paragraph)
+  const rows = n.at ? rowsAt(n.at) : [], one = n.from == null;
+  const label = one ? rows[0]?.dataset.ref ?? "" : `${n.from}–${n.to}`;
+  if (rows.length < (DATA?.paragraphs ? 1 : 2)) return el("span", "range", label);  // (within one paragraph)
   const b = el("button", "range", label);
-  b.title = tr("Show verses {range}", { range: label });
+  b.title = one ? tr("Show verse {ref}", { ref: label }) : tr("Show verses {range}", { range: label });
   b.setAttribute("aria-label", b.title);
   b.setAttribute("aria-pressed", "false");
   b.addEventListener("mousedown", (e) => e.preventDefault());  // (Space stays play/pause)
@@ -1518,7 +1623,7 @@ function clearRange() {
   rangeShown = null;
   if (document.body.classList.contains("scholia-popup")) spreadVerse(null);
   const rows = [...list.querySelectorAll(".in-range")];
-  if (!canSlide()) return endLine();
+  if (!canSlide() || DATA?.paragraphs) return endLine();
   for (const a of lineFades) a.cancel();
   fadeLine(rows, [1, 0], endLine);
 }
@@ -1530,7 +1635,7 @@ function showRange(b, rows) {
   endLine();
   for (const li of rows) li.classList.add("in-range");
   rows.at(-1).classList.add("range-end");
-  if (canSlide()) fadeLine(rows, [0, 1]);
+  if (canSlide() && !DATA?.paragraphs) fadeLine(rows, [0, 1]);
   // Its beginning out of sight: brought in (the panel staying on its verse).
   const top = rows[0].getBoundingClientRect().top;
   if (top < 70 || top > innerHeight * 0.75) {
@@ -1562,7 +1667,7 @@ function renderScholia(data) {
     const linked = src.lang === "en" ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;
     for (const n of src.notes) {
       const p = el("p", "sch");
-      if (n.from != null) p.append(noteRange(n));
+      if (n.from != null || (n.at && DATA?.paragraphs)) p.append(noteRange(n));
       if (n.parts) {  // a commentary note: styled runs (l = lemma, i = italic, t = text)
         // (the grammar's sections on the line, monro_lines.py: s = the section, h = its heading, q = what it says there)
         const grammar = n.parts[0]?.[0] === "s";
@@ -1735,7 +1840,7 @@ function showScholiaFor(key) {
   if (key.li) {
     let next = key.li;
     for (let n = 0; n < 2 && (next = next.nextElementSibling); ) {
-      if (!next.classList.contains("verse")) continue;
+      if (!next.matches(".verse, .seg")) continue;
       n++;
       if (next.dataset.scholia) prefetchScholia(next);
     }
@@ -1806,7 +1911,34 @@ function endSpread() {
   spreads = [];
   scholiaVerse.classList.remove("moving");
 }
+// In the Bible's paragraphs: only the note's verses, or (null) the whole paragraph again.
+function pickVerses(rows) {
+  const box = scholiaVerse, from = box.offsetHeight;
+  endSpread();
+  if (selected && box.contains(selected)) closeCard(true);
+  const parts = [];
+  let li = null;
+  for (const seg of rows ?? []) {
+    const row = seg.closest("li.verse");
+    if (row !== li) parts.push(el("p", "own"));  // (a paragraph's verses together)
+    li = row;
+    // (the first of a paragraph has its number in the margin there)
+    if (!seg.querySelector(".ref-mark")) parts.at(-1).append(el("span", "ref-mark", seg.dataset.ref), "\u00a0");
+    parts.at(-1).append(...verseCopy(seg), " ");
+  }
+  if (!rows) parts.push(versePart(verseShown, true) ?? el("p", "own"));
+  box.replaceChildren(...parts);
+  box.scrollTop = 0;
+  if (!canSlide()) return;
+  const to = box.offsetHeight;
+  box.classList.add("moving");
+  for (const p of parts) spreads.push(p.animate({ opacity: [0, 1] }, SLIDE));
+  const grow = box.animate({ height: [`${from}px`, `${to}px`] }, SLIDE);
+  spreads.push(grow);
+  grow.onfinish = endSpread;
+}
 function spreadVerse(rows) {
+  if (DATA?.paragraphs) return pickVerses(rows);
   const box = scholiaVerse, own = box.querySelector(".own");
   if (!own) return;
   const others = () => [...box.children].filter((p) => p !== own);
@@ -1944,7 +2076,7 @@ function applyScholia() {
   try { localStorage.setItem("showScholia", showScholia.checked ? "1" : "0"); } catch {}
   if (panel) {
     scholiaShown = null;
-    if (focusIdx >= 0) showScholiaFor(noteKey(rowOf(verses[focusIdx])));
+    if (focusIdx >= 0) showScholiaFor(noteKey(notesOf(verses[focusIdx])));
     else if (DATA && !DATA.audio) showScholiaFor(noteKey(readingRow() ?? list.querySelector("li.verse")));
     if (scholiaShown == null) {  // (a recording not begun)
       scholiaLine.textContent = "";
@@ -4042,6 +4174,8 @@ function proseMark(li, place) {
   if (!seg?.dataset.line || Number(seg.dataset.line) <= 0) return null;  // (the title)
   // (parts named, the prayers: the part, as its heading marks it)
   if (DATA.cite === "label") return { li, ref: seg.dataset.ref, seg: place };
+  // (the Bible's paragraphs: the verse, marked as it is line by line)
+  if (DATA.paragraphs) return seg.dataset.ref ? { li, ref: seg.dataset.ref, seg } : null;
   const at = seg.dataset.line + (place.dataset.part != null ? `.${place.dataset.part}` : "");
   return { li, ref: seg.dataset.ref, at, seg: place };
 }
@@ -4087,7 +4221,7 @@ function showMarks() {
     for (const m of marks.values()) {
       // (a place in prose: the ribbon on its sentence, level with the line it starts on)
       const at = m.at && placeOfAt(m.at);
-      (at ?? (m.ref === "0" ? prologue?.el : rowOfRef(m.ref)))?.classList.add("bookmarked");
+      (at ?? (m.ref === "0" ? prologue?.el : DATA?.paragraphs ? refs.find((r) => r.ref === m.ref && r.div === BOOK)?.el : rowOfRef(m.ref)))?.classList.add("bookmarked");
     }
   }
   showMarkButton();
@@ -4126,7 +4260,7 @@ async function toggleBookmark() {
     return toast(tr("Couldn't save the bookmark"));  // (the browser won't store: a private window, full)
   }
   showMarks();
-  locate(t.at ? t.seg : t.li);
+  locate(t.at || DATA.paragraphs ? t.seg : t.li);
 }
 // A flash on where the position box or a bookmark went, or what was just marked.
 function locate(target) {
