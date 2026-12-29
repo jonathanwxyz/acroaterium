@@ -32,10 +32,12 @@
   --hand-spaces: apart;
   --hand-width: 105%;
 }
-/* (On a dark page a thinner one, placed alike; the usual one stands in until it has loaded.) */
-:root.dark[data-font="menologion"]:not([data-letter-width]) { --greek: "Menologion Slim Dark", "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 :root[data-font="menologion"][data-letter-width="narrow"] { --greek: "Menologion Narrow", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 109%; }
 :root[data-font="menologion"][data-letter-width="wide"] { --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 101%; }
+/* (On a dark page each has a thinner pen, and every letter in the same place; the usual one stands in until it has loaded.) */
+:root.dark[data-font="menologion"]:not([data-letter-width]) { --greek: "Menologion Slim Dark", "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+:root.dark[data-font="menologion"][data-letter-width="narrow"] { --greek: "Menologion Narrow Dark", "Menologion Narrow", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+:root.dark[data-font="menologion"][data-letter-width="wide"] { --greek: "Menologion Dark", "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
 /* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
 :root[data-font="menologion"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
 /* On a dark page it's a little darker than other fonts' text (unless Bright is chosen in the Aa menu). */

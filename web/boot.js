@@ -124,7 +124,10 @@
     } catch {}
     let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
     // (Menologion is one file, or another with narrower or wider letters, or a thinner pen on a dark page: fonts.css.)
-    if (font === "menologion") file = { narrow: "menologion-narrow-0196-400", wide: "menologion-0196-400" }[document.documentElement.dataset.letterWidth] ?? (document.documentElement.classList.contains("dark") ? "menologion-slim-dark-0196-400" : file);
+    if (font === "menologion") {
+      const { classList, dataset } = document.documentElement;
+      file = `menologion${{ narrow: "-narrow", wide: "" }[dataset.letterWidth] ?? "-slim"}-${classList.contains("dark") ? "dark-0196b" : "0196"}-400`;
+    }
     for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",

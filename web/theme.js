@@ -382,8 +382,9 @@ window.wordPictures = (() => {
       // (If another width is chosen before then, that one's what it changes to. If it can't be had, it stays as it is.)
       for (const b of sizeMenu.querySelectorAll('.hand-choice[data-key="letterWidth"]')) b.setAttribute("aria-pressed", String(b === handBtn));
       const family = { narrow: "Menologion Narrow", wide: "Menologion" }[value] ?? "Menologion Slim";
+      const pen = document.documentElement.classList.contains("dark") ? " Dark" : "";  // (thinner on a dark page)
       const turn = widthAsked = {};
-      document.fonts.load(`1em "${family}"`, "α").then(() => { if (turn === widthAsked) change(); }, () => { if (turn === widthAsked) showHand(); });
+      document.fonts.load(`1em "${family}${pen}"`, "α").then(() => { if (turn === widthAsked) change(); }, () => { if (turn === widthAsked) showHand(); });
       return;
     }
     const streamBtn = e.target.closest(".stream-choice");
