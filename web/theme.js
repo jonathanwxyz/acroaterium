@@ -162,19 +162,18 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">On</button>
         </span>
       </div>
-      <div class="font-row hand-row" role="group" aria-label="Letters" title="Narrow: letters an eighth narrower than the manuscript's, with strokes as thick">
+      <div class="font-row hand-row" role="group" aria-label="Letters" title="Wide: the letters as wide as in the Menologion of Basil II. Narrow: an eighth narrower, about the average of nineteen manuscripts">
         <span class="size-name">Letters</span>
         <span class="font-choices">
-          <button class="hand-choice" data-key="handLetters" data-value="" aria-pressed="false">Usual</button>
-          <button class="hand-choice" data-key="handLetters" data-value="narrow" aria-pressed="false">Narrow</button>
+          <button class="hand-choice" data-key="handLetters" data-value="" aria-pressed="false">Narrow</button>
+          <button class="hand-choice" data-key="handLetters" data-value="wide" aria-pressed="false">Wide</button>
         </span>
       </div>
-      <div class="font-row hand-row width-row" title="How far apart the letters stand: at the right end as in the manuscript">
+      <div class="font-row hand-row width-row" title="How far apart the letters stand">
         <span class="size-name">Width</span>
         <span class="font-choices">
-          <button class="hand-choice" data-key="handFit" data-value="auto" aria-pressed="false" title="Automatic: the gaps between letters by the space between lines, as in nineteen manuscripts">Auto</button>
-          <input class="hand-slider" type="range" min="94" max="107" step="1" value="94" aria-label="Width">
-          <output class="size-value">94%</output>
+          <input class="hand-slider" type="range" min="94" max="107" step="1" value="105" aria-label="Width">
+          <output class="size-value">105%</output>
         </span>
       </div>
       <div class="font-row hand-row colour-row" role="group" aria-label="Ink colour" title="Brown, as in the manuscript (in the light theme)">
@@ -300,57 +299,23 @@ window.wordPictures = (() => {
   showHand();
   // How wide it runs: a slider, on trial. The text follows as it's drawn along, a frame at a time.
   const widthSlider = sizeMenu.querySelector(".hand-slider"), widthShown = sizeMenu.querySelector(".width-row .size-value");
+  // (Untouched, it stands at the letters' own: 105% for the narrow, 101% for the wide, as in style.css.)
+  const usualWidth = () => (document.documentElement.dataset.handLetters === "wide" ? 101 : 105);
   function showWidth() {
-    const width = parseFloat(document.documentElement.style.getPropertyValue("--hand-width")) || 94;
+    const width = parseFloat(document.documentElement.style.getPropertyValue("--hand-width")) || usualWidth();
     widthSlider.value = width;
     widthSlider.style.setProperty("--pct", `${(width - 94) / 13 * 100}%`);
     widthShown.textContent = `${width}%`;
   }
   showWidth();
-  // Automatic (on trial): the gap between two letters that don't join is .14 of the step from line
-  // to line. So in nineteen manuscripts, give or take a tenth, whatever the hand; the length of the
-  // row foretells neither the gaps nor the letters' width, which is the scribe's own (and here the
-  // reader's: the Letters row). The font's gaps, in the same measure: .41 of an omicron's height at
-  // 94% and .0246 more with each hundredth; its narrow letters' .36 and .0208.
-  const root = document.documentElement;
-  const OMICRON = 0.379;  // (its height, of the font's size)
-  function fitWidth() {
-    if (root.dataset.handFit !== "auto" || root.dataset.font !== "menologion") return false;
-    const text = [...document.querySelectorAll("#verses .verse:not(.title) .text")].find((e) => e.clientWidth > 0);
-    if (!text) return false;  // (the library: as it was last)
-    const style = getComputedStyle(text);
-    const gap = 0.14 * parseFloat(style.lineHeight) / (parseFloat(style.fontSize) * OMICRON);
-    const fitting = 94 + (root.dataset.handLetters === "narrow" ? (gap - 0.36) / 0.0208 : (gap - 0.41) / 0.0246);
-    const width = Math.round(Math.min(Math.max(fitting, 94), 107));
-    if (!width || width === (parseFloat(root.style.getPropertyValue("--hand-width")) || 94)) return false;
-    root.style.setProperty("--hand-width", `${width}%`);
-    try { localStorage.setItem("handFitLast", String(width)); } catch {}
-    showWidth();
-    return true;
-  }
-  // Before the lines are filled again (shared.js), so first of all; and when there's a text to go by.
-  document.addEventListener("sizechange", fitWidth, true);
-  const verses = document.getElementById("verses");
-  if (verses) new ResizeObserver(() => { if (fitWidth()) document.dispatchEvent(new Event("sizechange")); }).observe(verses);
-  // Automatic no more: what it came to is kept as one's own choice.
-  function ownWidth() {
-    if (!root.dataset.handFit) return;
-    delete root.dataset.handFit;
-    try {
-      localStorage.removeItem("handFit");
-      localStorage.setItem("handWidth", String(parseFloat(root.style.getPropertyValue("--hand-width")) || 94));
-    } catch {}
-    showHand();
-  }
   let widening = 0;
   widthSlider.addEventListener("pointerdown", () => sizeMenu.classList.add("sliding"));
   for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => sizeMenu.classList.remove("sliding"));
   widthSlider.addEventListener("input", () => {
-    ownWidth();
-    const width = Number(widthSlider.value);
-    if (width === 94) document.documentElement.style.removeProperty("--hand-width");
+    const width = Number(widthSlider.value), usual = width === usualWidth();
+    if (usual) document.documentElement.style.removeProperty("--hand-width");
     else document.documentElement.style.setProperty("--hand-width", `${width}%`);
-    try { width === 94 ? localStorage.removeItem("handWidth") : localStorage.setItem("handWidth", String(width)); } catch {}
+    try { usual ? localStorage.removeItem("handSpacing") : localStorage.setItem("handSpacing", String(width)); } catch {}
     showWidth();
     cancelAnimationFrame(widening);
     widening = requestAnimationFrame(() => document.dispatchEvent(new Event("sizechange")));
@@ -440,11 +405,11 @@ window.wordPictures = (() => {
     const handBtn = e.target.closest(".hand-choice");
     if (handBtn) {
       const { key, value } = handBtn.dataset;
-      if (key === "handFit" && root.dataset.handFit) return ownWidth();
       if (value) document.documentElement.dataset[key] = value;
       else delete document.documentElement.dataset[key];
       try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch {}
       showHand();
+      showWidth();
       document.dispatchEvent(new Event("sizechange"));
       return;
     }

@@ -498,7 +498,7 @@
 @font-feature-values "Menologion" {
   @styleset { continua: 1; more-majuscules: 2; no-majuscules: 3; }
 }
-/* The same with narrower letters, on trial (the Aa menu: Letters). */
+/* The same with narrower letters: the usual one (the Aa menu: Letters). */
 @font-face {
   font-family: 'Menologion Slim';
   font-style: normal;

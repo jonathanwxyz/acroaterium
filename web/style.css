@@ -26,13 +26,13 @@
 /* (A Byzantine minuscule, whose optional features the Aa menu's rows for it turn on, by the
    names fonts.css gives them: "usual" and "apart" name none.) */
 :root[data-font="menologion"] {
-  --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
+  --greek: "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
   --font-scale: 0.91;
   --hand-forms: usual;
   --hand-spaces: apart;
-  --hand-width: 94%;
+  --hand-width: 105%;
 }
-:root[data-font="menologion"][data-hand-letters="narrow"] { --greek: "Menologion Slim", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; }
+:root[data-font="menologion"][data-hand-letters="wide"] { --greek: "Menologion", "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif; --hand-width: 101%; }
 /* Its ink in brown, as the scribe's is, on a light page: the text, the titles and the notes; not the bars or the menus. */
 :root[data-font="menologion"][data-hand-colour="brown"]:not(.dark) :is(main, #book-picker, #title-picker, #scholia-verse, #scholia-body) { --text: #683e21; color: var(--text); }
 /* On a dark page it's a little darker than other fonts' text, so that it stands out about as much as the brown does on a light one (unless Bright is chosen in the Aa menu). */
@@ -45,7 +45,7 @@
   :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3598 - 0.035px, var(--device-px, 1px)) / 0.3598); }
   :root[data-font="menologion"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
 }
-/* (How wide the text runs, --hand-width, of the width the font had before it had several: 107% is the scribe's own. The Aa menu's slider sets it, 94 to 107: boot.js, theme.js.) */
+/* (How wide the text runs, --hand-width, of the width the font had before it had several. As it is, 105% with the narrow letters and 101% with the wide, the gap between two letters that don't join is a seventh of the step from line to line, as in nineteen manuscripts. The Aa menu's slider sets it, 94 to 107: boot.js, theme.js.) */
 :root[data-font="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #verses .verse :is(.para, .ps), #scholia-body .sch-src[lang="grc"] .sch) { font-stretch: var(--hand-width); text-rendering: geometricPrecision; }  /* (each letter where it's to stand, not at the next whole pixel) */
 :root[data-font="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }

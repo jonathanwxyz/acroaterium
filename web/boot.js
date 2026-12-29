@@ -99,16 +99,13 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handColour", ["brown"]], ["handLight", ["bright"]], ["handFit", ["auto"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["wide"]], ["handColour", ["brown"]], ["handLight", ["bright"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }
-    // How wide it runs, in hundredths (for a day a choice of three, by name).
-    const w = localStorage.getItem("handWidth"), width = { medium: 100, wide: 107 }[w] ?? Number(w);
+    // How wide it runs, in hundredths, where it isn't the letters' own (style.css).
+    const width = Number(localStorage.getItem("handSpacing"));
     if (width >= 94 && width <= 107) document.documentElement.style.setProperty("--hand-width", `${width}%`);
-    // Automatic: as it was last worked out, until theme.js has a text to go by.
-    const last = Number(localStorage.getItem("handFitLast"));
-    if (document.documentElement.dataset.handFit && last >= 94 && last <= 107) document.documentElement.style.setProperty("--hand-width", `${last}%`);
   } catch {}
   {
     let font = "gentium";
@@ -121,7 +118,7 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "menologion-0192-400",
+      menologion: "menologion-slim-0192-400",
     };
     try {
       let f = localStorage.getItem("font");
@@ -129,8 +126,8 @@
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
     let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    if (font === "menologion" && document.documentElement.dataset.handLetters === "narrow") file = "menologion-slim-0192-400";
-    // (Menologion is one file, or another with narrower letters: fonts.css.)
+    if (font === "menologion" && document.documentElement.dataset.handLetters === "wide") file = "menologion-0192-400";
+    // (Menologion is one file, or another with wider letters: fonts.css.)
     for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
