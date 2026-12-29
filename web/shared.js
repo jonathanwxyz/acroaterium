@@ -407,7 +407,10 @@ function keepFilled(root, fills) {
   drawn.observe(root, { childList: true, subtree: true });
   let was = null;
   const again = () => {
-    if (was !== (was = `${filling()} ${carving()}`)) fillIn(root);
+    if (was !== (was = `${filling()} ${carving()}`)) {
+      if (!filling()) for (const b of root.querySelectorAll(BLOCK)) b.style.marginRight = "";  // (fitLines')
+      fillIn(root);
+    }
     else if (filling()) refit(filled());  // (other letterforms, another size)
   };
   document.fonts.addEventListener("loadingdone", () => { if (filling()) refit(filled()); });
