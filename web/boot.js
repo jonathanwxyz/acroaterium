@@ -123,8 +123,8 @@
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
     let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    // (Menologion is one file, or another with narrower or wider letters: fonts.css.)
-    if (font === "menologion") file = { narrow: "menologion-narrow-0196-400", wide: "menologion-0196-400" }[document.documentElement.dataset.letterWidth] ?? file;
+    // (Menologion is one file, or another with narrower or wider letters, or a thinner pen on a dark page: fonts.css.)
+    if (font === "menologion") file = { narrow: "menologion-narrow-0196-400", wide: "menologion-0196-400" }[document.documentElement.dataset.letterWidth] ?? (document.documentElement.classList.contains("dark") ? "menologion-slim-dark-0196-400" : file);
     for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
