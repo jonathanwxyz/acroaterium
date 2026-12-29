@@ -144,7 +144,7 @@ const gains = new Map();
 let gauge = null;
 function measureGains(texts, block) {
   const { fontFamily, fontVariantAlternates, fontVariantLigatures, fontStretch } = getComputedStyle(block);
-  const key = (text) => `${fontVariantAlternates} ${fontVariantLigatures} ${fontStretch} ${text}`;
+  const key = (text) => `${fontFamily} ${fontVariantAlternates} ${fontVariantLigatures} ${fontStretch} ${text}`;
   const fresh = new Map(texts.map((text) => [key(text), text]).filter(([k]) => !gains.has(k)));
   if (fresh.size) {
     if (!gauge) {

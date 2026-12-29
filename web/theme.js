@@ -161,6 +161,13 @@ window.wordPictures = (() => {
           <button class="hand-choice" data-key="handContinua" data-value="" aria-pressed="false">On</button>
         </span>
       </div>
+      <div class="font-row hand-row" role="group" aria-label="Letters" title="Narrow: letters an eighth narrower than the manuscript's, with strokes as thick">
+        <span class="size-name">Letters</span>
+        <span class="font-choices">
+          <button class="hand-choice" data-key="handLetters" data-value="" aria-pressed="false">Usual</button>
+          <button class="hand-choice" data-key="handLetters" data-value="narrow" aria-pressed="false">Narrow</button>
+        </span>
+      </div>
       <div class="font-row hand-row" role="group" aria-label="Width" title="How far apart the letters stand: wide is about as in the manuscript">
         <span class="size-name">Width</span>
         <span class="font-choices">

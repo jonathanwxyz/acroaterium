@@ -15,7 +15,7 @@ declares them, and a browser downloads only the parts a page uses.
 | GFS Decker (Greek Font Society) | `gfs-decker2-*` | [OFL-gfsdecker.txt](OFL-gfsdecker.txt) |
 | GFS Complutum (Greek Font Society) | `gfs-complutum-*` | [OFL-gfscomplutum.txt](OFL-gfscomplutum.txt) |
 | Alegreya (The Alegreya Project Authors) | `alegreya-*` | [OFL-alegreya.txt](OFL-alegreya.txt) |
-| Menologion (version 0.190) | `menologion-0190-400` | [OFL-menologion.txt](OFL-menologion.txt) |
+| Menologion (version 0.190) | `menologion-0190-400`, `menologion-slim-0190-400` | [OFL-menologion.txt](OFL-menologion.txt) |
 
 GFS Didot's bold and italic, GFS Porson, GFS Decker and GFS Complutum aren't on Google
 Fonts: they're the Greek Font Society's own (`GFSDidotBold.otf`, `GFSDidotItalic.otf`,
@@ -36,6 +36,7 @@ the width it had up to version 0.180, 107 the scribe's own), along which the joi
 letters stay as they are: the Aa menu's Width sets it, and filled lines are fitted by it (`../shared.js`: fitLines). Up to December 2026 there were other drawings of the hand here, ByzMin and an
 earlier Menologion, whose values in the settings (`menologion`, `menologion2`) now both mean this one
 (`../boot.js`). It is one file, not split by script: its letters join, and wouldn't across two files.
+`menologion-slim-*` is the same with narrower letters, on trial (the Aa menu's Letters; `byz_min`, branch `narrow`, built and released with `SLIM=.87`).
 The version is in the file's name: a newer one is added under its own, and named in `../fonts.css` and `../boot.js`.
 
 `metrical-400.woff2` is this site's own: one sign, ⏑ (U+23D1, a short syllable), which none of

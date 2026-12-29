@@ -98,7 +98,7 @@
   }
   // Menologion's own choices (the Aa menu: theme.js), each kept where it isn't the usual.
   try {
-    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handWidth", ["medium", "wide"]], ["handColour", ["brown"]]]) {
+    for (const [key, values] of [["handLigatures", ["extra"]], ["handForms", ["none", "more"]], ["handContinua", ["off"]], ["handLetters", ["narrow"]], ["handWidth", ["medium", "wide"]], ["handColour", ["brown"]]]) {
       const v = localStorage.getItem(key);
       if (values.includes(v)) document.documentElement.dataset[key] = v;
     }
@@ -121,8 +121,9 @@
       if (/^menologion\d$/.test(f)) f = "menologion";  // (its earlier drawings, a choice each)
       if (f === "system" || Object.hasOwn(FONTS, f)) document.documentElement.dataset.font = font = f;
     } catch {}
-    const file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
-    // (Menologion is one file: fonts.css.)
+    let file = Object.hasOwn(FONTS, font) ? FONTS[font] : null;
+    if (font === "menologion" && document.documentElement.dataset.handLetters === "narrow") file = "menologion-slim-0190-400";
+    // (Menologion is one file, or another with narrower letters: fonts.css.)
     for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
