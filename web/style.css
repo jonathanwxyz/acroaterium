@@ -1472,6 +1472,9 @@ body.no-audio .verse { cursor: auto; }
 #verses.prose .sent.current { background: var(--current-bg); box-shadow: 0 0 0 2px var(--current-bg); }
 #verses.prose .sent.current.pausing { background: var(--pause-bg); box-shadow: 0 0 0 2px var(--pause-bg); }
 #verses.prose .sent.held { box-shadow: 0 0 0 2px var(--current-bg), inset 0 -2px 0 var(--current-bar); }
+/* (Line by line, a sentence's background is drawn over the line before, and would cut its long letters' tails off:
+   so where one is lit the words are drawn after all of them. The paraphrase's likewise.) */
+#verses .text:has(.sent.current) :is(.w, .word, .high, .low), #verses .para-body:has(.para-sent.active) :is(.w, .word, .high, .low) { position: relative; }
 @media (hover: hover) {
   #verses.prose .verse:hover { background: none; }
   #verses.prose .sent:hover { background: color-mix(in srgb, var(--current-bg) 45%, transparent); }
