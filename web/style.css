@@ -1450,7 +1450,9 @@ body.no-audio .verse { cursor: auto; }
 /* (A word that ends in ου and ends its line: the two in one sign, as other scribes have them there; shared.js: fitLines.) */
 :root[data-font="menologion"]:not([data-hand-continua="off"]) [data-ou] { font-variant-alternates: styleset(var(--hand-forms), var(--hand-spaces), last-ou); }
 :root[data-font="menologion"] .stop { font-variant-alternates: normal; word-spacing: calc(var(--gap, 0px) - 0.3277em); }
-:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .low, .gap, .word, .w) { word-spacing: normal !important; letter-spacing: normal !important; font-stretch: inherit !important; }
+/* (After an elision the space stays open too, always the same, so that its mark stands by its own word and not as a breathing on the next.) */
+:root[data-font="menologion"] .elided { font-variant-alternates: normal; word-spacing: 0.1em; }
+:root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .low, .gap, .elided, .word, .w) { word-spacing: normal !important; letter-spacing: normal !important; font-stretch: inherit !important; }
 :root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) .high { padding-left: 0 !important; }
 /* (On a phone the lines keep their whole width: the first sticks out into the margin, the section's
    number moved over for it, and a paraphrase's or a note's into its own.) */

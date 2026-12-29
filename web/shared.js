@@ -97,8 +97,12 @@ function syllables(word) {
 // and unjoined ones alike, and its stops have a little more room after them. The ordinary spaces are those
 // after stops; the ones between words, closed up, are thin (THIN, which the font has for this).
 const THIN = "\u2009";
-const whole = (s) => s.replaceAll(SOFT, "").replaceAll(THIN, " ");
+// A browser takes ʼ (U+02BC, some texts' mark of elision) for no Greek character, and shapes it apart from its word, so that the
+// font can't set it close: it's shown as ’, behind a word joiner, by which it's told from a text's own.
+const ELIDED = "\u2060’";
+const whole = (s) => s.replaceAll(SOFT, "").replaceAll(ELIDED, "ʼ").replaceAll(THIN, " ");
 const breakable = (s, before = "") => whole(s)
+  .replace(/(?<=[\p{Script=Greek}\p{M}])ʼ/gu, ELIDED)
   .replace(/(?:(?=\p{L})\p{Script=Greek}\p{M}*){4,}/gu, syllables)
   .replace(/ /g, (_, i, all) => (/[.,:;·\u0387\u037e)»]/.test(i ? all[i - 1] : before) ? " " : THIN));
 // The character before a text node, in what it's a part of (a word is often in a span of its own);
@@ -109,7 +113,7 @@ function charBefore(n, root) {
   return !last || last.classList?.contains("speaker") ? "" : last.textContent.slice(-1);
 }
 // Each space after a stop is in a span of its own (.stop), each high stop after a word (.high), and
-// each closed space between words (.gap; not an elision's, which the font sets), which parts them; each
+// each closed space between words (.gap; an elision's, open, is .elided), which parts them; each
 // low stop that a line may end with too (.low), to stand outside. (Not
 // those in the middle of a title's text, whose node is kept whole for what it was: printed.)
 // (before: the character before the node.) A word that has no span of its own (.w) gets one (.word).
@@ -122,10 +126,17 @@ function markWord(n) {
   span.append(n);
 }
 function markStops(n, before) {
-  if (n.parentElement.matches(".stop, .high, .low, .gap")) return;
+  if (n.parentElement.matches(".stop, .high, .low, .gap, .elided")) return;
   if (printed.has(n) && n.length > 1) return;
-  if (n.nodeValue === THIN && /[’'᾽ʼ]/.test(before)) return;
-  for (let m; (m = / |(?<![’'᾽ʼ])\u2009|(?<=\S)[·\u0387]|(?<=\S)[.,;\u037e](?=[ \u2009]|$)/.exec(n.nodeValue));) {
+  // (Where words have elements of their own, the font can't see that a space follows an elision, and would close it.)
+  if (n.nodeValue === THIN && /[’'᾽᾿ʼ]/.test(before)) {
+    const span = document.createElement("span");
+    span.className = "elided";
+    n.replaceWith(span);
+    span.append(n);
+    return;
+  }
+  for (let m; (m = / |(?<![’'᾽᾿ʼ])\u2009|(?<=\S)[·\u0387]|(?<=\S)[.,;\u037e](?=[ \u2009]|$)/.exec(n.nodeValue));) {
     const mark = m.index ? n.splitText(m.index) : n;
     const rest = mark.length > 1 ? mark.splitText(1) : null;
     const span = document.createElement("span");
