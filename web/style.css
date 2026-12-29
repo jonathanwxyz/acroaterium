@@ -50,7 +50,6 @@
 :root[data-font="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #verses .verse :is(.para, .ps), #scholia-body .sch-src[lang="grc"] .sch) { font-stretch: var(--hand-width); text-rendering: geometricPrecision; }  /* (each letter where it's to stand, not at the next whole pixel) */
 :root[data-font="menologion"][data-hand-forms="more"] { --hand-forms: more-majuscules; }
 :root[data-font="menologion"][data-hand-forms="none"] { --hand-forms: no-majuscules; }
-:root[data-font="menologion"][data-hand-ligatures="extra"] { font-variant-ligatures: common-ligatures discretionary-ligatures contextual; }
 /* (Scriptio continua, unless turned off, as in the manuscript: the text's, Doukas's paraphrase's
    and the Greek σχόλια's.) */
 :root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #scholia-verse, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { --hand-spaces: continua; }
@@ -1441,6 +1440,8 @@ body.no-audio .verse { cursor: auto; }
 :root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses.prose .text, #verses .para-body, #scholia-body .sch-src[lang="grc"] .sch) { -webkit-hyphenate-character: ""; hyphenate-character: ""; font-stretch: calc(var(--hand-width) - 2%); padding-left: 1.1em; text-indent: -1.1em; }
 :root[data-font="menologion"]:not([data-hand-continua="off"]) :is(#verses .text, #verses .para-body, #scholia-body .sch) > * { text-indent: 0; }
 /* (Such a space stays open by itself: set apart by its width, it no longer has the stop before it to keep it so. Its own width, 0.3277em, is taken off: it's as wide as its line gives it, --gap.) */
+/* (A word that ends in ου and ends its line: the two in one sign, as other scribes have them there; shared.js: fitLines.) */
+:root[data-font="menologion"]:not([data-hand-continua="off"]) [data-ou] { font-variant-alternates: styleset(var(--hand-forms), var(--hand-spaces), last-ou); }
 :root[data-font="menologion"] .stop { font-variant-alternates: normal; word-spacing: calc(var(--gap, 0px) - 0.3277em); }
 :root:is(:not([data-font="menologion"]), [data-hand-continua="off"]) :is(.stop, .high, .low, .gap, .word, .w) { word-spacing: normal !important; letter-spacing: normal !important; padding-left: 0 !important; font-stretch: inherit !important; }
 /* (On a phone the lines keep their whole width: the first sticks out into the margin, the section's

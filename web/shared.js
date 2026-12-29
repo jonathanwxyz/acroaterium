@@ -140,14 +140,15 @@ function markStops(n, before) {
 }
 // How much wider a word is where its line is filled the most, in ems: measured once, off the page. (The font
 // has an axis of width, along which joins and the spaces between letters grow, and the letters stay as they are.)
+// And how wide it is, for how much the one sign for a last ου saves: `signed` are measured with it, too.
 const gains = new Map();
 // (Measured before the letters had loaded, they were another font's.)
 document.fonts.addEventListener("loadingdone", () => gains.clear());
 let gauge = null;
-function measureGains(texts, block) {
-  const { fontFamily, fontVariantAlternates, fontVariantLigatures, fontStretch } = getComputedStyle(block);
-  const key = (text) => `${fontFamily} ${fontVariantAlternates} ${fontVariantLigatures} ${fontStretch} ${text}`;
-  const fresh = new Map(texts.map((text) => [key(text), text]).filter(([k]) => !gains.has(k)));
+function measureGains(texts, signed, block) {
+  const { fontFamily, fontVariantAlternates, fontStretch } = getComputedStyle(block);
+  const key = (text, sign) => `${fontFamily} ${fontVariantAlternates} ${fontStretch} ${sign ? "ου " : ""}${text}`;
+  const fresh = new Map([...texts.map((text) => [text, false]), ...signed.map((text) => [text, true])].map((t) => [key(...t), t]).filter(([k]) => !gains.has(k)));
   if (fresh.size) {
     if (!gauge) {
       gauge = document.createElement("div");
@@ -155,20 +156,29 @@ function measureGains(texts, block) {
       gauge.style.cssText = "position: fixed; top: 0; left: 0; visibility: hidden; white-space: nowrap; font-size: 100px; text-rendering: geometricPrecision; contain: strict;";
       document.body.append(gauge);
     }
-    Object.assign(gauge.style, { fontFamily, fontVariantAlternates, fontVariantLigatures });
-    const pairs = [...fresh].map(([k, text]) => [k, ...[0, STEPS].map((steps) => {
+    Object.assign(gauge.style, { fontFamily, fontVariantAlternates });
+    const pairs = [...fresh].map(([k, [text, sign]]) => [k, ...[0, STEPS].map((steps) => {
       const span = document.createElement("span");
       span.style.cssText = "position: absolute;";
       span.style.fontStretch = stretched(fontStretch, steps);
+      if (sign) span.dataset.ou = "";
       span.textContent = text;
       return span;
     })]);
     gauge.append(...pairs.flatMap(([, a, b]) => [a, b]));
-    for (const [k, a, b] of pairs) gains.set(k, (b.getBoundingClientRect().width - a.getBoundingClientRect().width) / 100);
+    for (const [k, a, b] of pairs) {
+      const width = a.getBoundingClientRect().width / 100;
+      gains.set(k, { width, gain: b.getBoundingClientRect().width / 100 - width });
+    }
     gauge.replaceChildren();
   }
-  return (text) => gains.get(key(text));
+  return {
+    gain: (text, sign = false) => gains.get(key(text, sign)).gain,
+    saved: (text) => gains.get(key(text, false)).width - gains.get(key(text, true)).width,
+  };
 }
+// Whether a word ends in ου (not οϋ).
+const endsInOu = (text) => text.normalize("NFD").replace(/\u00ad|(?!\u0308)\p{M}/gu, "").endsWith("ου");
 // What of a word's text is on its first line, and what on the next; null if that can't be told.
 function halves(word) {
   const range = document.createRange(), chars = [];
@@ -197,6 +207,8 @@ function halves(word) {
 // tenths are in the letters, a join giving .6 of what a gap does, and the breaks between words are nothing
 // special. A word on two lines goes between the two; a paragraph's last line is as the others are on the whole.
 // A stop that ends a line stands outside, as his mostly do.
+// A whole word that ends in ου and ends its line has the two in one sign (data-ou), which other scribes of his time
+// keep for that place. It's narrower: where the line then couldn't be filled any more, they stay two letters.
 // The lines are to break where they did. But a syllable may be counted wider, as a line is broken,
 // than it's then drawn (its last letter would run into the next; so in Firefox): where that moves one, the
 // block is done again, made wider for its lines to be broken in, by less than any syllable needs (WIDER, em);
@@ -208,9 +220,10 @@ const USUAL = 2 / MOST.letters;  // (a line by itself: as wide as text whose lin
 function fitLines(blocks, tries = 0, less = new Map()) {
   const all = blocks.map((block) => ({ block, marks: [...block.querySelectorAll(".stop, .high, .low, .word, .w:not(.lw)")] })).filter((b) => b.marks.length);
   for (const { marks } of all) for (const m of marks) if (m.style.length) for (const p of ["--gap", "padding-left", "letter-spacing", "font-stretch"]) m.style.removeProperty(p);
+  for (const { marks } of all) for (const m of marks) if ("ou" in m.dataset) delete m.dataset.ou;
   for (const { block } of all) if (block.style.marginRight) block.style.marginRight = "";
   if (tries === TRIES) return;
-  const range = document.createRange(), was = new Map(), found = [], widen = [];
+  const range = document.createRange(), was = new Map(), found = [], widen = [], signs = [];
   const places = ({ block, marks }) => {
     const top = block.getBoundingClientRect().top;
     return marks.map((m) => {
@@ -269,11 +282,27 @@ function fitLines(blocks, tries = 0, less = new Map()) {
     found.push({ block, em, lines, split });
   }
   for (const { block, em, lines, split } of found) {
-    const gain = measureGains([...lines.flatMap(({ words }) => words.map(([, text]) => text)), ...split.flatMap(([, parts]) => parts)], block);
+    const goesOn = new Set(split.map(([, , line]) => line));
+    const lastOu = new Map();
+    if (tries < 3) for (const line of lines) {  // (where the lines won't come out right, without)
+      const word = line.words.at(-1);
+      if (word && !line.ends && !goesOn.has(line) && endsInOu(word[1])) lastOu.set(line, word);
+    }
+    const { gain, saved } = measureGains([...lines.flatMap(({ words }) => words.map(([, text]) => text)), ...split.flatMap(([, parts]) => parts)], [...lastOu.values()].map(([, text]) => text), block);
     const base = getComputedStyle(block).fontStretch;
     for (const line of lines) {
-      line.gives = line.words.reduce((sum, [, text]) => sum + gain(text), 0) + line.stops.reduce((sum, [, kind]) => sum + MOST[kind], 0);
+      const gives = () => line.words.reduce((sum, [, text, sign]) => sum + gain(text, sign), 0) + line.stops.reduce((sum, [, kind]) => sum + MOST[kind], 0);
+      line.gives = gives();
       line.parts = 0;
+      const word = lastOu.get(line);
+      if (!word) continue;
+      word[2] = true;
+      const withSign = gives(), room = line.room + saved(word[1]);
+      if (room <= withSign) {
+        line.gives = withSign;
+        line.room = room;
+        signs.push(word[0]);
+      } else word[2] = false;
     }
     for (const [, parts, a, b] of split) { a.parts += gain(parts[0]); b.parts += gain(parts[1]); }
     const share = (room, gives) => gives > 0.001 ? Math.max(0, Math.min(1, room / gives)) : 0;
@@ -301,16 +330,17 @@ function fitLines(blocks, tries = 0, less = new Map()) {
         widen.push([m, kind === "stop" ? "--gap" : "padding-left", `${(MOST[kind] * s * em).toFixed(2)}px`]);
         rest -= MOST[kind] * s;
       }
-      for (const [, text] of line.words) rest -= gain(text) * steps / STEPS;
-      for (const [m, text] of line.words) {  // (what's left of a step, to the first words)
-        const more = steps < STEPS && gain(text) / STEPS <= rest ? 1 : 0;
-        rest -= more * gain(text) / STEPS;
+      for (const [, text, sign] of line.words) rest -= gain(text, sign) * steps / STEPS;
+      for (const [m, text, sign] of line.words) {  // (what's left of a step, to the first words)
+        const more = steps < STEPS && gain(text, sign) / STEPS <= rest ? 1 : 0;
+        rest -= more * gain(text, sign) / STEPS;
         if (steps + more) widen.push([m, "font-stretch", stretched(base, steps + more)]);
       }
       if (line.final) widen.push([line.final, "letter-spacing", `${-line.hang}px`]);
     }
   }
   for (const [m, property, by] of widen) m.style.setProperty(property, by);
+  for (const m of signs) m.dataset.ou = "";
   if (tries) for (const { block, em } of found) block.style.marginRight = `${(parseFloat(getComputedStyle(block).marginRight) - WIDER * em).toFixed(2)}px`;
   const moved = [];
   for (const [b, before] of was) {

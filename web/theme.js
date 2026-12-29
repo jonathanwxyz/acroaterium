@@ -140,13 +140,6 @@ window.wordPictures = (() => {
           <button class="letters-choice" data-letters="capitals" aria-pressed="false" title="Majuscule, in scriptio continua: capitals only, without accents, spaces or punctuation" aria-label="Majuscule" lang="grc">ΚΕΦΑΛΑΙΑ</button>
         </span>
       </div>
-      <div class="font-row hand-row" role="group" aria-label="Ligatures" title="Extra: αγ, εγ, ει, εν, επ, εσ, ετ, ου, σε too, and ην and υν at the end of a word, written as one sign">
-        <span class="size-name">Ligatures</span>
-        <span class="font-choices">
-          <button class="hand-choice" data-key="handLigatures" data-value="" aria-pressed="false">Usual</button>
-          <button class="hand-choice" data-key="handLigatures" data-value="extra" aria-pressed="false">Extra</button>
-        </span>
-      </div>
       <div class="font-row hand-row" role="group" aria-label="Majuscule forms" title="Majuscule shapes among the small letters (β, ε, η, θ, κ, ν, π, ω)">
         <span class="size-name">Majuscule forms</span>
         <span class="font-choices">
