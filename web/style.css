@@ -1460,12 +1460,13 @@ body.no-audio .verse { cursor: auto; }
 }
 /* Either way a paragraph's first line sticks out to the left, as a scribe begins one: into the margin, so that the lines keep
    their whole width, the section's number moved over for it. (A paraphrase's paragraph is drawn only within its own box, which
-   so begins further out; one beside its lines has room between them. The scholia begin flush.) */
+   so begins further out; one beside its lines has room between them. The scholia begin flush, and so does
+   the summary of a book, under its heading.) */
 :root[data-font="menologion"] {
   #verses.prose .text { text-indent: calc(-1 * min(1em, 1.5rem)); }
-  #verses .para-body { padding-left: 1.1em; text-indent: -1.1em; }
+  #verses :not(.para-argument) > .para-body { padding-left: 1.1em; text-indent: -1.1em; }
   :is(#verses.prose .text, #verses .para-body) > * { text-indent: 0; }
-  body:not(.para-beside) #verses > :is(.para-paragraph, .para-argument), #verses > .para-argument { margin-left: calc(3rem + 3px + 0.75rem - 1.1em); }
+  body:not(.para-beside) #verses > .para-paragraph { margin-left: calc(3rem + 3px + 0.75rem - 1.1em); }
   body.para-beside #verses > .para-paragraph .para-body { padding-left: 0; text-indent: -0.65em; }
 }
 @media (min-width: 520.02px) {  /* (the number's column wider, outwards: room for a bookmark's ribbon, too) */
@@ -1476,7 +1477,7 @@ body.no-audio .verse { cursor: auto; }
   :root[data-font="menologion"] {
     #verses.prose .text { text-indent: -0.65em; }
     #verses.prose .verse:not(.title) .num { position: relative; right: 0.7rem; }
-    body:not(.para-beside) #verses > :is(.para-paragraph, .para-argument), #verses > .para-argument { margin-left: calc(2.2rem + 3px + 0.5rem - 1.1em); }
+    body:not(.para-beside) #verses > .para-paragraph { margin-left: calc(2.2rem + 3px + 0.5rem - 1.1em); }
   }
 }
 /* (A gap after the speaker, always the same, and after the words a note is on.) */
