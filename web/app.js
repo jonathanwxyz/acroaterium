@@ -1570,8 +1570,9 @@ try { scholiaFolded = new Set(JSON.parse(localStorage.getItem("scholiaFolded")) 
 
 let scholiaHidden = new Set();   // the authors hidden, and the groups hidden whole ("group:…")
 try { scholiaHidden = new Set(JSON.parse(localStorage.getItem("scholiaHidden")) ?? []); } catch {}
-// A source's name, and the collection it's from ("name | collection": a catena's commentators).
-const sourceName = (src) => { const [name, from = null] = src.name.split(" | "); return [name, from]; };
+// A source's name, in the interface's language, and the collection it's from ("name | collection": a catena's
+// commentators), as the library has it: what's hidden is remembered by it.
+const sourceName = (src) => { const [name, from = null] = src.name.split(" | "); return [tr(name), from]; };
 // Its group, in the panel and its menu: a collection, or on Homer the scholia or the commentaries.
 const HOMER_NOTES = { grc: "Greek scholia", en: "English commentaries" };
 const sourceGroup = (src) => (HOMER.has(TEXT) ? HOMER_NOTES[src.lang] : sourceName(src)[1]) ?? null;
@@ -1699,12 +1700,13 @@ function renderScholia(data) {
 // its authors that this text hasn't.
 const scholiaMenu = document.getElementById("scholia-menu");
 const scholiaAuthors = document.getElementById("scholia-authors");
-const authorKey = (s) => (s.id === "Catena" ? "\uffff" : sourceName(s)[0].replace(/^St\. /, ""));  // (the unnamed last)
+const authorKey = (s) => sourceName(s)[0].replace(/^(St|Ἅγ)\. /, "");
 function fillScholiaMenu(sources, byName = false) {
   showScholiaMenu(false);
   if (byName) {  // (the Bible's: the commentaries of their own, then a catena's)
     sources = [...sources].sort((a, b) => !!sourceGroup(a) - !!sourceGroup(b)
-      || (authorKey(a) < authorKey(b) ? -1 : 1));
+      || (a.id === "Catena") - (b.id === "Catena")  // (the unnamed last)
+      || authorKey(a).localeCompare(authorKey(b), UI_LOCALE));
   }
   scholiaAuthors.hidden = sources.length < 2 && !sources.some(isHidden);
   const groups = new Map();  // its heading (none: null) -> its sources
