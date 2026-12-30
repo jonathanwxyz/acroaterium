@@ -116,7 +116,7 @@
       alegreya: "alegreya-400",
       decker: "gfs-decker2-400",
       complutum: "gfs-complutum-400",
-      menologion: "menologion-slim-0229-400",
+      menologion: "menologion-slim-0230-400",
     };
     try {
       let f = localStorage.getItem("font");
@@ -127,7 +127,7 @@
     // (Menologion is one file, or another with narrower or wider letters, or a thinner pen on a dark page: fonts.css.)
     if (font === "menologion") {
       const { classList, dataset } = document.documentElement;
-      file = `menologion${{ narrow: "-narrow", wide: "" }[dataset.letterWidth] ?? "-slim"}-${classList.contains("dark") ? "dark-0229" : "0229"}-400`;
+      file = `menologion${{ narrow: "-narrow", wide: "" }[dataset.letterWidth] ?? "-slim"}-${classList.contains("dark") ? "dark-0230" : "0230"}-400`;
     }
     for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
       const link = Object.assign(document.createElement("link"), {
