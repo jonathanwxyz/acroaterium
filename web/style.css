@@ -52,6 +52,7 @@
 @supports (font-size: round(up, 1em, 1px)) {
   :root[data-font="menologion"] :is(#verses .text, #verses .para-body, #scholia-verse, #verses .verse :is(.para, .ps)) { font-size: calc(round(up, var(--drawn, 1em) * 0.3796 + max(0px, var(--device-px, 1px) - 0.5px) - 0.015px, var(--device-px, 1px)) / 0.3796); }
   :root[data-font="menologion"] body:not(.hide-main) #verses .verse :is(.para, .ps) { --drawn: 0.88em; }
+  :root[data-font="menologion"] #verses .verse.title { --drawn: 0.86em; }  /* (all in capitals, which are a sixth larger since 0.220) */
 }
 /* (How wide the text runs, --hand-width: along the font's own axis of width the joins and the gaps between letters grow, and the letters stay as they are. At 105%, or 109% with narrow letters and 101% with wide, the gap between two that don't join is a seventh of the step from line to line, as in nineteen manuscripts.) */
 :root[data-font="menologion"] :is(#verses .text, #scholia-verse, #verses .para-body, #verses .verse :is(.para, .ps), #scholia-body .sch-src[lang="grc"] .sch) { font-stretch: var(--hand-width); text-rendering: geometricPrecision; }  /* (each letter where it's to stand, not at the next whole pixel) */
