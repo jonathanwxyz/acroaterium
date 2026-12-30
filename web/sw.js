@@ -19,7 +19,7 @@
 // before the network is asked; anything not made here, or failing, goes to the server. Where
 // only some parts of it are kept, what would be made without the others is asked of the
 // server first, and made here only when it's out of reach.
-const VERSION = "v384";
+const VERSION = "v385";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -98,7 +98,7 @@ async function cacheFirst(request) {
 
 // A font's file that's gone from the server: the page's styles, from the cache, are of a
 // version since replaced (menologion-slim-0203-400), and it was never fetched while it was
-// there. The same font as today's styles name it (menologion-slim-0204-400) does instead.
+// there. The same font as today's styles name it (menologion-slim-0205-400) does instead.
 async function successor(url) {
   const unversioned = (name) => name.replace(/-\d{4}[a-z]?(?=-\d+)/, "");
   const wanted = url.split("/").pop();
