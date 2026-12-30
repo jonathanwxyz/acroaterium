@@ -1460,12 +1460,11 @@ body.no-audio .verse { cursor: auto; }
 }
 /* Either way a paragraph's first line sticks out to the left, as a scribe begins one: into the margin, so that the lines keep
    their whole width, the section's number moved over for it. (A paraphrase's paragraph is drawn only within its own box, which
-   so begins further out; one beside its lines has room between them.) */
+   so begins further out; one beside its lines has room between them. The scholia begin flush.) */
 :root[data-font="menologion"] {
   #verses.prose .text { text-indent: calc(-1 * min(1em, 1.5rem)); }
-  #scholia-body .sch-src[lang="grc"] .sch { text-indent: -0.65em; }
   #verses .para-body { padding-left: 1.1em; text-indent: -1.1em; }
-  :is(#verses.prose .text, #verses .para-body, #scholia-body .sch) > * { text-indent: 0; }
+  :is(#verses.prose .text, #verses .para-body) > * { text-indent: 0; }
   body:not(.para-beside) #verses > :is(.para-paragraph, .para-argument), #verses > .para-argument { margin-left: calc(3rem + 3px + 0.75rem - 1.1em); }
   body.para-beside #verses > .para-paragraph .para-body { padding-left: 0; text-indent: -0.65em; }
 }
