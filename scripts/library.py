@@ -95,6 +95,8 @@ plus where to find them, and "notes_credit" (a line under the panel):
               continuing the line before; the books' hypotheses go with line 1
   passages    "file": a commentary under library/, as JSON: [[division, first ref, last ref,
               comment], ...], a comment opening "lemma] …" having its lemma set apart
+              or with <i>italics</i> and {{footnotes}} (with_footnotes). A source "X/en" is
+              X's translation, note for note, shown under X's
   catena      "file": the same from several commentators, each a source of his own:
               {"sources": [[id, siglum, name], ...], "notes": [[division, first ref, last
               ref, source id, comment], ...]}
@@ -2518,6 +2520,30 @@ def scholia_notes(spec):
                 yield b, str(line), str(line), text
 
 
+FOOTNOTE = re.compile(r"\{\{(.*?)\}\}", re.S)
+
+
+def with_footnotes(text):
+    """(parts: JSON, text) of a comment with "<i>…</i>" in it, or "{{…}}", a footnote where its mark goes:
+    styled runs, a footnote ["f", its text, its own runs]; and the text without them. (None, text): a
+    plain one."""
+    if "<i>" not in text and "{{" not in text:
+        return None, text
+
+    def runs(s):
+        return [["i" if k % 2 else "t", part] for k, part in enumerate(re.split(r"</?i>", s)) if part]
+
+    parts, at = [], 0
+    if m := re.match(r"([^\]{<]*\]) ", text):
+        parts.append(["l", m[1]])
+        at = m.end() - 1
+    for m in FOOTNOTE.finditer(text):
+        parts += runs(text[at:m.start()]) + [["f", re.sub(r"</?i>", "", m[1]), runs(m[1])]]
+        at = m.end()
+    parts += runs(text[at:])
+    return json.dumps(parts, ensure_ascii=False), re.sub(r"</?i>", "", FOOTNOTE.sub("", text))
+
+
 def build_notes(slug, specs, segments, form):
     """Notes rows for a text: each source's notes placed on the segments they cover."""
     first, last = {}, {}  # (div, ref) -> seq of its first / last segment
@@ -2542,7 +2568,7 @@ def build_notes(slug, specs, segments, form):
             items = ((b, a, z, json.dumps(parts, ensure_ascii=False), "".join(t for _, t in parts))
                      for b, a, z, parts in thayer_notes(spec))
         elif spec["type"] == "passages":
-            items = [(b, str(a), str(z), None, text) for b, a, z, text in
+            items = [(b, str(a), str(z), *with_footnotes(text)) for b, a, z, text in
                      json.loads((ROOT / "library" / spec["file"]).read_text(encoding="utf-8"))]
         elif spec["type"] == "catena":
             catena = json.loads((ROOT / "library" / spec["file"]).read_text(encoding="utf-8"))

@@ -1645,15 +1645,65 @@ function showRange(b, rows) {
   }
 }
 
+// A footnote in a note: its number, raised; tapped, the footnote over it, till a tap elsewhere or Escape.
+const footPop = el("div", "foot-pop");
+footPop.popover = "auto";
+scholiaPanel.append(footPop);
+let footMark = null;  // the mark whose footnote shows
+footPop.addEventListener("toggle", (e) => {
+  if (e.newState === "open") return;
+  footMark?.setAttribute("aria-expanded", "false");
+  footMark = null;
+});
+scholiaBody.addEventListener("scroll", () => footPop.hidePopover(), { passive: true });
+document.addEventListener("keydown", (e) => {  // (it alone, not the panel with it)
+  if (e.key !== "Escape" || !footMark) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  footPop.hidePopover();
+}, true);
+// A note's text, its paragraphs apart (an empty line between them in the library).
+const noteText = (text) => text.split(/\n\n+/).flatMap((part, k) => (k ? [el("span", "sch-break"), part] : [part]));
+function footnoteMark(number, runs, lang) {
+  const b = el("button", "foot-mark", number);
+  b.type = "button";
+  b.lang = "en";  // (a figure, not the Greek hand's)
+  b.setAttribute("aria-label", `${tr("Footnote")} ${number}`);
+  b.setAttribute("aria-expanded", "false");
+  let open = false;  // (the press itself closes it, before the click)
+  b.addEventListener("pointerdown", () => { open = footMark === b; });
+  b.addEventListener("mousedown", (e) => e.preventDefault());  // (Space stays play/pause)
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (open) { open = false; footPop.hidePopover(); return; }
+    footPop.hidePopover();
+    footPop.lang = lang;
+    footPop.replaceChildren(...runs.map(([kind, text]) => (kind === "i" ? el("i", null, text) : text)));
+    footPop.showPopover();
+    footPop.scrollTop = 0;
+    const at = b.getBoundingClientRect(), box = footPop.getBoundingClientRect(), gap = 8;
+    const above = at.top - gap - box.height;
+    footPop.style.left = `${Math.max(gap, Math.min(at.left + at.width / 2 - box.width / 2, innerWidth - gap - box.width))}px`;
+    footPop.style.top = `${above >= gap ? above : Math.max(gap, Math.min(at.bottom + gap, innerHeight - gap - box.height))}px`;
+    b.setAttribute("aria-expanded", "true");
+    footMark = b;
+  });
+  return b;
+}
+
 function renderScholia(data) {
   clearTimeout(scholiaWait);
+  footPop.hidePopover();
   clearRange();
   scholiaBody.replaceChildren();
   scholiaBody.scrollTop = 0;
   const sources = data.sources.filter((s) => !isHidden(s));
   if (!sources.length) scholiaBody.append(el("p", "note", data.sources.length ? tr("This passage has notes, but only by commentators you have hidden.") : noNotes()));
   let last = null;  // (a group's sources under a line naming it: a catena, on Homer the scholia or the commentaries)
+  // (a translation, "X/en", goes under X's notes, each under its own; X hidden, by itself)
+  const under = new Map(sources.filter((s) => s.id.endsWith("/en")).map((s) => [s.id.slice(0, -3), s]));
   for (const src of sources) {
+    if (src.id.endsWith("/en") && sources.some((s) => s.id === src.id.slice(0, -3))) continue;
     const [name] = sourceName(src), group = sourceGroup(src);
     if (group && group !== last) scholiaBody.append(el("p", "sch-from", tr(group)));
     last = group;
@@ -1665,10 +1715,15 @@ function renderScholia(data) {
     sum.append(el("span", "siglum", src.siglum), name, el("span", "count", src.notes.length));
     box.append(sum);
     // (the English commentaries refer to Monro's Homeric Grammar: links to its sections)
-    const linked = src.lang === "en" ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;
-    for (const n of src.notes) {
-      const p = el("p", "sch");
-      if (n.from != null || (n.at && DATA?.paragraphs)) p.append(noteRange(n));
+    const linked = src.lang === "en" && !src.id.endsWith("/en") ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;
+    const english = under.get(src.id)?.notes ?? [];
+    for (const [n, tongue] of src.notes.flatMap((n, k) => (english[k] ? [[n, src.lang], [english[k], "en"]] : [[n, src.lang]]))) {
+      const translated = tongue !== src.lang;
+      const p = el("p", translated ? "sch-en" : "sch");
+      if (translated) p.lang = tongue;
+      let feet = 0;
+      if (translated) ;  // (its verses are over the Greek)
+      else if (n.from != null || (n.at && DATA?.paragraphs)) p.append(noteRange(n));
       if (n.parts) {  // a commentary note: styled runs (l = lemma, i = italic, t = text)
         // (the grammar's sections on the line, monro_lines.py: s = the section, h = its heading, q = what it says there)
         const grammar = n.parts[0]?.[0] === "s";
@@ -1676,11 +1731,12 @@ function renderScholia(data) {
         for (const [kind, text, section] of grammar ? n.parts : linked(n.parts)) {
           if (kind === "s") p.append(grammarLink(Number(text.replace(/\D/g, "")), text, openGrammarHere), " ");
           else if (kind === "h" || kind === "q") p.append(el("span", kind === "h" ? "heading" : "quote", text));
-          else p.append(section ? grammarLink(section, text) : kind === "l" ? el("span", "lemma", text) : kind === "i" ? el("i", null, text) : text);
+          else if (kind === "f") p.append(footnoteMark(++feet, section, tongue));
+          else p.append(section ? grammarLink(section, text) : kind === "l" ? el("span", "lemma", text) : kind === "i" ? el("i", null, text) : "", ...(section || kind === "l" || kind === "i" ? [] : noteText(text)));
         }
       } else {
         if (n.lemma) p.append(el("span", "lemma", `${n.lemma}]`), " ");
-        for (const [, text, section] of linked([["t", n.text]])) p.append(section ? grammarLink(section, text) : text);
+        for (const [, text, section] of linked([["t", n.text]])) p.append(...(section ? [grammarLink(section, text)] : noteText(text)));
       }
       box.append(p);
     }

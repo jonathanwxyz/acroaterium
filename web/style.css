@@ -2417,6 +2417,31 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
    openGrammar). */
 .grammar-link { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--current-bar); cursor: pointer; }
 @media (hover: hover) { .grammar-link:hover { text-decoration: underline; } }
+.sch-break { display: block; height: 0.45em; }  /* (between a note's paragraphs) */
+/* A note's translation, under it; a footnote's mark in a note, and the footnote, over it. */
+.sch-en { margin: -0.4rem 0 0.9rem; color: var(--muted); }
+.sch-en .lemma { font-weight: 600; }
+.sch:has(+ .sch-en) { margin-bottom: 0.65rem; }
+.foot-mark { appearance: none; border: 0; background: none; margin: 0; padding: 0 0.15em; font: 600 0.68em/1 system-ui, sans-serif; vertical-align: super; color: var(--current-bar); cursor: pointer; position: relative; }
+.foot-mark::after { content: ""; position: absolute; inset: -0.8rem -0.7rem; }  /* (room for a finger) */
+.foot-pop {
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 16px));
+  max-height: min(60vh, 26rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+  font-size: 0.95em;
+  line-height: 1.5;
+}
 /* Monro's sections on the word card: a line each, small, as the periods over them. */
 .monro { display: grid; grid-template-columns: auto 1fr; column-gap: 0.45rem; row-gap: 0.1rem; align-items: baseline; margin-top: 0.4rem; font-family: system-ui, sans-serif; font-size: 13px; }
 .monro .grammar-link { grid-column: 2; text-align: left; justify-self: start; }
