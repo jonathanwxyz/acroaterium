@@ -861,8 +861,9 @@ def text_json(slug, n):
                     "WHERE slug = ? AND reader = 'text'", (slug,)).fetchone()
     rows = con.execute("SELECT seq, ref, content, speaker, para FROM segments WHERE text = ? AND div = ? "
                        "ORDER BY seq", (slug, n)).fetchall() if t else []
-    books = [{"n": b, "label": label} for b, label in con.execute(
-        "SELECT n, label FROM divisions WHERE text = ? ORDER BY n", (slug,))]
+    theme = "theme" if "theme" in table_columns(con, "divisions") else "NULL"  # (a library built before it)
+    books = [{"n": b, "label": label, **({"theme": about} if about else {})} for b, label, about in con.execute(
+        f"SELECT n, label, {theme} FROM divisions WHERE text = ? ORDER BY n", (slug,))]
     # How many notes each segment has (a note covering several counts for each).
     notes = {}
     for a, b in con.execute("SELECT pos_from, pos_to FROM notes WHERE text = ? AND div = ?", (slug, n)):

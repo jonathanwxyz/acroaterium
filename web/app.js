@@ -3772,8 +3772,10 @@ document.getElementById("grammar-button").addEventListener("click", () => openGr
 // shortened a step before either goes two (so "Ἰλιάς Α (1)" before "Ἰλ. Ῥαψῳδία Α (1)"), by
 // how far they're shortened in all, and where it's the same, the book given way rather than
 // the title ("Ἰλιάς Α" before "Ἰλ. Α (1)"); the first that fits is kept, and looked for
-// again as the room changes (the window, the Interface size, the font).
+// again as the room changes (the window, the Interface size, the font). Beside a chapter's
+// theme ("10. Διάκρισις") the title's longest form, with the author, is the first to go.
 const topbarForms = { eyebrow: [""], "book-label": [""] };
+let bookThemed = false;
 function setForms(id, forms) {
   topbarForms[id] = [...new Set(forms.filter(Boolean))];
   if (!topbarForms[id].length) topbarForms[id] = [""];
@@ -3788,7 +3790,9 @@ function fitTopbar() {
   };
   const over = (el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth + 0.5;
   const pairs = [];
-  for (let t = 0; t < tf.length; t++) for (let b = 0; b < bf.length; b++) pairs.push([t, b]);
+  for (let t = 0; t < tf.length; t++) for (let b = 0; b < bf.length; b++) {
+    if (!(bookThemed && t === 0 && b > 0 && tf.length > 1)) pairs.push([t, b]);
+  }
   pairs.sort((p, q) => Math.max(...p) - Math.max(...q) || p[0] + p[1] - (q[0] + q[1]) || p[0] - q[0]);
   for (const [t, b] of pairs) {
     show(t, b);
@@ -3821,7 +3825,8 @@ function tinyLabel(label, n) {
 }
 
 // Book picker (hidden for a work in one piece): a menu of links to the other books, by
-// their full names.
+// their full names, or by number and theme where they have one ("10. Διάκρισις", the
+// Gerontikon's chapters).
 function fillBooks(books) {
   bookMenu.replaceChildren(...books.map((b) => {
     const li = document.createElement("li");
@@ -3829,12 +3834,14 @@ function fillBooks(books) {
     li.setAttribute("aria-selected", String(b.n === BOOK));
     const a = document.createElement("a");
     a.href = readerHref(TEXT, b.n);
-    a.textContent = longLabel(b.label, b.n);
+    a.textContent = b.theme ? `${b.n}. ${b.theme}` : longLabel(b.label, b.n);
     li.append(a);
     return li;
   }));
   const here = books.find((b) => b.n === BOOK);
-  setForms("book-label", here ? [longLabel(here.label, here.n), shortLabel(here.label, here.n), tinyLabel(here.label, here.n)] : []);
+  bookThemed = !!here?.theme;
+  setForms("book-label", here?.theme ? [`${here.n}. ${here.theme}`, String(here.n)]
+    : here ? [longLabel(here.label, here.n), shortLabel(here.label, here.n), tinyLabel(here.label, here.n)] : []);
   bookPicker.hidden = books.length < 2;
 }
 // A dropdown: the button opens its menu (kept on screen, at the current item); a tap

@@ -764,7 +764,7 @@
       const rows = [...await this.db.rows("segments", slug, n)].sort(bySeq());
       if (!rows.length) return null;
       const books = (await this.db.table("divisions")).filter((r) => r.text === slug).sort((x, y) => x.n - y.n)
-        .map((r) => ({ n: r.n, label: r.label }));
+        .map((r) => ({ n: r.n, label: r.label, ...(truthy(r.theme) ? { theme: r.theme } : {}) }));
       // How many notes each segment has (a note covering several counts for each).
       const notes = new Map();
       const minSeq = rows[0].seq, maxSeq = rows[rows.length - 1].seq;
