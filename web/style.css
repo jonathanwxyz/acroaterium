@@ -322,7 +322,7 @@ main {
 
 /* Text size menu (Aa): text and interface, each stepped smaller or larger. */
 #size-picker { position: relative; flex: none; display: flex; }  /* flex: no line box (and descent) around the button */
-#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button {
+#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button, #plan-button {
   height: 1.85rem;
   padding: 0 0.45rem;
   font: 15px var(--greek);
@@ -333,8 +333,8 @@ main {
   cursor: pointer;
 }
 #size-button[aria-expanded="true"], #search-button[aria-expanded="true"] { color: var(--text); border-color: var(--current-bar); }
-@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button):hover { color: var(--text); border-color: var(--current-bar); } }
-#search-button, #anki-button, #downloads-button { display: flex; align-items: center; }
+@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button, #plan-button):hover { color: var(--text); border-color: var(--current-bar); } }
+#search-button, #anki-button, #downloads-button, #plan-button { display: flex; align-items: center; }
 /* (A download on its way, or one that stopped: a dot on the button.) */
 #downloads-button { position: relative; }
 #downloads-button[data-state]::after {
@@ -2167,27 +2167,6 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
 /* Reading plans, at the top of the library: each with its progress (the days read, and a
    mark where the days gone reach), the next day's reading, and every day folded out. */
 #plans[hidden] { display: none; }
-.plans-head { display: flex; align-items: flex-end; gap: 0.5rem; border-bottom: 1px solid var(--rule); margin: 0 0 0.6rem; }
-.plans-head h2 {
-  flex: 1;
-  font: 600 12px system-ui, sans-serif;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding-bottom: 0.35rem;
-  margin: 0;
-}
-.plan-new {
-  margin-bottom: 0.3rem;
-  padding: 0.2rem 0.65rem;
-  font: 12px system-ui, sans-serif;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  cursor: pointer;
-}
-@media (hover: hover) { .plan-new:hover { color: var(--text); border-color: var(--current-bar); } }
 .plan { display: grid; gap: 0.35rem; }
 .plan-top { display: flex; align-items: baseline; gap: 0.6rem; }
 .plan-length { flex: 1; color: var(--muted); font: 12px system-ui, sans-serif; }
@@ -2508,19 +2487,6 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
 .plan-note-top a .plan-readings { margin-left: 0.15em; }
 .lect-note-top > a.plan-readings { margin-left: 0; }
 .range-note .greek-name { font-family: var(--greek); font-size: 1.12em; }
-/* No plans yet: just a button to make one, at the right. */
-#plans.no-plans { text-align: right; margin: -1rem 0 -0.9rem; }  /* (closer to the heading, and the list) */
-.plan-start {  /* (where "+ New plan" is, once there are plans) */
-  margin-bottom: 0.3rem;
-  padding: 0.2rem 0.65rem;
-  font: 12px system-ui, sans-serif;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  cursor: pointer;
-}
-@media (hover: hover) { .plan-start:hover { color: var(--text); border-color: var(--current-bar); } }
 
 /* While a dialog is open (the downloads panel, a new reading plan, the Suda), the page behind
    it stays still; the dialog's own list scrolls without carrying the page on. (The root only:

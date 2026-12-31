@@ -651,22 +651,15 @@ const TICK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
 let plans = [];
 function renderPlans(list) {
   plans = list;
-  plansBox.hidden = false;
   if (shownMarks) renderMarks(shownMarks);  // (a day read, or a plan gone: its bookmarks as others)
-  // None yet: just a button to make one, no section.
-  plansBox.classList.toggle("no-plans", !list.length);
+  // None yet: nothing to show here (the calendar+ button at the top left makes a new plan).
   if (!list.length) {
-    const start = el("button", "plan-start", tr("Create reading plan"));
-    start.title = tr("Read a text in the time you choose: a reading a day");
-    start.addEventListener("click", openPlanDialog);
-    plansBox.replaceChildren(start);
+    plansBox.hidden = true;
+    plansBox.replaceChildren();
     return;
   }
-  const head = el("div", "plans-head");
-  const add = el("button", "plan-new", tr("+ New plan"));
-  add.addEventListener("click", openPlanDialog);
-  head.append(el("h2", null, capitals(tr("Reading plans"))), add);
-  plansBox.replaceChildren(head);
+  plansBox.hidden = false;
+  plansBox.replaceChildren(el("h2", null, capitals(tr("Reading plans"))));
   for (const plan of list) plansBox.append(planEntry(plan));
 }
 
@@ -1124,12 +1117,14 @@ function buildAnkiDialog() {
   document.body.append(d);
   return d;
 }
+document.getElementById("plan-button")?.addEventListener("click", openPlanDialog);
 document.getElementById("anki-button")?.addEventListener("click", openAnkiDialog);
 
 // About / welcome panel (the (i) on the library screen): content is loaded from web/welcome.json
 // (kept local and synced to the server); if absent, the button hides itself.
 const INFO_ICONS = {
   anki: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="7" y="3.5" width="12.5" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 7v11.5a2 2 0 0 0 2 2H15"/></svg>',
+  plan: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 2.5v3M16 2.5v3M3.5 9.5h17M20.5 12V7.5a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H12M15.5 18h5M18 15.5v5"/></svg>',
   search: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15 15l5 5"/></svg>',
   comment: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 5h16v11H10l-4 3.5V16H4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M8 9h8M8 12.3h5"/></svg>',
   ext: '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6.8v2.7a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h2.7M7 1.5h3.5V5M5 7 10.5 1.5"/></svg>',
@@ -1137,6 +1132,7 @@ const INFO_ICONS = {
 const INFO_CHIPS = {
   aa: ["info-chip-aa", "Aa", "Settings (Aa)"],
   anki: ["info-chip-icon", INFO_ICONS.anki, "Flashcards for Anki"],
+  plan: ["info-chip-icon", INFO_ICONS.plan, "Create reading plan"],
   search: ["info-chip-icon", INFO_ICONS.search, "Search a lemma"],
   grammar: ["info-chip-round", "§", "Grammar (§)"],
   scholia: ["info-chip-scholia", "σχόλια", "σχόλια", "grc"],
