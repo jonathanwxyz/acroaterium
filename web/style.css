@@ -71,7 +71,7 @@
 :where(:root[data-font="menologion"] :is([lang="en"], [lang="la"])) { font-family: var(--greek); }
 /* A word's card is in Gentium all the same, the default font. (Not the Suda's dialog or the
    grammar's: they're for reading.) */
-:root[data-font="menologion"] :is(#card, #suda-card) {
+:root[data-font="menologion"] :is(#card, #suda-card, .info-card) {
   --greek: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
   font-family: var(--greek);
   font-variant-alternates: normal;
@@ -322,7 +322,7 @@ main {
 
 /* Text size menu (Aa): text and interface, each stepped smaller or larger. */
 #size-picker { position: relative; flex: none; display: flex; }  /* flex: no line box (and descent) around the button */
-#size-button, #grammar-button, #search-button, #anki-button, #downloads-button {
+#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button {
   height: 1.85rem;
   padding: 0 0.45rem;
   font: 15px var(--greek);
@@ -333,7 +333,7 @@ main {
   cursor: pointer;
 }
 #size-button[aria-expanded="true"], #search-button[aria-expanded="true"] { color: var(--text); border-color: var(--current-bar); }
-@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button, #downloads-button):hover { color: var(--text); border-color: var(--current-bar); } }
+@media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button):hover { color: var(--text); border-color: var(--current-bar); } }
 #search-button, #anki-button, #downloads-button { display: flex; align-items: center; }
 /* (A download on its way, or one that stopped: a dot on the button.) */
 #downloads-button { position: relative; }
@@ -1578,7 +1578,17 @@ body.named-parts.no-audio.no-paraphrase.no-modern.no-latin.no-translation.no-sch
 /* (Below the status bar in the installed app: the body, which isn't zoomed.) */
 body.library { padding-top: env(safe-area-inset-top); }
 .library main { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); font-size: 1em; }
+@media (max-width: 520px) { .library:not(.refs) main { padding-top: 3.15rem; } }  /* (room under the top tools before the title on phones) */
 .library main, .library-tools { zoom: var(--ui-scale, 1); }
+#info-button {
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  padding: 0;
+}
+#info-button[hidden] { display: none; }
+#info-button svg { width: 21px; height: 21px; }
+#info-button:focus-visible { outline: 2px solid var(--current-bar); outline-offset: 1px; }
 .library-tools {
   position: absolute;
   top: calc(0.9rem + env(safe-area-inset-top));
@@ -1588,6 +1598,7 @@ body.library { padding-top: env(safe-area-inset-top); }
   align-items: center;
   gap: 0.4rem;
 }
+.library-tools-left { right: auto; left: 16px; }
 .library h1[title], .library .sub[title] { cursor: help; }
 .library h1 { font-weight: 400; font-size: 1.6em; margin: 0.6rem auto 0.2rem; text-align: center; width: fit-content; }  /* (only as wide as the name: what a tap on it takes) */
 .library .sub { text-align: center; color: var(--muted); font: 13px system-ui, sans-serif; margin: 0 auto 1.5rem; width: fit-content; }
@@ -2270,7 +2281,7 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
 .plan-delete.armed { color: #fff; background: #c0392b; border-color: #c0392b; }
 
 /* The new plan dialog (as the downloads panel). */
-#plan-dialog, #anki-dialog, #stream-dialog {
+#plan-dialog, #anki-dialog, #stream-dialog, #info-dialog {
   width: min(28rem, calc(100vw - 32px));
   max-height: min(85vh, 40rem);
   padding: 0;
@@ -2281,7 +2292,108 @@ body.hide-paraphrase .skel .sk-sub { display: none; }
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
   font: 14px system-ui, sans-serif;
 }
-#plan-dialog::backdrop, #anki-dialog::backdrop, #stream-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+#plan-dialog::backdrop, #anki-dialog::backdrop, #stream-dialog::backdrop, #info-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+/* About / welcome panel (home.js): top-left (i) on the library screen. */
+#info-dialog { width: min(32rem, calc(100vw - 32px)); max-height: min(85vh, 44rem); }
+#info-dialog[open] { display: flex; flex-direction: column; }
+.info-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem 1rem 1.15rem;
+  display: grid;
+  gap: 0.85rem;
+  font: 14px/1.55 system-ui, sans-serif;
+}
+.info-body p { margin: 0; color: var(--muted); }
+.info-greeting { font-size: 16px; color: var(--text) !important; font-weight: 500; }
+.info-section { display: grid; gap: 0.4rem; padding-top: 0.75rem; border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); }
+.info-section h3 { margin: 0; font: 600 14px system-ui, sans-serif; color: var(--text); }
+.info-grc { font-family: var(--greek); font-size: 1.08em; color: var(--text); }
+.info-body .math { font: italic 1.15em "Times New Roman", "STIX Two Text", Cambria, Georgia, serif; padding: 0 0.05em; color: var(--text); }
+.info-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.18em;
+  height: 1.45em;
+  padding: 0 0.45em;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.info-chip-aa { font: 13px/1 var(--greek); }
+.info-chip-icon { padding: 0 0.35em; color: var(--muted); }
+.info-chip-round { width: 1.45em; padding: 0; font: 14px/1 var(--greek); }
+.info-chip-scholia {
+  font-family: var(--greek);
+  font-size: 13.5px;
+  padding: 0 0.6em;
+  background: var(--current-bg);
+  border-color: var(--current-bar);
+}
+.info-inline-icon { display: inline-flex; align-items: center; vertical-align: -0.22em; color: var(--muted); }
+/* Miniature word-card example inside the welcome panel (same palette as #card). */
+.info-card {
+  position: relative;
+  margin: 0.3rem auto;
+  width: min(19.5rem, 100%);
+  box-sizing: border-box;
+  padding: 0.75rem 0.9rem 0.85rem;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+  font-family: "Gentium Book Plus", "Metrical", "Noto Serif", "Times New Roman", serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.info-card-mini { width: fit-content; max-width: 100%; padding: 0.45rem 0.85rem; }
+.info-card-x { position: absolute; top: 0.35rem; right: 0.55rem; color: var(--muted); font: 17px/1 system-ui, sans-serif; }
+.info-card-head { font-size: 1.45em; font-weight: 400; margin: 0 1.2rem 0.15rem 0; }
+.info-card-gloss { color: var(--muted); margin-bottom: 0.55rem; }
+.info-card-gloss .info-grc { color: var(--muted); font-size: 1em; }
+.info-card-lemma { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem; font-size: 1.15em; }
+.info-card-lemma .info-grc { font-size: 1em; }
+.info-card-link { font: 11px system-ui, sans-serif; color: var(--current-bar); }
+.info-card-ext { display: inline-block; margin-left: 0.2em; vertical-align: -0.08em; }
+.info-card-label {
+  font: 10px system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-right: 0.35rem;
+}
+.info-card-def { margin-top: 0.15rem; font: 12.5px/1.4 system-ui, sans-serif; color: var(--text); }
+.info-card-periods { display: grid; gap: 0.1rem; margin-top: 0.25rem; font: 11.5px/1.35 system-ui, sans-serif; color: var(--muted); }
+.info-card-morph { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.4rem 0; }
+.info-card-morph span {
+  font: 11px system-ui, sans-serif;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--current-bg) 70%, transparent);
+}
+.info-card-role { font-size: 13px; }
+.info-card-role .info-grc { font-size: 1em; }
+.info-card-role code { font-size: 10px; color: var(--muted); margin-left: 0.3rem; }
+.info-card-gram {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.45rem;
+  row-gap: 0.1rem;
+  align-items: baseline;
+  margin-top: 0.35rem;
+  font: 11.5px/1.35 system-ui, sans-serif;
+}
+.info-card-gram .info-card-label { margin-right: 0; }
+.info-card-gram-row { grid-column: 2; }
+.info-card-sec { color: var(--current-bar); }
+.info-card-desc { color: var(--muted); }
 .plan-form { display: grid; gap: 0.5rem; padding: 0.9rem 0 0; }
 .plan-field { display: grid; grid-template-columns: 4.3rem 1fr; align-items: center; gap: 0.5rem; padding: 0 0.9rem; }
 .plan-label { color: var(--muted); }

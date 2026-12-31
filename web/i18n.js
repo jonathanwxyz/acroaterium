@@ -105,6 +105,7 @@ Object.assign(I18N.el, {
   "Tap to unmark": "Πατήστε για αναίρεση",
   "Plan finished": "Το πρόγραμμα ολοκληρώθηκε",
   "Acroaterium": "Ἀκροατήριον",  // (the library page: its name)
+  "About Acroaterium": "Σχετικά με το Ἀκροατήριον",
   "Library": "Βιβλιοθήκη",  // (the reader's way back to it)
   "Library - Acroaterium": "Βιβλιοθήκη - Ἀκροατήριον",  // (the library page's tab)
   "Ἀκροατήριον, a hall for listening: where a reading or a lecture is heard (from ἀκροάομαι, to listen)": "Ἀκροατήριον: αίθουσα όπου ακούει κανείς ανάγνωση ή διάλεξη (από το ακροάομαι, ακούω)",

@@ -1126,6 +1126,181 @@ function buildAnkiDialog() {
 }
 document.getElementById("anki-button")?.addEventListener("click", openAnkiDialog);
 
+// About / welcome panel (the (i) on the library screen): content is loaded from web/welcome.json
+// (kept local and synced to the server); if absent, the button hides itself.
+const INFO_ICONS = {
+  anki: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="7" y="3.5" width="12.5" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 7v11.5a2 2 0 0 0 2 2H15"/></svg>',
+  search: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15 15l5 5"/></svg>',
+  comment: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 5h16v11H10l-4 3.5V16H4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M8 9h8M8 12.3h5"/></svg>',
+  ext: '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6.8v2.7a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h2.7M7 1.5h3.5V5M5 7 10.5 1.5"/></svg>',
+};
+const INFO_CHIPS = {
+  aa: ["info-chip-aa", "Aa", "Settings (Aa)"],
+  anki: ["info-chip-icon", INFO_ICONS.anki, "Flashcards for Anki"],
+  search: ["info-chip-icon", INFO_ICONS.search, "Search a lemma"],
+  grammar: ["info-chip-round", "§", "Grammar (§)"],
+  scholia: ["info-chip-scholia", "σχόλια", "σχόλια", "grc"],
+};
+
+const infoButton = document.getElementById("info-button");
+let infoDialog = null;
+const welcomeReady = infoButton
+  ? fetch("welcome.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((data) => {
+        if (!data) infoButton.hidden = true;
+        return data;
+      })
+  : Promise.resolve(null);
+
+async function openInfoDialog() {
+  const data = await welcomeReady;
+  if (!data) return;
+  if (!infoDialog) infoDialog = buildInfoDialog(data);
+  infoDialog.showModal();
+  const body = infoDialog.querySelector(".info-body");
+  if (body) body.scrollTop = 0;
+}
+
+function buildInfoDialog(data) {
+  const d = createDialog("info-dialog");
+  d.lang = "en";
+  const head = el("div", "dl-head");
+  const close = el("button", "dl-close", "×");
+  close.setAttribute("aria-label", tr("Close"));
+  close.addEventListener("click", () => d.close());
+  head.append(el("h2", null, tr(data.title || "About Acroaterium")), close);
+
+  const grc = (text) => { const s = el("span", "info-grc", text); s.lang = "grc"; return s; };
+  const runs = (parts) => (parts ?? []).map((part) => {
+    if (typeof part === "string") return part;
+    if (part.em != null) return el("em", null, part.em);
+    if (part.grc != null) return grc(part.grc);
+    if (part.math != null) return el("i", "math", part.math);
+    if (part.chip && INFO_CHIPS[part.chip]) {
+      const [cls, content, label, lang] = INFO_CHIPS[part.chip];
+      const s = el("span", `info-chip ${cls}`);
+      if (label) s.setAttribute("aria-label", label);
+      if (lang) s.lang = lang;
+      if (content.startsWith("<svg")) s.innerHTML = content;
+      else s.textContent = content;
+      return s;
+    }
+    if (part.icon && INFO_ICONS[part.icon]) {
+      const s = el("span", "info-inline-icon");
+      s.innerHTML = INFO_ICONS[part.icon];
+      s.setAttribute("aria-label", part.label || "Symbol");
+      return s;
+    }
+    return "";
+  });
+
+  const lemmaRow = (word) => {
+    const lemma = el("div", "info-card-lemma");
+    const ext = el("span", "info-card-ext");
+    ext.innerHTML = INFO_ICONS.ext;
+    const logeion = el("span", "info-card-link", "Logeion");
+    logeion.append(ext);
+    lemma.append(grc(word), logeion, el("span", "info-card-link", "References"));
+    return lemma;
+  };
+
+  const renderCard = (c) => {
+    const card = el("figure", "info-card");
+    if (c.ariaLabel) card.setAttribute("aria-label", c.ariaLabel);
+    const x = el("span", "info-card-x", "×");
+    x.setAttribute("aria-hidden", "true");
+    card.append(x);
+    if (c.head) {
+      const h = el("div", "info-card-head", c.head);
+      h.lang = "grc";
+      card.append(h);
+    }
+    if (c.gloss) {
+      const g = el("div", "info-card-gloss");
+      g.append(el("span", "info-card-label", c.gloss[0]), grc(c.gloss[1]));
+      card.append(g);
+    }
+    if (c.lemma) card.append(lemmaRow(c.lemma));
+    if (c.def) {
+      const def = el("div", "info-card-def");
+      def.append(el("span", "info-card-label", c.def[0]), c.def[1]);
+      card.append(def);
+    }
+    if (c.periods?.length) {
+      const periods = el("div", "info-card-periods");
+      for (const [label, text] of c.periods) {
+        const r = el("div");
+        r.append(el("span", "info-card-label", label), text);
+        periods.append(r);
+      }
+      card.append(periods);
+    }
+    if (c.morph?.length) {
+      const morph = el("div", "info-card-morph");
+      for (const tag of c.morph) morph.append(el("span", null, tag));
+      card.append(morph);
+    }
+    if (c.role) {
+      const role = el("div", "info-card-role");
+      role.append(el("span", "info-card-label", c.role[0]), c.role[1], grc(c.role[2]), el("code", null, c.role[3]));
+      card.append(role);
+    }
+    if (c.grammar?.length) {
+      const gram = el("div", "info-card-gram");
+      gram.append(el("span", "info-card-label", "GRAMMAR"));
+      for (const [sec, desc] of c.grammar) {
+        const row = el("div", "info-card-gram-row");
+        row.append(el("span", "info-card-sec", sec), " ", el("span", "info-card-desc", desc));
+        gram.append(row);
+      }
+      card.append(gram);
+    }
+    return card;
+  };
+
+  const renderLemmaStrip = (s) => {
+    const card = el("figure", "info-card info-card-mini");
+    if (s.ariaLabel) card.setAttribute("aria-label", s.ariaLabel);
+    card.append(lemmaRow(s.lemma));
+    return card;
+  };
+
+  const body = el("div", "info-body");
+  if (data.greeting) {
+    const p = el("p", "info-greeting");
+    p.append(...runs(data.greeting));
+    body.append(p);
+  }
+  if (data.intro) {
+    const p = el("p");
+    p.append(...runs(data.intro));
+    body.append(p);
+  }
+  for (const s of data.sections ?? []) {
+    const sec = el("section", "info-section");
+    if (s.title) sec.append(el("h3", null, s.title));
+    for (const b of s.blocks ?? []) {
+      if (b.p) {
+        const p = el("p");
+        p.append(...runs(b.p));
+        sec.append(p);
+      } else if (b.card) {
+        sec.append(renderCard(b.card));
+      } else if (b.lemmaStrip) {
+        sec.append(renderLemmaStrip(b.lemmaStrip));
+      }
+    }
+    body.append(sec);
+  }
+
+  d.append(head, body);
+  document.body.append(d);
+  return d;
+}
+infoButton?.addEventListener("click", openInfoDialog);
+
 // The flashcards' guide: getting Anki, bringing a deck in, setting it up (FSRS), and adding more.
 function ankiHelp(back) {
   const box = el("section", "anki-help");

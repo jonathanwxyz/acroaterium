@@ -19,7 +19,7 @@
 // before the network is asked; anything not made here, or failing, goes to the server. Where
 // only some parts of it are kept, what would be made without the others is asked of the
 // server first, and made here only when it's out of reach.
-const VERSION = "v396";
+const VERSION = "v410";
 // (Named by the version: a new one never takes a copy of them the browser kept.)
 importScripts(`local/idb.js?${VERSION}`, `local/library.js?${VERSION}`);
 const SHELL = `shell-${VERSION}`;
@@ -247,6 +247,8 @@ self.addEventListener("fetch", (e) => {
   } else if (request.mode === "navigate" && url.pathname === "/refs.html") {
     // The references are one page whatever the lemma (?lemma=…): one cache key.
     e.respondWith(cachedThenRevalidated(e, SHELL, new URL("refs.html", self.registration.scope).href));
+  } else if (url.pathname === "/welcome.json") {
+    e.respondWith(networkFirst(request, DATA));
   } else if (url.pathname.startsWith("/api/")) {
     e.respondWith(api(request));
   } else if (/\.(?:html|js|css|png|svg|ico|webmanifest)$/i.test(url.pathname)) {

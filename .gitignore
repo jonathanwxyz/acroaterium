@@ -41,3 +41,6 @@ flutter_app/
 # Anki decks and the words' pictures made from them (scripts/import_anki_images.py), kept local
 images/
 data/lemma_images/
+
+# Home-screen welcome/info panel content, kept local
+web/welcome.json
