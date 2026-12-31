@@ -69,17 +69,16 @@ REVERSE_BACK = """{{FrontSide}}
 <div class="lemma">{{#Form}}{{Form}}{{/Form}}{{^Form}}{{Lemma}}{{/Form}}</div>
 {{#Sentence}}<div class="sentence">{{Sentence}}</div>{{/Sentence}}
 {{#Reference}}<div class="reference">{{Reference}}</div>{{/Reference}}"""
+# Plain: no colours of the card's own, so it takes Anki's, by day and by night.
 CSS = """.card { font-family: "Gentium Book Plus", "GFS Didot", "Times New Roman", serif; font-size: 22px;
-  text-align: center; color: #222; background: #fdf6e3; }
-.nightMode.card, .night_mode .card { color: #ddd; background: #1f1d1a; }
+  text-align: center; }
 .lemma { font-size: 1.8em; }
 .definition { font-family: system-ui, sans-serif; font-size: 0.85em; margin: 0.4em 0; }
 .periods { font-family: system-ui, sans-serif; font-size: 0.7em; margin: -0.1em auto 0.5em; max-width: 30em; line-height: 1.45; }
-.periods b { font-weight: 600; color: #8a6d3b; }
+.periods b { font-weight: 600; }
 .synonyms { font-size: 0.7em; color: #888; margin: -0.2em auto 0.4em; max-width: 30em; line-height: 1.4; }
 .picture img { max-width: 14rem; max-height: 14rem; border-radius: 6px; margin: 0.4em 0; }
 .sentence { margin: 0.8em auto 0.2em; max-width: 34em; line-height: 1.5; }
-.sentence b { color: #b5651d; }
 .reference { font-family: system-ui, sans-serif; font-size: 0.65em; color: #888; }"""
 
 SCHEMA = """
@@ -227,7 +226,7 @@ VERSE_PIECE = re.compile(r"(?:(\d+)[:.])?(\d+[a-z]*)(?:[ \t]*[-–][ \t]*(?:(\d+
 SENTENCE_STOP = ".;\u037e·\u0387!?"
 SENTENCE_REACH = 30
 HOMERIC_LABEL = ('<div style="font: 600 0.32em/1.9 system-ui, sans-serif; letter-spacing: 0.14em; '
-                 'text-transform: uppercase; color: #9a7b4f;">Homeric</div>')
+                 'text-transform: uppercase; color: #888;">Homeric</div>')
 
 ANKI_LOCK = threading.Lock()
 _cache_lock = threading.Lock()
