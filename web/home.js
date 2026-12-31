@@ -575,38 +575,46 @@ function lectionaryEntry(l) {
     pill.title = longDate(date);
     // (the day before stays, dimmed, till the new one comes: emptied, the page below would
     // jump up and back down)
-    if (list.firstChild) list.classList.add("loading");
+    if (list.firstChild) list.classList.toggle("loading", drawn !== date);
     else note("…");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     const mine = ++asked;  // (only the last day asked for is shown, however fast the taps)
     fetch(`/api/lectionary/${encodeURIComponent(date)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
-        if (mine !== asked) return;
-        list.classList.remove("loading");
-        // (the day first: its name in the year of readings)
-        cycle.textContent = lectionaryDay(data) ?? "";
-        if (!data.readings.length) return note(data.error ?? (date === today() ? tr("No readings today.") : tr("No readings this day.")));
-        // (the readings not fetched: the day's hymns, the library's own, are there all the same)
-        const rows = data.error ? [el("li", "member reading-note", data.error)] : [];
-        for (const r of data.readings) {
-          const to = r.href ? oldReaderLink(r.href) : null;
-          const row = el(to ? "a" : "span", "member-row reading");
-          if (to) row.href = readerHref(to.text, to.book, to.v, { lect: data.date });
-          row.append(el("span", null, r.label), ...(r.kind ? [el("span", "reading-kind", r.kind)] : []));
-          const li = el("li", "member");
-          li.append(row);
-          rows.push(li);
-        }
-        rest(...rows);
+        if (date === today()) keptReadings.set(data);
+        if (mine === asked) draw(data);
       })
       .catch(() => {
-        if (mine !== asked) return;
+        if (mine !== asked || drawn === date) return;  // (as kept, it stands)
         list.classList.remove("loading");
         cycle.textContent = "";
         note(navigator.onLine === false ? tr("The readings need the connection.") : tr("The readings couldn't be loaded."));
       });
   }
+  let drawn = null;  // the day whose readings are shown
+  function draw(data) {
+    drawn = data.date;
+    list.classList.remove("loading");
+    // (the day first: its name in the year of readings)
+    cycle.textContent = lectionaryDay(data) ?? "";
+    if (!data.readings.length) return note(data.error ?? (data.date === today() ? tr("No readings today.") : tr("No readings this day.")));
+    // (the readings not fetched: the day's hymns, the library's own, are there all the same)
+    const rows = data.error ? [el("li", "member reading-note", data.error)] : [];
+    for (const r of data.readings) {
+      const to = r.href ? oldReaderLink(r.href) : null;
+      const row = el(to ? "a" : "span", "member-row reading");
+      if (to) row.href = readerHref(to.text, to.book, to.v, { lect: data.date });
+      row.append(el("span", null, r.label), ...(r.kind ? [el("span", "reading-kind", r.kind)] : []));
+      const li = el("li", "member");
+      li.append(row);
+      rows.push(li);
+    }
+    rest(...rows);
+  }
+  // As last kept, at once: today's, or till today's come the last day's, dimmed (load), in their place.
+  const kept = keptReadings.get();
+  if (kept?.readings) draw(kept);
   work.append(foldRow("lectionary", "work-head fold-row", [el("span", "work-title", l.title)], list), list);
   load(shown);
   return work;

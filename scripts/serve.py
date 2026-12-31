@@ -52,6 +52,8 @@ Routes:
                        /api/notes/iliad), for clients that still ask for them
   /audio/<path>        a file under recordings/ (subfolders too), with HTTP Range support for seeking
   (/api/text and /api/book give the download each book is in: "download": {n, size, books})
+  /api/features/<slug>  JSON: what each book of a text has (a recording, which translations), for the
+                       reader to show a book's own toggles before the book comes
   /api/words/<slug>/<n>  JSON: every word card of a book (or chapter), {"line/index": card},
                        for a download to keep (the cards then open offline)
   /api/offline/<slug>/<n>  JSON: what to save to read and hear part of a text offline,
@@ -1028,6 +1030,48 @@ def text_json(slug, n):
             **({"paraphraseArgument": argument[0]} if argument else {}), "credits": credits}
 
 
+def features_json(slug):
+    """What each book of a text has, as text_json's "features" says for one: {"usual": [...], "but": {n: [...]}},
+    most books' and those of the others. The reader keeps it, so a book not opened before is drawn from the
+    first with its own toggles."""
+    if not LIBRARY.exists():
+        return None
+    audio = LIBRARY_AUDIO.stat().st_mtime_ns if LIBRARY_AUDIO.exists() else None
+    return _features(slug, LIBRARY.stat().st_mtime_ns, audio)
+
+
+@functools.lru_cache(maxsize=128)
+def _features(slug, _mtime, _audio_mtime):
+    with open_db(LIBRARY) as con:
+        if not con.execute("SELECT 1 FROM texts WHERE slug = ? AND reader = 'text'", (slug,)).fetchone():
+            return None
+
+        def asked(sql):  # (none, from a library built before there were any)
+            try:
+                return set(con.execute(sql, (slug,)))
+            except sqlite3.OperationalError:
+                return set()
+        books = [n for (n,) in con.execute("SELECT DISTINCT div FROM segments WHERE text = ? ORDER BY div", (slug,))]
+        scholia = bool(asked("SELECT 1 FROM note_sources WHERE text = ? LIMIT 1"))
+        words = any(asked(f"SELECT 1 FROM {t} WHERE text = ? LIMIT 1") for t in ("words", "treebank", "auto_words"))
+        lines = asked("SELECT DISTINCT div, lang FROM translations WHERE text = ?")
+        passages = asked("SELECT DISTINCT div, lang FROM translation_passages WHERE text = ?")
+    recorded = {}
+    if LIBRARY_AUDIO.exists():
+        with open_db(LIBRARY_AUDIO) as con:
+            recorded = dict(con.execute("SELECT div, file FROM recordings WHERE text = ?", (slug,)))
+    has = {}
+    for n in books:
+        doukas = (n, "paraphrase") in lines and (n, "paraphrase") not in passages and (n, "doukas") in passages
+        has[n] = tuple(f for f, yes in (
+            ("scholia", scholia), ("audio", n in recorded and (RECORDINGS / recorded[n]).is_file()),
+            ("paraphrase", (n, "paraphrase") in lines or (n, "paraphrase") in passages), ("psellos", (n, "psellos") in lines),
+            ("doukas", doukas), ("words", words), ("translation", (n, "en") in lines or (n, "en") in passages),
+            ("modern", (n, "el") in lines), ("latin", (n, "la") in lines)) if yes)
+    usual = max(set(has.values()), key=list(has.values()).count, default=())
+    return {"usual": usual, "but": {n: f for n, f in has.items() if f != usual}}
+
+
 def paraphrase_glosses(con, slug, n):
     """A book's words as its paraphrase renders them: {seq: {word_index: "words"}}, and the
     words that share a word of the paraphrase: {seq: {word_index: group id}} (word_groups)."""
@@ -1829,6 +1873,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     _GET_ROUTES = (
         (re.compile(r"/api/text/([\w-]+)/(\d+)"), lambda h, m: h._send_int_json(text_json, (m[1],), (m[2],))),
+        (re.compile(r"/api/features/([\w-]+)"), lambda h, m: h.send_json(features_json(m[1]))),
         (re.compile(r"/api/notes/([\w-]+)/(\d+)/(\d+)-(\d+)"), lambda h, m: h._send_int_json(notes_json, (m[1],), m.groups()[1:])),
         (re.compile(r"/api/grammar/(\d+)"), lambda h, m: h._send_int_json(grammar_json, (), (m[1],))),
         (re.compile(r"/api/grammar/(contents|text)"), lambda h, m: h.send_json(grammar_index_json(m[1]), compress=True)),

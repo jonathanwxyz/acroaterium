@@ -151,6 +151,7 @@ const asShown = (data) => (showParagraphs.checked && canParagraph(data) ? inPara
 function clearText() {
   verses = []; refs = []; passages = []; paragraphs = []; prologue = null;
   current = -1; focusIdx = -1; activePassages = [];
+  landed = false;
   hovered = heldBy = released = null;
   if (selected) closeCard();
   list.replaceChildren();
@@ -162,6 +163,8 @@ function layOut(data, has) {
   list.classList.toggle("prose", data.form === "prose");
   if (data.form === "prose") renderProse(data, has);
   else renderVerse(data, has);
+  // (the first rows, drawn at their true heights from the first frame: style.css, content-visibility)
+  for (const li of [...list.children].slice(0, 30)) li.style.contentVisibility = "visible";
   markBare();
   applyScholia();
 }
@@ -210,10 +213,12 @@ function render(data) {
     const old = JSON.parse(localStorage.getItem(`meta:${TEXT}`)) ?? {};
     localStorage.setItem(`meta:${TEXT}`, JSON.stringify({
       title: data.title, eyebrow: data.eyebrow, short: data.short, books: data.books, text: data.text,
-      features: data.features ?? [], form: data.form, downloads: { ...old.downloads, [BOOK]: data.download ?? null },
+      features: data.features ?? [], bookFeatures: { ...old.bookFeatures, [BOOK]: data.features ?? [] }, form: data.form, downloads: { ...old.downloads, [BOOK]: data.download ?? null },
       collectionTexts: data.collectionTexts ?? null,  // (the title's menu, its chevron drawn at once)
       paragraphs: canParagraph(LOADED),
       paraView: hasParagraphs(data),  // (the paraphrase's toggle with its menu, likewise)
+      bar: old.bar,  // (as last fitted: keepBar)
+      usualFeatures: old.usualFeatures, featuresAsked: old.featuresAsked,  // (keepFeatures)
     }));
   } catch {}
   document.body.classList.remove("features-unknown");
@@ -247,6 +252,7 @@ function render(data) {
     audio.src = audioUrl;
   }
   showDownloadButton(data, bookLabel);
+  fitTopbar();  // (now, with all that's in the bar, rather than a frame after it's drawn)
   layOut(data, has);
   const first = refs.find((r) => r.ref && r.ref !== "0")?.ref;
   if (!data.audio) position.placeholder = data.cite === "section" ? tr("go to {ref}", { ref: first })
@@ -987,6 +993,24 @@ function setFocus(i) {
 // count as a guessed height until drawn (content-visibility in style.css), so the rows
 // passed on the way change size as they are drawn: a long jump goes at once rather than
 // gliding, and either way the view settles on the verse once its neighbours are drawn.
+// Moving to a place far off: rows not yet drawn stand at a guessed height (style.css,
+// content-visibility), and as they're drawn the page would shift under the reader. So those about
+// the place are drawn first. (Not all: with Menologion, whose lines are each filled, a book takes seconds.)
+let landed = false;  // since the text was laid out: until then even a near row's height is a guess
+function drawAbout(el) {
+  const row = el.closest("#verses > li");
+  const rows = [...list.children], at = rows.indexOf(row);
+  if (at >= 0) for (const li of rows.slice(Math.max(at - 20, 0), at + 20)) li.style.contentVisibility = "visible";
+}
+function landing(el, move) {
+  landed = true;
+  drawAbout(el);
+  move();
+  // (and again as its lines are filled: that's done after the text is laid out, keepFilled)
+  const asked = Date.now();
+  const again = () => { if (lastUserScroll <= asked) move(); };
+  requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+}
 let cancelSettle = null;  // the last centerRow's pending correction
 function centerRow(el, smooth = false) {
   // (a line gone with the original: its paraphrase or translation instead, as shown)
@@ -998,7 +1022,9 @@ function centerRow(el, smooth = false) {
   cancelSettle = null;
   const far = Math.abs(el.getBoundingClientRect().top - innerHeight / 2) > innerHeight * 2;
   const glide = smooth && !far;
-  el.scrollIntoView({ block: "center", behavior: glide ? "smooth" : "instant" });
+  const move = () => el.scrollIntoView({ block: "center", behavior: glide ? "smooth" : "instant" });
+  if (!glide && (far || !landed)) landing(el, move);
+  else move();
   const asked = Date.now();
   const settle = () => requestAnimationFrame(() => requestAnimationFrame(() => {
     if (lastUserScroll > asked) return;  // the reader has scrolled since: leave the view to them
@@ -3180,12 +3206,6 @@ list.addEventListener("pointerdown", (e) => {
   if (w) fetchWord(w).catch(() => {});
 });
 
-// (With Menologion the card is in Gentium, style.css: fetched once the page is up, so
-// the first card doesn't change font as it opens, and has it offline.)
-addEventListener("load", () => {
-  if (document.documentElement.dataset.font === "menologion") document.fonts.load('1em "Gentium Book Plus"', "αἀ").catch(() => {});
-});
-
 async function openCard(w) {
   selected?.classList.remove("selected");
   if (selected !== w) unwrapLookup(selected);
@@ -3853,6 +3873,42 @@ function tinyLabel(label, n) {
   return label?.match(/\s(\p{Script=Greek}{1,2})$/u)?.[1] ?? label?.match(/\s(\d+)$/)?.[1] ?? String(n);
 }
 
+// What each book of the text has (/api/features), kept for its first opening's first paint (boot.js):
+// asked for once the page is up, once a day.
+async function keepFeatures() {
+  const key = `meta:${TEXT}`;
+  try {
+    if (!(DATA?.books.length > 1) || JSON.parse(localStorage.getItem(key))?.featuresAsked === isoDate()) return;
+    const r = await fetch(`/api/features/${encodeURIComponent(TEXT)}`);
+    if (!r.ok) return;
+    const { usual, but } = await r.json(), meta = JSON.parse(localStorage.getItem(key));
+    if (meta) localStorage.setItem(key, JSON.stringify({ ...meta, usualFeatures: usual, bookFeatures: but, featuresAsked: isoDate() }));
+  } catch {}
+}
+
+// The bar as it's fitted, kept for the next opening's first paint (boot.js): the title, and every
+// book's label in the form this one's has.
+function keepBar(books) {
+  if (!books?.length) return;
+  try {
+    const shown = (id) => document.querySelector(`#${id} .long`).textContent;
+    const key = `meta:${TEXT}`, meta = JSON.parse(localStorage.getItem(key));
+    if (!meta) return;
+    const form = topbarForms["book-label"].findIndex((s) => titled(s) === shown("book-label"));
+    meta.bar = {
+      width: innerWidth, title: shown("eyebrow"),
+      books: books.length < 2 ? {} : Object.fromEntries(books.map((b) => [b.n, titled(bookForms(b)[form] ?? bookForms(b).at(-1))])),
+    };
+    localStorage.setItem(key, JSON.stringify(meta));
+  } catch {}
+}
+addEventListener("pagehide", () => keepBar(DATA?.books));
+document.addEventListener("visibilitychange", () => { if (document.hidden) keepBar(DATA?.books); });
+
+// A book's label in its forms, the longest first.
+const bookForms = (b) => [...new Set((b.theme ? [`${b.n}. ${b.theme}`, String(b.n)]
+  : [longLabel(b.label, b.n), shortLabel(b.label, b.n), tinyLabel(b.label, b.n)]).filter(Boolean))];
+
 // Book picker (hidden for a work in one piece): a menu of links to the other books, by
 // their full names, or by number and theme where they have one ("10. Διάκρισις", the
 // Gerontikon's chapters).
@@ -3869,8 +3925,7 @@ function fillBooks(books) {
   }));
   const here = books.find((b) => b.n === BOOK);
   bookThemed = !!here?.theme;
-  setForms("book-label", here?.theme ? [`${here.n}. ${here.theme}`, String(here.n)]
-    : here ? [longLabel(here.label, here.n), shortLabel(here.label, here.n), tinyLabel(here.label, here.n)] : []);
+  setForms("book-label", here ? bookForms(here) : []);
   bookPicker.hidden = books.length < 2;
 }
 // A dropdown: the button opens its menu (kept on screen, at the current item); a tap
@@ -3962,18 +4017,58 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Remember where you were: the audio position per book, saved while listening and on
-// leaving, restored (paused) on the next visit; without a recording, the scroll position.
+// leaving, restored (paused) on the next visit; without a recording, what's at the middle of
+// the screen (a number of pixels would be another place with another width, size or translation).
 // Storage may be unavailable.
 const placeKey = () => `place:${TEXT}:${BOOK}`;
 let restored = false;  // don't overwrite the saved place before it has been restored
 let lastSaved = 0;
 
+// The row at the middle of the screen, and how far down it: "row:<which>:<v or t>:<its line>:<0 to 1>"
+// (v a verse or paragraph, t a translation's or paraphrase's passage). At the top: "scroll:0".
+function middlePlace() {
+  if (scrollY < 40) return "scroll:0";
+  const mid = innerHeight / 2;
+  for (const [i, li] of [...list.children].entries()) {
+    const r = li.getBoundingClientRect();
+    if (!r.height || r.bottom < mid) continue;
+    const from = li.dataset.from ?? passages.find((p) => p.el === li)?.from;
+    if (from == null) continue;
+    return `row:${i}:${li.dataset.from != null ? "v" : "t"}:${from}:${Math.min(Math.max((mid - r.top) / r.height, 0), 1).toFixed(3)}`;
+  }
+  return null;  // (past the text: at its foot)
+}
+// Goes there: false if there's nothing to go to. (By its line where the rows aren't as they were; and
+// as it used to be kept, "scroll:<y>".)
+function goToMiddlePlace(saved) {
+  const old = /^scroll:(\d+)$/.exec(saved ?? "");
+  if (old) {
+    if (!(old[1] > 0)) return false;
+    window.scrollTo(0, Number(old[1]));
+    return goToMiddlePlace(middlePlace());
+  }
+  const [, i, kind, from, part] = /^row:(\d+):([vt]):(-?\d+):([\d.]+)$/.exec(saved ?? "") ?? [];
+  if (!kind) return false;
+  const lineOf = (li) => (kind === "v" ? li.dataset.from : li.dataset.from == null ? passages.find((p) => p.el === li)?.from : null);
+  const is = (li) => !!li && String(lineOf(li)) === from && li.getClientRects().length > 0;
+  const el = is(list.children[i]) ? list.children[i] : [...list.children].find(is) ?? shownFor(Number(from));
+  if (!el) return false;
+  landing(el, () => {
+    const r = el.getBoundingClientRect();
+    window.scrollBy({ top: r.top + r.height * Number(part) - innerHeight / 2, behavior: "instant" });
+  });
+  return true;
+}
+
 function savePlace() {
   savePlanPlace();
   if (!restored) return;
   try {
-    if (!DATA?.audio) localStorage.setItem(placeKey(), `scroll:${Math.round(scrollY)}`);
-    else if (Number.isFinite(audio.currentTime)) localStorage.setItem(placeKey(), audio.currentTime.toFixed(2));
+    if (!DATA?.audio) {
+      // (read to the bottom: from the top again next time)
+      const end = scrollY >= document.documentElement.scrollHeight - innerHeight - 40;
+      localStorage.setItem(placeKey(), (!end && middlePlace()) || "scroll:0");
+    } else if (Number.isFinite(audio.currentTime)) localStorage.setItem(placeKey(), audio.currentTime.toFixed(2));
   } catch {}
   lastSaved = Date.now();
 }
@@ -4100,13 +4195,11 @@ function restorePlace() {
   let saved = null;
   try { saved = localStorage.getItem(placeKey()); } catch {}
   if (!DATA.audio) {
-    const y = saved?.startsWith("scroll:") ? Number(saved.slice(7)) : 0;
-    // (read to the bottom last time: from the top again)
-    const bottom = document.documentElement.scrollHeight - innerHeight;
-    if (y > 0 && y < bottom - 40) window.scrollTo(0, y);
+    goToMiddlePlace(saved);
     restored = true;
     return;
   }
+  const opened = Date.now();
   let t = CARRY_AT ?? parseFloat(saved);
   if (!CARRY_AT && reachedEnd(t)) t = 0;
   // Not opened before: at the first verse (past any introduction, or the chapters before
@@ -4120,7 +4213,8 @@ function restorePlace() {
     restored = true;
     update();
     if (CARRY_AT) playAudio().catch(() => {});  // the browser may want a tap first: then it waits, there
-    if (current >= 0 && !focusedMode()) centerRow(verses[current].el);
+    // (the recording can be a while coming: the reader may have scrolled on since)
+    if (current >= 0 && !focusedMode() && lastUserScroll <= opened) centerRow(verses[current].el);
   };
   whenAudioReady(apply);
 }
@@ -4445,9 +4539,9 @@ const MARK = PARAMS.get("mark");  // (opened from a bookmark made in the plan: i
 const PLACE = PARAMS.get("s");  // (opened from a bookmark on a place in prose: its "at")
 const PLAN = PARAMS.get("plan") && { id: PARAMS.get("plan"), day: Number(PARAMS.get("day")) || 1, part: Number(PARAMS.get("part")) || 0 };
 let plan = null;  // that plan, once fetched
-async function showPlan() {
+function showPlan() {  // (at once, with the text: the plans are kept on the device)
   if (!PLAN || !RANGE) return;
-  try { plan = (await plansApi.list()).find((p) => p.id === PLAN.id) ?? null; } catch {}
+  plan = deviceStore.get("plans").find((p) => p.id === PLAN.id) ?? null;
   planNotes();
 }
 function planNotes() {
@@ -4503,13 +4597,16 @@ function showPlanEnd() {
 // above the verses, "Ἀνάγνωσμα τῆς Ἡμέρας: Wednesday of the 10th Week of Luke · 25th of
 // November", and what it is read as (Ἀπόστολος).
 const LECT = /^\d{4}-\d\d-\d\d$/.test(PARAMS.get("lect") ?? "") ? PARAMS.get("lect") : null;
-async function showLectionaryDay() {
+// Its day's data: as the library kept it, else as asked for with the book (boot.js), waited for a
+// moment; without it, the date alone.
+async function readingsOfDay() {
+  if (!LECT || PLAN) return null;
+  const kept = keptReadings.get();
+  if (kept?.date === LECT) return kept;
+  return inTime((window.lectionaryRequest ?? fetch(`/api/lectionary/${LECT}`)).then((r) => (r.ok ? r.json() : null)), 800);
+}
+function showLectionaryDay(data) {
   if (!LECT || PLAN) return;
-  let data;
-  try {
-    const r = await fetch(`/api/lectionary/${LECT}`);
-    data = r.ok ? await r.json() : null;
-  } catch {}
   const top = el("p", "plan-note-top lect-note-top");
   const home = el("a", "plan-readings", data?.title ?? tr("Readings of the day"));
   home.href = "./";
@@ -4527,7 +4624,7 @@ async function showLectionaryDay() {
 let planRestored = false;
 function savePlanPlace() {
   if (!PLAN || !RANGE || !planRestored) return;
-  const at = DATA?.audio && Number.isFinite(audio.currentTime) ? Number(audio.currentTime.toFixed(2)) : `scroll:${Math.round(scrollY)}`;
+  const at = DATA?.audio && Number.isFinite(audio.currentTime) ? Number(audio.currentTime.toFixed(2)) : middlePlace() ?? "scroll:0";
   setPlanPlace(PLAN.id, { day: PLAN.day, part: PLAN.part, at });
 }
 function restorePlanPlace() {
@@ -4535,8 +4632,7 @@ function restorePlanPlace() {
   planRestored = true;
   if (saved?.day !== PLAN.day || saved.part !== PLAN.part || saved.at == null) return false;
   if (typeof saved.at === "string") {
-    const y = Number(saved.at.slice(7));
-    if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
+    goToMiddlePlace(saved.at);
     return true;
   }
   const first = verses[0]?.start ?? 0, last = verses.at(-1)?.end ?? Infinity;
@@ -4610,10 +4706,13 @@ async function planNextPart() {
   }
 }
 
+const readings = readingsOfDay();
 (window.bookRequest ?? fetch(API))
   .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
   .then((data) => (SELECTION && data.cite === "verse" ? select(data) : data))
-  .then((data) => { render(data); setTimelineRange(); update(); restorePlace(); setupMediaSession(); loadMarks(); showPlan(); showLectionaryDay(); })
+  .then(async (data) => [data, await readings])
+  // (what stands above the text is drawn with it, before its place is found: nothing pushes it down after)
+  .then(([data, day]) => { render(data); showPlan(); showLectionaryDay(day); setTimelineRange(); update(); restorePlace(); setupMediaSession(); loadMarks(); (window.requestIdleCallback ?? setTimeout)(keepFeatures); })
   .catch((err) => {
     list.classList.remove("loading");
     list.textContent = navigator.onLine === false || err instanceof TypeError

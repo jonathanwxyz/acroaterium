@@ -81,6 +81,9 @@ Needs Python 3 (standard library only) and, for the audio, ffmpeg.
    `data/morpheus` with `scripts/install_morpheus.sh` (git, gcc, make, flex). Without
    it, the search finds the words printed in the library only.
 
+Before a deploy, with it running, `node scripts/check_jitter.mjs` opens the main pages slowly and says
+if anything on them moved by itself as they loaded (needs Node 22 and Playwright's Chromium).
+
 ### On a phone
 
 The reader is an installable web app: "Install" or "Add to Home Screen" in the browser

@@ -824,7 +824,7 @@ const plansApi = {
 };
 
 // Where reading got to in a plan ({day, part, at}: at, the time in the recording, or
-// "scroll:<y>"), kept per browser: a day is opened again at it.
+// the place in the text as app.js has it, middlePlace), kept per browser: a day is opened again at it.
 function planPlace(id) {
   try { return JSON.parse(store.get(`planPlace:${id}`)); } catch { return null; }
 }
@@ -865,6 +865,15 @@ function longDate(iso) {
 }
 // Its name in the year of readings ("Wednesday of the 10th Week of Luke"), in Greek in a
 // Greek interface (as the service books head the day: "Τῇ Τετάρτῃ τῆς Ιʹ Ἑβδομάδος τοῦ Λουκᾶ").
+// The day's readings last fetched, kept on the device: drawn at once with the page, in the library and
+// above a reading opened from it, where they're the day's asked for.
+const keptReadings = {
+  get() { try { return JSON.parse(store.get("readings")); } catch { return null; } },
+  set(data) { if (!data.error && Array.isArray(data.readings)) store.set("readings", JSON.stringify(data)); },
+};
+// A promise's value, or null if it fails or is longer than so many ms coming: for what's drawn with
+// the rest of a page where it's there, and mustn't hold it up.
+const inTime = (promise, ms) => Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => setTimeout(r, ms, null))]);
 const lectionaryDay = (data) => (UI_LANG !== "en" && data.day_gr) || data.day;
 // The first day not yet read (null: all read).
 function planNext(plan) {

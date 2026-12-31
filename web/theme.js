@@ -24,6 +24,24 @@ window.wifiOnly = (() => {
   };
 })();
 
+// The fonts a page may come to need once it's up (a bold name in a list folded out, an italic note, a word's
+// card), fetched before they're needed: fetched as they first show, the words about them would move. What the
+// page opens with, boot.js asks for. A style used in a new place is in this list already; a new weight isn't.
+const FONT_STYLES = ["400", "italic 400", "700"];
+function warmFonts() {
+  if (!document.fonts || navigator.connection?.saveData) return;
+  const [first] = getComputedStyle(document.body).fontFamily.split(",");
+  if (first.trim() === "system-ui") return;
+  // (each sample is a letter of one of the files a style is split in: Greek, its accented letters, Latin; the
+  // Latin-ext is large and seldom wanted. Gentium has what the font hasn't, and the card where that's Menologion.)
+  const menologion = document.documentElement.dataset.font === "menologion";
+  for (const style of FONT_STYLES) for (const letter of ["α", "ἀ", "A"]) {
+    const load = (family) => document.fonts.load(`${style} 1em ${family}`, letter);
+    load(first).then((had) => { if (!had.length || menologion) return load('"Gentium Book Plus"'); }).catch(() => {});
+  }
+}
+addEventListener("load", () => (window.requestIdleCallback ?? setTimeout)(warmFonts));
+
 // The headers a word's card is asked for with: where the Suda is hidden (the settings: so unless chosen), its
 // entries aren't sent.
 window.cardHeaders = () => (document.documentElement.dataset.suda !== "show" ? { "X-Suda": "off" } : {});
@@ -268,7 +286,7 @@ window.wordPictures = (() => {
     showFont();
     document.dispatchEvent(new Event("sizechange"));
     // A web font is drawn once it has loaded: refit again then.
-    document.fonts?.ready.then(() => document.dispatchEvent(new Event("sizechange")));
+    document.fonts?.ready.then(() => { document.dispatchEvent(new Event("sizechange")); warmFonts(); });
   });
   // The script of the text: minuscule, as printed, or majuscule in scriptio continua (app.js turns
   // the text; "letterschange" tells it).

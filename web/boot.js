@@ -6,35 +6,58 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
   if (page === "read-body") {
+    const keepDownloadSlot = () => {
+      const slot = document.getElementById("download-slot");
+      if (!slot) return;
+      const btn = document.createElement("button");
+      btn.className = "download compact";
+      btn.disabled = true;
+      btn.setAttribute("aria-hidden", "true");
+      btn.style.visibility = "hidden";  // (its place only: app.js puts the button in it)
+      slot.replaceChildren(btn);
+      slot.hidden = false;
+    };
     // The text's features as last seen (app.js keeps them): the player shows only its own
     // toggles, and the top bar keeps the download button's place, from the first paint.
     try {
       const { text, book } = window.readerAt;
       const meta = JSON.parse(localStorage.getItem(`meta:${text}`));
       if (!meta || !Array.isArray(meta.features)) throw 0;
+      // (this book's, or most books', or the last one's opened: app.js, keepFeatures)
+      const features = meta.bookFeatures?.[book] ?? meta.usualFeatures ?? meta.features;
       for (const f of ["audio", "paraphrase", "psellos", "doukas", "modern", "latin", "translation", "scholia", "words"]) {
-        document.body.classList.toggle(`no-${f}`, !meta.features.includes(f));
+        document.body.classList.toggle(`no-${f}`, !features.includes(f));
       }
       document.body.classList.toggle("prose-text", meta.form === "prose");
-      document.body.classList.toggle("has-para-view", !!meta.paraView);
+      document.body.classList.toggle("has-para-view", features.includes("doukas") === meta.features.includes("doukas") ? !!meta.paraView : features.includes("doukas"));
       document.body.classList.toggle("has-paragraphs", !!meta.paragraphs);
       if (Array.isArray(meta.collectionTexts) && meta.collectionTexts.length) {
         const sel = document.getElementById("title-select");
         if (sel) sel.disabled = false;
       }
-      if (meta.downloads?.[book]) {
-        const slot = document.getElementById("download-slot");
-        if (slot) {
-          const btn = document.createElement("button");
-          btn.className = "download compact";
-          btn.disabled = true;
-          btn.setAttribute("aria-hidden", "true");
-          slot.replaceChildren(btn);
-          slot.hidden = false;
-        }
+      // The title and the book as the bar last had them at this width (app.js, keepBar), refitted once it runs.
+      const bar = meta.bar?.width === innerWidth ? meta.bar : null;
+      const line = (id, s) => { document.querySelector(`#${id} .long`).textContent = s; };
+      if (typeof bar?.title === "string") line("eyebrow", bar.title);
+      if (typeof bar?.books?.[book] === "string") {
+        line("book-label", bar.books[book]);
+        document.getElementById("book-picker").hidden = false;
       }
+      // (a book not opened before: where it has a recording)
+      const downloads = meta.downloads ?? {};
+      if (book in downloads ? downloads[book] : features.includes("audio")) keepDownloadSlot();
     } catch {
       document.body.classList.add("features-unknown");
+      keepDownloadSlot();  // (most texts have one)
+    }
+    return;
+  }
+
+  // The menu of the paraphrase's views with the toggle it goes with (app.js, passagesBox), from the first paint.
+  if (page === "read-player") {
+    const { classList } = document.body;
+    if (!classList.contains("no-doukas") && !classList.contains("features-unknown")) {
+      document.getElementById("show-doukas").closest(".split-toggle").prepend(document.getElementById("para-view"));
     }
     return;
   }
@@ -129,13 +152,17 @@
       const { classList, dataset } = document.documentElement;
       file = `menologion${{ narrow: "-narrow", wide: "" }[dataset.letterWidth] ?? "-slim"}-${classList.contains("dark") ? "dark-0230" : "0230"}-400`;
     }
-    for (const part of !file ? [] : font === "menologion" ? [""] : ["-greek", "-greek-ext"]) {
+    // (The Latin too, for the spaces, stops and figures, Gentium's with Menologion; and in the reader the italics, for the titles above the
+    // text. The rest a page may come to need: theme.js, once it's up.)
+    const italic = page === "read" && ["gentium", "garamond", "didot", "neohellenic", "alegreya"].includes(font);
+    const parts = ["-greek", "-greek-ext", "-latin"];
+    for (const part of !file ? [] : font === "menologion" ? ["", "/gentium-book-plus-400-latin"] : [...parts, ...(italic ? parts.map((p) => `i${p}`) : [])]) {
       const link = Object.assign(document.createElement("link"), {
         rel: "preload",
         as: "font",
         type: "font/woff2",
         crossOrigin: "anonymous",
-        href: `fonts/${file}${part}.woff2`,
+        href: `fonts/${part.startsWith("/") ? part.slice(1) : file + part}.woff2`,
       });
       document.head.append(link);
     }
@@ -155,11 +182,16 @@
     addEventListener("pagereveal", (e) => { if (e.viewTransition && !isReader(window.navigation?.activation?.from?.url)) unname(); });
     const { text, book } = window.readerAt;
     window.bookRequest = fetch(`/api/text/${encodeURIComponent(text)}/${book}`);
+    // (a reading of the day: that day, said above the text and so drawn with it)
+    const lect = new URLSearchParams(location.search).get("lect") ?? "";
+    if (/^\d{4}-\d\d-\d\d$/.test(lect)) window.lectionaryRequest = fetch(`/api/lectionary/${lect}`);
+    window.lectionaryRequest?.catch(() => {});  // (out of reach before app.js is there to see it: it does then)
   } else if (page === "refs") {
     const q = new URLSearchParams(location.search);
     const lemma = q.get("lemma") || "";
     const within = q.get("in") || q.get("text");
     window.refsRequest = fetch(`/api/references/${encodeURIComponent(lemma)}?${new URLSearchParams(within ? { in: within } : {})}`);
     window.libraryRequest = fetch("/api/library");
+    window.libraryRequest.catch(() => {});  // (likewise: refs.js does without)
   }
 })();

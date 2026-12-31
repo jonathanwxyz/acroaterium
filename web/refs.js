@@ -56,6 +56,9 @@ async function json(request) {
   return r.json();
 }
 
+const library = LEMMA ? json(window.libraryRequest ?? fetch("/api/library")) : null;  // (for the filter)
+library?.catch(() => {});
+
 function showError(err) {
   status.textContent = tr(err.none ? "No references to this lemma." : "References need a connection to the server.");
   status.hidden = false;
@@ -128,7 +131,10 @@ async function load(request, first) {
   moreButton.disabled = true;
   try {
     const data = await json(request);
+    // (the filter stands above the verses: drawn with them, not after, unless the library is long coming)
+    const parts = first ? await inTime(library, 1500) : null;
     if (first) drawCount(data);
+    try { if (parts) buildFilter(parts); } catch {}
     if (!data.offset) {
       inPart = data.within;
       drawWithin();
@@ -199,9 +205,7 @@ if (!LEMMA) {
   showError({ none: true });
 } else {
   load(window.refsRequest ?? fetch(api(0)), true).then(async (data) => {
-    if (!data) return;
-    try {
-      buildFilter(await json(window.libraryRequest ?? fetch("/api/library")));
-    } catch {}  // (no filter: the list is still there)
+    if (!data || !filter.hidden) return;
+    try { buildFilter(await library); } catch {}  // (no filter: the list is still there)
   });
 }

@@ -160,6 +160,9 @@ html {
 /* Feel like an app on phones: no double-tap zoom (pinch zoom is off in the viewport tag). */
 body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 /* No blue box flashing over whatever is tapped. */
+/* (Room for the scrollbar whether it shows or not, where it takes any: as a text or the list comes, or a
+   dialog opens, the page doesn't move aside.) */
+html { scrollbar-gutter: stable; }
 html { -webkit-tap-highlight-color: transparent; }
 /* How far what's lit (a word, a sentence) reaches past its letters: whole pixels of the screen. Of 2px at a scale of
    125%, two and a half, Chromium rounds the half off by setting the letters a pixel lower while they're lit. */
@@ -215,12 +218,17 @@ main {
   max-width: 56rem;  /* wider than the text: room for a long title and the book beside it */
   margin: 0 auto;
   padding: 0.45rem 16px;
+  /* As tall from the first as with its tallest thing in it, the book's button (#book-select: its line, padding and
+     border), so the text doesn't move down as the title and the book come. */
+  box-sizing: border-box;
+  min-height: calc(1.05em * 1.55 + 1.1rem + 2px);
   display: flex;
   align-items: center;
   gap: 0.6rem;
 }
 .eyebrow { color: var(--muted); letter-spacing: 0.06em; font-size: 0.85em; white-space: nowrap;
            min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#eyebrow .long:empty::before { content: "\200b"; }  /* (a line high before it's there, so its button is where it'll be) */
 /* The title and book, each in the longest form that fits (app.js, fitTopbar). */
 /* Book picker: a button and a short menu under it (a native select fills a phone's
    screen with its list). */
@@ -1050,6 +1058,7 @@ body.scholia-popup #scholia {
   transform: translateZ(0);
 }
 #player audio { display: none; }
+#player:not(:has(~ #scholia)) { visibility: hidden; }  /* (the page still coming, the bar in part: not drawn a piece at a time) */
 #player { container: player / inline-size; }  /* (its layout below, when it's narrow) */
 
 /* Media bar: volume, previous / play-pause / next, line box and timeline. */
@@ -1326,7 +1335,7 @@ body.has-para-view .split-toggle:has(input:checked) #para-view { color: var(--te
    the space between the bars: the page never scrolls. The current verse is always shown
    whole; a long neighbour is cut off at the edge rather than pushing it out of view.
    (--topbar-h and --player-h are the bars' heights, kept up to date by app.js.) */
-html:has(body.focused) { overflow: hidden; }
+html:has(body.focused) { overflow: hidden; scrollbar-gutter: auto; }
 body.focused .credits { display: none; }
 body.focused main {
   height: calc(100vh - var(--topbar-h, 3rem) - var(--player-h, 7rem));
