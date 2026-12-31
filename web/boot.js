@@ -6,17 +6,6 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
   if (page === "read-body") {
-    const keepDownloadSlot = () => {
-      const slot = document.getElementById("download-slot");
-      if (!slot) return;
-      const btn = document.createElement("button");
-      btn.className = "download compact";
-      btn.disabled = true;
-      btn.setAttribute("aria-hidden", "true");
-      btn.style.visibility = "hidden";  // (its place only: app.js puts the button in it)
-      slot.replaceChildren(btn);
-      slot.hidden = false;
-    };
     // The text's features as last seen (app.js keeps them): the player shows only its own
     // toggles, and the top bar keeps the download button's place, from the first paint.
     try {
@@ -45,10 +34,9 @@
       }
       // (a book not opened before: where it has a recording)
       const downloads = meta.downloads ?? {};
-      if (book in downloads ? downloads[book] : features.includes("audio")) keepDownloadSlot();
+      document.getElementById("download-slot").hidden = !(book in downloads ? downloads[book] : features.includes("audio"));
     } catch {
       document.body.classList.add("features-unknown");
-      keepDownloadSlot();  // (most texts have one)
     }
     return;
   }

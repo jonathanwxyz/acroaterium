@@ -342,6 +342,7 @@ main {
 }
 #size-button[aria-expanded="true"], #search-button[aria-expanded="true"] { color: var(--text); border-color: var(--current-bar); }
 @media (hover: hover) { :is(#size-button, #grammar-button, #search-button, #anki-button, #downloads-button, #info-button, #plan-button):hover { color: var(--text); border-color: var(--current-bar); } }
+#size-button { width: 2.05rem; padding: 0; }  /* (the same before its font has come) */
 #search-button, #anki-button, #downloads-button, #plan-button { display: flex; align-items: center; }
 /* (A download on its way, or one that stopped: a dot on the button.) */
 #downloads-button { position: relative; }
@@ -1867,7 +1868,7 @@ body.library { padding-top: env(safe-area-inset-top); }
 @media (hover: hover) { .download:hover { color: var(--text); border-color: var(--current-bar); } }
 .download.compact { min-width: 2.1rem; width: 2.1rem; height: 2rem; padding: 0; border-radius: 50%; }
 /* The book's own, in the reader's top bar: round, as the bookmark beside it. */
-#download-slot { flex: none; display: flex; }
+#download-slot { flex: none; display: flex; min-width: 1.85rem; }  /* (its button's place, from the first: most texts have one) */
 /* A narrow top bar (a large interface size on a phone): room for the title and book made
    by leaving out the download (which the library has too) and the grammars (which the word card opens). */
 #topbar { container: topbar / inline-size; }
