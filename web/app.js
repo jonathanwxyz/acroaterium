@@ -1662,8 +1662,33 @@ document.addEventListener("keydown", (e) => {  // (it alone, not the panel with 
   e.preventDefault();
   footPop.hidePopover();
 }, true);
-// A note's text, its paragraphs apart (an empty line between them in the library).
-const noteText = (text) => text.split(/\n\n+/).flatMap((part, k) => (k ? [el("span", "sch-break"), part] : [part]));
+// A note's text, its paragraphs apart (an empty line between them in the library; one line's end only:
+// where a long one is cut, to go with its translation, bitByBit).
+const noteText = (text) => text.split(/(\n+)/).filter(Boolean).map((part) => (part[0] !== "\n" ? part
+  : part.length > 1 ? el("span", "sch-break") : el("span", "sch-cut", " ")));
+// A note (p) and its translation (q) shown bit by bit, each bit's translation under it, where both are cut into
+// as many: the paragraphs they're then in. Those that aren't: whole, one under the other.
+function bitByBit(p, q) {
+  const bits = (whole) => {
+    const out = [[]];
+    out.breaks = [];
+    for (const node of [...whole.childNodes]) {
+      if (node.classList?.contains("sch-break") || node.classList?.contains("sch-cut")) {
+        out.breaks.push(node.className === "sch-break");
+        out.push([]);
+      } else out.at(-1).push(node);
+    }
+    return out;
+  };
+  const a = bits(p), b = bits(q);
+  if (a.length !== b.length || a.length === 1) return [p, q];
+  return a.flatMap((nodes, k) => [[p, nodes], [q, b[k]]].map(([whole, own]) => {
+    const bit = whole.cloneNode(false);
+    if (k < a.length - 1 && !a.breaks[k] && !b.breaks[k]) bit.classList.add("goes-on");
+    bit.append(...own);
+    return bit;
+  }));
+}
 function footnoteMark(number, runs, lang) {
   const b = el("button", "foot-mark", number);
   b.type = "button";
@@ -1717,6 +1742,7 @@ function renderScholia(data) {
     // (the English commentaries refer to Monro's Homeric Grammar: links to its sections)
     const linked = src.lang === "en" && !src.id.endsWith("/en") ? (runs) => withGrammarLinks(runs, src.id === "Benner") : (runs) => runs;
     const english = under.get(src.id)?.notes ?? [];
+    let over = null;  // (the note a translation is of)
     for (const [n, tongue] of src.notes.flatMap((n, k) => (english[k] ? [[n, src.lang], [english[k], "en"]] : [[n, src.lang]]))) {
       const translated = tongue !== src.lang;
       const p = el("p", translated ? "sch-en" : "sch");
@@ -1738,7 +1764,8 @@ function renderScholia(data) {
         if (n.lemma) p.append(el("span", "lemma", `${n.lemma}]`), " ");
         for (const [, text, section] of linked([["t", n.text]])) p.append(...(section ? [grammarLink(section, text)] : noteText(text)));
       }
-      box.append(p);
+      if (translated) over.replaceWith(...bitByBit(over, p));
+      else box.append(over = p);
     }
     box.addEventListener("toggle", () => {
       box.open ? scholiaFolded.delete(src.id) : scholiaFolded.add(src.id);
@@ -3409,7 +3436,7 @@ function lookupAt(x, y, zone) {
   if (place) span.dataset.paraword = place;
   const was = printed.get(node);  // (a part's name, shown in capitals: looked up as printed)
   const [from, to] = was == null ? [] : [printedAt(node, a), printedAt(node, b)];
-  range.surroundContents(span);
+  unfilled(() => range.surroundContents(span));
   if (was != null) {
     span.dataset.lookup = was.slice(from, to);
     printed.set(node, was.slice(0, from));
@@ -3457,8 +3484,10 @@ function unwrapLookup(w) {
   if (!w?.classList.contains("lw") || !w.parentNode) return;
   const parent = w.parentNode;
   const was = printed.has(w.firstChild) ? shownText(parent) : null;  // (a part's name, one text again)
-  w.replaceWith(...w.childNodes);
-  parent.normalize();
+  unfilled(() => {
+    w.replaceWith(...w.childNodes);
+    parent.normalize();
+  });
   if (was != null) printed.set(parent.firstChild, was);
 }
 document.addEventListener("click", (e) => {

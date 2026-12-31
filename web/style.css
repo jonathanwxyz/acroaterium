@@ -161,6 +161,10 @@ html {
 body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 /* No blue box flashing over whatever is tapped. */
 html { -webkit-tap-highlight-color: transparent; }
+/* How far what's lit (a word, a sentence) reaches past its letters: whole pixels of the screen. Of 2px at a scale of
+   125%, two and a half, Chromium rounds the half off by setting the letters a pixel lower while they're lit. */
+:root { --rim: 2px; }
+@supports (width: round(up, 2px, 1px)) { :root { --rim: round(up, 2px, var(--device-px, 1px)); } }
 /* Hover styles are only for a real pointer (on touch the last thing tapped would stay
    lit); a tap gets a brief press instead. */
 @media (hover: none) {
@@ -611,24 +615,24 @@ body.para-beside:not(.focused) #verses > :is(.verse:not(.title), .trans) { margi
 body.para-beside:not(.focused) #verses > .verse:not(.title) { margin-bottom: 0.35rem; }
 .para-paragraph .lines { font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); opacity: 0.8; margin-right: 0.2rem; }
 .para-sent { color: color-mix(in srgb, var(--text) 60%, var(--muted)); cursor: pointer; border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color 120ms ease, background-color 120ms ease; }
-.para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent); padding: 2px; margin: 0 -2px; }  /* (as .sent, below) */
+.para-sent.active { color: var(--text); background: color-mix(in srgb, var(--current-bg) 80%, transparent); padding: var(--rim); margin: 0 calc(-1 * var(--rim)); }  /* (as .sent, below) */
 body.hide-paraphrase .verse { margin-bottom: 0.35rem; }
 .w { border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 80ms ease; }
 .w.linked {
   background: color-mix(in srgb, var(--current-bar) 22%, transparent);
-  padding: 2px; margin: 0 -2px;
+  padding: var(--rim); margin: 0 calc(-1 * var(--rim));
 }
 /* Only where there is real hover: on touch a tap would leave the tint stuck. */
 @media (hover: hover) {
   .w[data-gloss]:hover {
     background: color-mix(in srgb, var(--current-bar) 22%, transparent);
-    padding: 2px; margin: 0 -2px;
+    padding: var(--rim); margin: 0 calc(-1 * var(--rim));
   }
 }
 
 .w { cursor: pointer; }
 .w.selected { background: color-mix(in srgb, var(--current-bar) 30%, transparent);
-              padding: 2px; margin: 0 -2px; }
+              padding: var(--rim); margin: 0 calc(-1 * var(--rim)); }
 
 :is(#card, #suda-card) {
   position: fixed;
@@ -1495,8 +1499,8 @@ body.no-audio .verse { cursor: auto; }
   transition: background-color 120ms ease;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  padding: 2px;  /* (what's lit reaches a little past the words, without moving them: not a ring of shadow, which between two pixels leaves a hair's breadth of the page showing) */
-  margin: 0 -2px;
+  padding: var(--rim);  /* (what's lit reaches a little past the words, without moving them: not a ring of shadow, which between two pixels leaves a hair's breadth of the page showing) */
+  margin: 0 calc(-1 * var(--rim));
 }
 #verses.prose .sent.current { background: var(--current-bg); }
 #verses.prose .sent.current.pausing { background: var(--pause-bg); }
@@ -1513,7 +1517,7 @@ body.prose-text .toggle:has(#focused) { display: none; }
    of them darker as it plays. */
 body:not(.has-paragraphs) .toggle:has(#show-paragraphs) { display: none; }
 /* (a note's verses, its label tapped: lit more faintly than the one playing, their numbers with them) */
-#verses.prose .seg[data-label] { border-radius: 6px; padding: 2px; margin: 0 -2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 240ms ease; }
+#verses.prose .seg[data-label] { border-radius: 6px; padding: var(--rim); margin: 0 calc(-1 * var(--rim)); -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 240ms ease; }
 #verses.prose .seg.in-range { background-color: color-mix(in srgb, var(--current-bg) 60%, var(--bg)); }  /* (opaque: no seam where two meet) */
 /* (a paragraph's first verse has its number in the margin: coloured, as the light doesn't reach it) */
 #verses.prose .prose-para > .num { transition: color 240ms ease; }
@@ -2422,6 +2426,7 @@ dialog, .dl-list, .plan-days { overscroll-behavior: contain; }
 .sch-en { margin: -0.4rem 0 0.9rem; color: var(--muted); }
 .sch-en .lemma { font-weight: 600; }
 .sch:has(+ .sch-en) { margin-bottom: 0.65rem; }
+.sch-en.goes-on { margin-bottom: 0.5rem; }  /* (a long paragraph's bits, closer than paragraphs) */
 .foot-mark { appearance: none; border: 0; background: none; margin: 0; padding: 0 0.15em; font: 600 0.68em/1 system-ui, sans-serif; vertical-align: super; color: var(--current-bar); cursor: pointer; position: relative; }
 .foot-mark::after { content: ""; position: absolute; inset: -0.8rem -0.7rem; }  /* (room for a finger) */
 .foot-pop {

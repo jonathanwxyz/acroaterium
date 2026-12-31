@@ -128,23 +128,18 @@ function markWord(n) {
 function markStops(n, before) {
   if (n.parentElement.matches(".stop, .high, .low, .gap, .elided")) return;
   if (printed.has(n) && n.length > 1) return;
-  // (Where words have elements of their own, the font can't see that a space follows an elision, and would close it.)
-  if (n.nodeValue === THIN && /[’'᾽᾿ʼ]/.test(before)) {
-    const span = document.createElement("span");
-    span.className = "elided";
-    n.replaceWith(span);
-    span.append(n);
-    return;
-  }
-  for (let m; (m = / |(?<![’'᾽᾿ʼ])\u2009|(?<=\S)[·\u0387]|(?<=\S)[.,;\u037e](?=[ \u2009]|$)/.exec(n.nodeValue));) {
+  // (An elision's space is parted from its word too: the font can't see it once the word has an element of its own, and would close it.)
+  for (let m; (m = / |\u2009|(?<=\S)[·\u0387]|(?<=\S)[.,;\u037e](?=[ \u2009]|$)/.exec(n.nodeValue));) {
     const mark = m.index ? n.splitText(m.index) : n;
     const rest = mark.length > 1 ? mark.splitText(1) : null;
     const span = document.createElement("span");
-    span.className = KINDS[m[0]] ?? (/[·\u0387]/.test(m[0]) ? "high" : "low");
+    const elided = m[0] === THIN && /[’'᾽᾿ʼ]/.test(m.index ? n.nodeValue.at(-1) : before);
+    span.className = elided ? "elided" : KINDS[m[0]] ?? (/[·\u0387]/.test(m[0]) ? "high" : "low");
     mark.replaceWith(span);
     span.append(mark);
     if (mark !== n) markWord(n);
     if (!rest) return;
+    before = m[0];
     n = rest;
   }
   markWord(n);
@@ -369,8 +364,17 @@ const filling = () => {
   return font === "menologion" && handContinua !== "off";
 };
 // The text under root, of the elements fills() takes, so marked while that's the setting:
-// now, as it changes, and as more is drawn (a word cut out of its text, to be looked up, too).
+// now, as it changes, and as more is drawn.
 // A block's lines are fitted as it's first laid out (which is as it's scrolled near) and as its size changes.
+const fillers = [];  // (each root's observer, and what it does with what it saw)
+// Changes to the page that leave its text as it is (a word put in a span of its own as it's tapped, and taken
+// out again): its lines aren't fitted anew for them, which would move the letters under the finger.
+function unfilled(change) {
+  for (const [observer, see] of fillers) see(observer.takeRecords());
+  const result = change();
+  for (const [observer] of fillers) observer.takeRecords();
+  return result;
+}
 function keepFilled(root, fills) {
   const sizes = new ResizeObserver((changes) => { if (filling()) fitLines(changes.map((c) => c.target)); });
   const refit = (blocks) => {
@@ -395,7 +399,7 @@ function keepFilled(root, fills) {
     refit(blocks);
     drawn.takeRecords();  // (its own changes)
   };
-  const drawn = new MutationObserver((changes) => {
+  const see = (changes) => {
     if (!filling()) return;
     for (const c of changes) {
       for (const n of c.addedNodes) {
@@ -403,7 +407,9 @@ function keepFilled(root, fills) {
         else if (n.nodeType === 3 && n.parentNode) fillIn(n.parentNode);
       }
     }
-  });
+  };
+  const drawn = new MutationObserver(see);
+  fillers.push([drawn, see]);
   drawn.observe(root, { childList: true, subtree: true });
   let was = null;
   const again = () => {
